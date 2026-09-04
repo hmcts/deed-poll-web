@@ -1,0 +1,37 @@
+{#
+  The shape of a journey question page: error summary, then a form of fields, then Continue.
+
+  A base template rather than the markup repeated per page. Six of the citizenship pages differ only
+  in their copy, which lives in the page file's `en`/`cy` objects, so a template per page would be six
+  identical files and six places to fix an accessibility defect.
+
+  The heading is the field's legend or label, not a separate `<h1>`, on a page with a single question —
+  duplicating it would announce the question twice to a screen reader. A page with more than one
+  question overrides `page_heading` to make the page title the h1 instead.
+#}
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% import "journey-fields.njk" as journey %}
+
+{% block error_summary %}
+  {% if errors.length %}
+    {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors }) }}
+  {% endif %}
+{% endblock %}
+
+{% block page_content %}
+  {% block page_heading %}{% endblock %}
+
+  <form method="post" novalidate {% if hasUpload %}enctype="multipart/form-data"{% endif %}>
+    {% block before_fields %}{% endblock %}
+
+    {{ journey.journeyFields(fields) }}
+
+    {% block after_fields %}{% endblock %}
+
+    {{ govukButton({ text: continue, preventDoubleClick: true }) }}
+  </form>
+
+  {% block after_form %}{% endblock %}
+{% endblock %}

@@ -121,7 +121,12 @@ export function localisePage(page: PageDefinition, copy: PageCopy): PageDefiniti
   };
 }
 
-export type FieldType = "radios" | "checkboxes" | "text" | "email" | "number" | "tel" | "date" | "address" | "multiupload";
+/**
+ * `select` is for an answer drawn from a managed list too long for radios — the country register.
+ * It is the no-JavaScript baseline of the GOV.UK accessible autocomplete, not a shortcut past the
+ * "select as a last resort" guidance: 200 radios is not a usable alternative.
+ */
+export type FieldType = "radios" | "checkboxes" | "select" | "text" | "email" | "number" | "tel" | "date" | "address" | "multiupload";
 
 export interface FieldOption {
   /** Submitted value. Part of the spec, so not free to reword — unlike `text` and `hint`. */
@@ -170,6 +175,13 @@ export interface FieldDefinition {
   legendIsPageHeading?: boolean;
   /** Hint text. Supplied by `localisePage`. */
   hint?: string;
+  /**
+   * Text of a `select`'s empty leading option, e.g. "Select a country". Supplied by `localisePage`.
+   *
+   * A select must not open on a real answer: the first country alphabetically would otherwise be
+   * pre-selected, and an applicant who skips the question submits "Afghanistan" without choosing it.
+   */
+  defaultOption?: string;
   /** Message shown when the field is missing or unusable. Supplied by `localisePage`. */
   errorMessage?: string;
   /**
@@ -208,6 +220,8 @@ export interface FieldCopy {
   legend?: string;
   legendIsPageHeading?: boolean;
   hint?: string;
+  /** Text of a `select`'s empty leading option. */
+  defaultOption?: string;
   errorMessage?: string;
   /** Option text and hints, keyed by the option's submitted value. */
   options?: Record<string, { text?: string; hint?: string }>;

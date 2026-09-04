@@ -15,6 +15,8 @@
 
 import { randomUUID } from "node:crypto";
 import type { Session } from "express-session";
+import type { Provenance } from "./citizenship-derivation.js";
+import type { HeldFile } from "./uploads.js";
 
 const SESSION_KEY = "deedPollJourney";
 
@@ -135,8 +137,14 @@ export function applyAnswers(state: JourneyState, posted: Answers, fields: reado
  * that literal name. Both shapes are read, plus a bare `fieldname`, so this works regardless of
  * parser configuration — reading only the flat key silently returned no answers at all, and every
  * POST failed validation as if the form were empty.
+ *
+ * `body` may be UNDEFINED, not merely empty: Express's urlencoded parser leaves it unset for a
+ * request with no `content-type`, which is what a POST carrying no body looks like. Reading
+ * `body.answers` off that threw a TypeError, so every journey page answered such a request with a
+ * 500 instead of the ordinary "you have not answered this" error page.
  */
-export function readPostedAnswers(body: Record<string, unknown>, fields: readonly string[]): Answers {
+export function readPostedAnswers(body: Record<string, unknown> | undefined, fields: readonly string[]): Answers {
+  if (!body) return {};
   const nested = isParts(body.answers) ? (body.answers as Record<string, unknown>) : undefined;
   const answers: Answers = {};
 
@@ -189,6 +197,22 @@ export interface JourneyState {
   visited: string[];
   /** Reference returned by `deed-poll-api` once the application has been submitted. */
   reference?: string;
+  /**
+   * Files held per `multiupload` field. Metadata only — see `HeldFile` in `./uploads.ts`.
+   *
+   * Not part of `answers` because uploads accumulate across requests rather than being replaced by
+   * a POST, so `applyAnswers`' delete-what-was-not-posted rule would discard every held file on the
+   * next Continue.
+   */
+  uploads?: Record<string, HeldFile[]>;
+  /**
+   * Where the recorded British Nationality Act section came from, from the NAT-5 vocabulary.
+   *
+   * Stored rather than re-derived at submission so the record says how the section was arrived at,
+   * which is the whole point of the criterion: a derived answer that looks identical to one the
+   * applicant asserted cannot be audited or corrected.
+   */
+  citizenship?: { section: string | null; provenance: Provenance };
 }
 
 export interface JourneySession extends Session {

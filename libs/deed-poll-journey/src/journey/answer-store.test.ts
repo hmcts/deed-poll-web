@@ -56,6 +56,13 @@ describe("ensureJourneyId", () => {
 });
 
 describe("readPostedAnswers", () => {
+  it("should read no answers from a request with no body at all", () => {
+    // Express's urlencoded parser leaves `req.body` UNSET, not empty, for a request with no
+    // content-type. Reading through it threw, so every journey page answered such a POST with a 500
+    // rather than its own "you have not answered this" error page.
+    expect(readPostedAnswers(undefined, ["ajnewname_text_1"])).toEqual({});
+  });
+
   it("should read the nested answers envelope express produces for answers[field]", () => {
     const body = { answers: { ajnewname_text_1: "Ada", ajnewname_text_3: "Lovelace" } };
 

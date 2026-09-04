@@ -9,16 +9,50 @@
  * is deliberately allowed to be incomplete while that happens: `PageDefinition.next` returns a URL
  * path, not an id, so a branch may point at a page that does not exist yet and the redirect 404s
  * instead of throwing mid-submission.
+ *
+ * Six pages here are NOT in the spec's §3 inventory — `/naturalisation`, `/placeofbirth`,
+ * `/dateofbirth`, `/parentstatusatbirth`, `/britishcitizen`, `/citizenshipsection` and
+ * `/cannot-use-this-service`. They replace the captured `/ajnationalityact`, which asked the
+ * applicant to classify themselves under the British Nationality Act 1981 unaided. NAT-1 forbids
+ * that, so `/ajnationalityact` is consciously not served and its parity row stays red; the
+ * improvements suite owns what replaced it. See `docs/conformance.md`.
  */
 import { type PageDefinition, withDerivedFields } from "./page-definition.js";
 import { ajcurrentstatus } from "./pages/ajcurrentstatus.js";
+import { ajnationality } from "./pages/ajnationality.js";
 import { ajnewname } from "./pages/ajnewname.js";
 import { ajoldname } from "./pages/ajoldname.js";
+import { ajuploadsupporting } from "./pages/ajuploadsupporting.js";
+import { ajuploadsupportinginfo } from "./pages/ajuploadsupportinginfo.js";
 import { ajyourself } from "./pages/ajyourself.js";
 import { applicantsaddress } from "./pages/applicantsaddress.js";
+import { britishcitizen } from "./pages/britishcitizen.js";
+import { cannotusethisservice } from "./pages/cannot-use-this-service.js";
+import { citizenshipsection } from "./pages/citizenshipsection.js";
+import { dateofbirth } from "./pages/dateofbirth.js";
 import { journeytype } from "./pages/journeytype.js";
+import { naturalisation } from "./pages/naturalisation.js";
+import { parentstatusatbirth } from "./pages/parentstatusatbirth.js";
+import { placeofbirth } from "./pages/placeofbirth.js";
 
-const DEFINITIONS: readonly PageDefinition[] = [journeytype, ajyourself, ajnewname, ajoldname, applicantsaddress, ajcurrentstatus];
+const DEFINITIONS: readonly PageDefinition[] = [
+  journeytype,
+  ajyourself,
+  ajnewname,
+  ajoldname,
+  applicantsaddress,
+  ajcurrentstatus,
+  ajnationality,
+  naturalisation,
+  placeofbirth,
+  dateofbirth,
+  parentstatusatbirth,
+  britishcitizen,
+  citizenshipsection,
+  cannotusethisservice,
+  ajuploadsupportinginfo,
+  ajuploadsupporting
+];
 
 export const PAGES: readonly PageDefinition[] = DEFINITIONS.map(withDerivedFields);
 

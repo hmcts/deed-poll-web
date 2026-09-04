@@ -112,6 +112,37 @@ is not a workspace. `test/conformance/**` is additionally excluded in `vitest.co
 stray root `vitest` cannot try to run the Playwright a11y spec, whose filename matches vitest's
 default glob.
 
+## Deliberate divergences from the spec
+
+A page that this build consciously does **not** serve keeps its parity row, and that row stays red.
+Parity is blind to quality by design, so it cannot tell "we forgot" from "we replaced it on purpose";
+the reason has to be written down.
+
+### `/ajnationalityact` is not served
+
+The captured page asks the applicant to classify themselves under the British Nationality Act 1981 by
+picking a section from a list of five. `NAT-1` forbids exactly that, and the spec itself flags it as
+"the highest-risk comprehension point in the whole service" (`journey-map.md` §6).
+
+Plan 01 task 5 replaced it with seven pages that ask facts an applicant can answer and derive the
+section server-side: `/naturalisation`, `/placeofbirth`, `/dateofbirth`, `/parentstatusatbirth`,
+`/britishcitizen`, `/citizenshipsection` and `/cannot-use-this-service`. None of those is in the
+spec's §3 inventory, so none of them earns a parity row — they are measured by `NAT-1`..`NAT-8` in
+the improvements suite instead.
+
+The consequence to expect in the scorecard:
+
+- **Parity `P-17`, `P-17h` and `F-38`/`F-39` stay red.** `/ajnationalityact` returns 404.
+- **`J-adult-own-name` and `J-minor` stay red**, because both journey orderings list that page.
+- **Integrity `I-1` passes**, because the escape hatch it probes for cannot exist on a page that is
+  not served.
+
+The mapping the derivation uses is the prototype's, and it is **not legally validated** — see
+`libs/deed-poll-journey/src/journey/citizenship-derivation.ts`. Nothing in this repo asserts that a
+given date and place yields the legally correct section, and `NAT-4` (letting an applicant challenge
+a derived section) and `NAT-5` (exposing provenance for inspection) are still red: the provenance is
+recorded on the journey, but no read-only case-state endpoint exposes it yet.
+
 ## Changing the spec
 
 The parity and improvements suites are **generated** from the markdown, so they grow automatically —
@@ -130,7 +161,9 @@ Declared rather than hidden; `report.js` prints these on every run.
   cannot be checked against the spec.
 - Error-state copy for every field.
 - The save-for-later resume flow.
-- Server-side rejection of a disallowed upload MIME type (needs multipart against a writable target).
+- Server-side rejection of a disallowed upload MIME type — `report.js` still lists this, but it is
+  now covered: `I-6` and `I-7` upload a `.exe` and an oversized file for real. The line in
+  `report.js` is stale rather than true.
 - Whether a derived citizenship section is **legally correct**. Both redesign documents state the
   legal mapping is unvalidated, so the acceptance criteria assert structure only.
 

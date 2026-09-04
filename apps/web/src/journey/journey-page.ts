@@ -11,20 +11,26 @@
  */
 import {
   ADDRESS_PARTS,
+  ALLOWED_UPLOAD_MIME_TYPES,
   type AnswerValue,
+  DATE_PARTS,
   type ErrorMessage,
   type FieldDefinition,
   type FieldType,
+  getJourney,
   getPageData,
+  heldUploads,
   isParts,
+  type JourneyState,
   localisePage,
+  MAX_UPLOAD_FILES,
   type PageCopy,
   type PageDefinition,
   type PageViewModel,
   pageForId,
   submitPage
 } from "@hmcts/deed-poll-journey";
-import type { RequestHandler, Response } from "express";
+import type { Request, RequestHandler, Response } from "express";
 
 /**
  * Handlers for one journey page. `id` is both the registry id and the template name.
@@ -32,27 +38,52 @@ import type { RequestHandler, Response } from "express";
  * Throws at module load if `cy` does not mirror `en`, so a page whose Welsh is missing a label
  * fails on boot rather than rendering English to a Welsh applicant.
  */
-export function createJourneyPage(id: string, copy: JourneyPageCopy): JourneyPageHandlers {
+export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyPageCopy<C>, options: JourneyPageOptions<C> = {}): JourneyPageHandlers {
   assertMirroredCopy(id, copy);
 
   const GET: RequestHandler = async (req, res) => {
-    const page = localise(id, copy, res);
-    render(res, id, getPageData(page, req.session));
+    const localised = localiseFor(id, copy, res);
+    render(res, id, getPageData(localised.page, req.session), extras(options, req, localised));
   };
 
   const POST: RequestHandler = async (req, res) => {
-    const page = localise(id, copy, res);
-    const result = submitPage(page, req.session, req.body);
+    const localised = localiseFor(id, copy, res);
 
+    // A page whose POST is not just "validate and continue" — the upload page, where a request may
+    // instead be attaching or withdrawing a file — handles it here and reports that it has
+    // responded. Returning false falls through to the standard path.
+    if (await options.post?.({ req, res, ...localised })) return;
+
+    const result = submitPage(localised.page, req.session, req.body);
     if (result.valid) {
       res.redirect(result.next);
       return;
     }
 
-    render(res, id, result);
+    render(res, id, result, extras(options, req, localised));
   };
 
   return { GET, POST };
+}
+
+/**
+ * Render a journey page's template with a view model, for a page file whose POST is its own.
+ *
+ * Exported so a bespoke handler produces the same view model as `createJourneyPage` rather than a
+ * near-copy of it, which is how a template ends up depending on a field only one of the two supplies.
+ */
+export function renderJourneyPage(res: Response, id: string, model: PageViewModel, extra: Record<string, unknown> = {}): void {
+  render(res, id, model, extra);
+}
+
+/** This request's page definition and copy, with the applicant's language merged in. */
+export function localiseFor<C extends PageCopy>(id: string, copy: JourneyPageCopy<C>, res: Response): LocalisedPage<C> {
+  const resolved = res.locals.locale === "cy" ? copy.cy : copy.en;
+  return { page: localisePage(pageForId(id), resolved), copy: resolved };
+}
+
+function extras<C extends PageCopy>(options: JourneyPageOptions<C>, req: Request, localised: LocalisedPage<C>): Record<string, unknown> {
+  return options.view?.({ state: getJourney(req.session), ...localised }) ?? {};
 }
 
 /**
@@ -61,7 +92,7 @@ export function createJourneyPage(id: string, copy: JourneyPageCopy): JourneyPag
  * Structure rather than a key-by-key type: a locale object is nested three deep (page → field →
  * option) and TypeScript cannot express "the same option keys" across two literals.
  */
-function assertMirroredCopy(id: string, copy: JourneyPageCopy): void {
+function assertMirroredCopy(id: string, copy: JourneyPageCopy<PageCopy>): void {
   const en = copyPaths(copy.en);
   const cy = new Set(copyPaths(copy.cy));
   const missing = en.filter((path) => !cy.has(path));
@@ -81,10 +112,6 @@ function copyPaths(value: unknown, prefix = ""): string[] {
   return Object.entries(value).flatMap(([key, child]) => copyPaths(child, prefix ? `${prefix}.${key}` : key));
 }
 
-function localise(id: string, copy: JourneyPageCopy, res: Response): PageDefinition {
-  return localisePage(pageForId(id), res.locals.locale === "cy" ? copy.cy : copy.en);
-}
-
 /**
  * Flatten the view model for Nunjucks.
  *
@@ -93,12 +120,16 @@ function localise(id: string, copy: JourneyPageCopy, res: Response): PageDefinit
  * template never has to build a GOV.UK `items` array — Nunjucks cannot construct one without the
  * `(list.push(x), list)` trick.
  */
-function render(res: Response, view: string, model: PageViewModel): void {
+function render(res: Response, view: string, model: PageViewModel, extra: Record<string, unknown> = {}): void {
   res.render(view, {
     title: model.page.title,
     backLink: model.backLink,
     errors: model.errors,
-    fields: model.page.fields.map((field) => fieldView(field, model))
+    // Derived from the fields, so the form's `enctype` cannot disagree with what it contains — a
+    // multipart form missing the attribute posts an empty body with no error at all.
+    hasUpload: model.page.hasUpload === true,
+    fields: model.page.fields.map((field) => fieldView(field, model)),
+    ...extra
   });
 }
 
@@ -118,31 +149,48 @@ function fieldView(field: FieldDefinition, model: PageViewModel): FieldView {
     value: model.values[field.name],
     errorMessage: model.fieldErrors[field.name],
     items: itemsFor(field, model.values[field.name]),
-    parts: partsFor(field, model.values[field.name])
+    defaultOption: field.defaultOption,
+    parts: partsFor(field, model.values[field.name]),
+    // The `accept` attribute is a file-picker hint and nothing more; `checkUpload` is the rule.
+    // Offered anyway so an applicant browsing for a document is not shown files it will refuse.
+    accept: field.type === "multiupload" ? ALLOWED_UPLOAD_MIME_TYPES.join(",") : undefined
   };
 }
 
 /**
- * GOV.UK radio and checkbox items, with the applicant's previous answer re-checked.
+ * GOV.UK radio, checkbox and select items, with the applicant's previous answer re-selected.
  *
  * Option text falls back to the submitted value, which is what the captured service shows — the
  * labels and the values are the same strings there. `assertMirroredCopy` is what stops a locale
  * quietly relying on that fallback.
+ *
+ * `checked` and `selected` are both set because the radios and select macros read different keys;
+ * setting only one silently loses the applicant's answer on the other component.
  */
 function itemsFor(field: FieldDefinition, value: AnswerValue | undefined): OptionItem[] | undefined {
   if (!field.options) return undefined;
-  const selected = value === undefined ? [] : Array.isArray(value) ? value : [String(value)];
+  const chosen = value === undefined ? [] : Array.isArray(value) ? value : [String(value)];
 
-  return field.options.map((option) => ({
+  const items = field.options.map((option) => ({
     value: option.value,
     text: option.text ?? option.value,
     hint: option.hint ? { text: option.hint } : undefined,
-    checked: selected.includes(option.value)
+    // `checked` for radios and checkboxes, `selected` for a select: the two macros read different
+    // keys, and `selected` is set only where it is read so a radio item's shape stays minimal.
+    checked: chosen.includes(option.value),
+    ...(field.type === "select" ? { selected: chosen.includes(option.value) } : {})
   }));
+
+  // A select opens on its first option, so without an empty one in front an applicant who skips the
+  // question submits the first country in the register without ever choosing it. Radios have no
+  // equivalent problem — an unchosen radio group submits nothing.
+  if (field.type !== "select") return items;
+
+  return [{ value: "", text: field.defaultOption ?? "", hint: undefined, checked: false, selected: chosen.length === 0 }, ...items];
 }
 
 /**
- * The inputs of an `address` composite, one per part.
+ * The inputs of an `address` or `date` composite, one per part.
  *
  * `id` is `<field name>-<part key>`, which is what `anchorFor` links the error summary to: the
  * first part's input is where focus must land, so the id the template renders and the id the
@@ -152,10 +200,15 @@ function itemsFor(field: FieldDefinition, value: AnswerValue | undefined): Optio
  * reads back as an object of parts — the shape per-part validation needs.
  */
 function partsFor(field: FieldDefinition, value: AnswerValue | undefined): PartView[] | undefined {
-  if (field.type !== "address") return undefined;
+  if (field.type !== "address" && field.type !== "date") return undefined;
   const stored = isParts(value) ? value : {};
 
-  return ADDRESS_PARTS.map((part) => ({
+  const parts =
+    field.type === "address"
+      ? ADDRESS_PARTS.map((part) => ({ key: part.key, autocomplete: part.autocomplete, classes: part.classes }))
+      : DATE_PARTS.map((part) => ({ key: part.key, autocomplete: undefined, classes: `govuk-input--width-${part.widthClass}` }));
+
+  return parts.map((part) => ({
     id: `${field.name}-${part.key}`,
     name: `answers[${field.name}][${part.key}]`,
     label: field.partLabels?.[part.key] ?? part.key,
@@ -165,9 +218,36 @@ function partsFor(field: FieldDefinition, value: AnswerValue | undefined): PartV
   }));
 }
 
-export interface JourneyPageCopy {
-  en: PageCopy;
-  cy: PageCopy;
+/**
+ * The files held for a `multiupload` field, and how many more may be attached.
+ *
+ * A REMAINING count, not the static cap, because that is what the captured page states and because
+ * it is the more useful number: an applicant with nine files attached needs to know they can add one
+ * more, not that the limit is ten.
+ */
+export function uploadView(state: JourneyState, field: string): UploadView {
+  const files = heldUploads(state, field);
+
+  return {
+    files: files.map((file) => ({ id: file.id, name: file.name, sizeMb: (file.size / 1024 / 1024).toFixed(1) })),
+    remaining: Math.max(0, MAX_UPLOAD_FILES - files.length)
+  };
+}
+
+export interface JourneyPageCopy<C extends PageCopy = PageCopy> {
+  en: C;
+  cy: C;
+}
+
+export interface JourneyPageOptions<C extends PageCopy> {
+  /**
+   * Extra template locals for a page that needs more than its fields — a content page reporting
+   * something the service worked out. Called per request, with the resolved locale copy, so the
+   * derived text is in the applicant's language.
+   */
+  view?: (context: { state: JourneyState; page: PageDefinition; copy: C }) => Record<string, unknown>;
+  /** Handle the POST. Return true when it has responded; false to validate and continue as usual. */
+  post?: (context: { req: Request; res: Response; page: PageDefinition; copy: C }) => boolean | Promise<boolean>;
 }
 
 export interface JourneyPageHandlers {
@@ -175,12 +255,20 @@ export interface JourneyPageHandlers {
   POST: RequestHandler;
 }
 
-/** One GOV.UK radio or checkbox item. */
+/** A page definition and copy object with one locale resolved. */
+export interface LocalisedPage<C extends PageCopy> {
+  page: PageDefinition;
+  copy: C;
+}
+
+/** One GOV.UK radio, checkbox or select item. */
 interface OptionItem {
   value: string;
   text: string;
   hint?: { text: string };
   checked: boolean;
+  /** Set only on a `select`'s items — the radios and checkboxes macros read `checked`. */
+  selected?: boolean;
 }
 
 /** One input of a composite field. */
@@ -189,8 +277,14 @@ interface PartView {
   name: string;
   label: string;
   value: string;
-  autocomplete: string;
+  autocomplete?: string;
   classes: string;
+}
+
+/** The held-file list for an upload page. */
+interface UploadView {
+  files: { id: string; name: string; sizeMb: string }[];
+  remaining: number;
 }
 
 /** A field, shaped for the GOV.UK component macros. */
@@ -209,5 +303,8 @@ interface FieldView {
   value?: AnswerValue;
   errorMessage?: ErrorMessage;
   items?: OptionItem[];
+  /** Text of a `select`'s empty leading option. */
+  defaultOption?: string;
   parts?: PartView[];
+  accept?: string;
 }

@@ -347,7 +347,7 @@ function subject(field: FieldDefinition): string {
  */
 function missingMessage(field: FieldDefinition): string {
   if (field.errorMessage) return field.errorMessage;
-  const verb = field.type === "radios" || field.type === "checkboxes" ? "Select" : "Enter";
+  const verb = field.type === "radios" || field.type === "checkboxes" || field.type === "select" ? "Select" : "Enter";
   return `${verb} ${lower(subject(field))}`;
 }
 

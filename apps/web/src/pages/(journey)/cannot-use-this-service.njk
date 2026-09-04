@@ -1,0 +1,22 @@
+{#
+  The explicit eligibility outcome for a place of birth outside every recognised category (MIN-9).
+
+  Not a dead end: Continue still leads on, because the rule this conclusion rests on is unvalidated and
+  a caseworker decides. That is why the heading says "may not".
+#}
+{% extends "journey-question.njk" %}
+
+{% block page_heading %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  {% for paragraph in body %}
+    <p class="govuk-body">{{ paragraph }}</p>
+  {% endfor %}
+
+  <h2 class="govuk-heading-m">{{ whatNext }}</h2>
+  <ul class="govuk-list govuk-list--bullet">
+    {% for option in whatNextOptions %}
+      <li>{{ option }}</li>
+    {% endfor %}
+  </ul>
+{% endblock %}

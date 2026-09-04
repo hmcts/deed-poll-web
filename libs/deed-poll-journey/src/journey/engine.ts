@@ -8,6 +8,7 @@ import type { Session } from "express-session";
 import { type Answers, applyAnswers, getJourney, type JourneyState, markVisited, readPostedAnswers } from "./answer-store.js";
 import { fieldNames, type PageDefinition } from "./page-definition.js";
 import { type ErrorEntry, type ErrorMessage, validatePage } from "./page-validation.js";
+import { heldUploadCounts } from "./uploads.js";
 
 /**
  * The view model for a GET of this page.
@@ -34,7 +35,7 @@ export function getPageData(page: PageDefinition, session: Session): PageViewMod
  * Nothing is stored unless the whole page validates, so a rejected submission leaves the applicant's
  * previous answers exactly as they were.
  */
-export function submitPage(page: PageDefinition, session: Session, body: Record<string, unknown>): SubmitResult {
+export function submitPage(page: PageDefinition, session: Session, body: Record<string, unknown> | undefined): SubmitResult {
   const state = getJourney(session);
   const names = fieldNames(page);
   const posted = readPostedAnswers(body, names);
@@ -47,7 +48,10 @@ export function submitPage(page: PageDefinition, session: Session, body: Record<
   for (const name of names) delete proposed[name];
   Object.assign(proposed, posted);
 
-  const result = validatePage(page, proposed);
+  // Held files are state, not a posted answer: pressing Continue on an upload page with ten files
+  // already attached posts no file at all, and without the counts every one of them would be
+  // reported missing.
+  const result = validatePage(page, proposed, heldUploadCounts(state));
   if (!result.valid) {
     return {
       valid: false,

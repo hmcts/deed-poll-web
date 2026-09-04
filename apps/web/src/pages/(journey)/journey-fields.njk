@@ -13,11 +13,14 @@
   suite has one generated test per spec field asserting its control exists.
 #}
 {% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+{% from "govuk/components/date-input/macro.njk" import govukDateInput %}
 {% from "govuk/components/error-message/macro.njk" import govukErrorMessage %}
 {% from "govuk/components/fieldset/macro.njk" import govukFieldset %}
+{% from "govuk/components/file-upload/macro.njk" import govukFileUpload %}
 {% from "govuk/components/hint/macro.njk" import govukHint %}
 {% from "govuk/components/input/macro.njk" import govukInput %}
 {% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/select/macro.njk" import govukSelect %}
 
 {% macro journeyFields(fields) %}
   {% for field in fields %}
@@ -53,6 +56,53 @@
         hint: { text: field.hint } if field.hint,
         items: field.items,
         errorMessage: field.errorMessage
+      }) }}
+
+    {% elif field.type == "select" %}
+      {# The no-JavaScript baseline for an answer drawn from a long managed list — the country
+         register. A GOV.UK accessible autocomplete can progressively enhance this element without
+         changing the markup; until it does, the select IS the control and works unaided.
+
+         The empty leading option matters: without it the browser pre-selects the first country and
+         an applicant who skips the question submits an answer they never chose. #}
+      {{ govukSelect({
+        id: field.name,
+        name: field.inputName,
+        label: { text: field.label, isPageHeading: field.legendIsPageHeading, classes: "govuk-label--l" },
+        hint: { text: field.hint } if field.hint,
+        items: field.items,
+        errorMessage: field.errorMessage,
+        attributes: { autocomplete: field.autocomplete } if field.autocomplete
+      }) }}
+
+    {% elif field.type == "date" %}
+      {# The GOV.UK dates pattern: three text inputs in a fieldset with role="group", numeric
+         inputmode, no `type="date"`. The error message and hint belong to the group, so the error
+         summary anchors to the DAY input — which is `partsFor`'s first part id. #}
+      {{ govukDateInput({
+        id: field.name,
+        fieldset: {
+          legend: {
+            text: field.legend,
+            isPageHeading: field.legendIsPageHeading,
+            classes: "govuk-fieldset__legend--l"
+          }
+        },
+        hint: { text: field.hint } if field.hint,
+        errorMessage: field.errorMessage,
+        items: field.parts
+      }) }}
+
+    {% elif field.type == "multiupload" %}
+      {# One file per round-trip, so the affordance works without JavaScript. `accept` is a picker
+         hint only — the size, count and MIME rules are enforced in `checkUpload` on the server. #}
+      {{ govukFileUpload({
+        id: field.name,
+        name: field.inputName,
+        label: { text: field.label, isPageHeading: field.legendIsPageHeading, classes: "govuk-label--l" },
+        hint: { text: field.hint } if field.hint,
+        errorMessage: field.errorMessage,
+        attributes: { accept: field.accept }
       }) }}
 
     {% elif field.type == "address" %}
