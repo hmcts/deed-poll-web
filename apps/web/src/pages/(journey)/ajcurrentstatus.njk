@@ -1,0 +1,18 @@
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% import "journey-fields.njk" as journey %}
+
+{% block error_summary %}
+  {% if errors.length %}
+    {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors }) }}
+  {% endif %}
+{% endblock %}
+
+{% block page_content %}
+  <form method="post" novalidate>
+    {{ journey.journeyFields(fields) }}
+
+    {{ govukButton({ text: continue, preventDoubleClick: true }) }}
+  </form>
+{% endblock %}

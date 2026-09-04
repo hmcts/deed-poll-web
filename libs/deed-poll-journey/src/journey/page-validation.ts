@@ -19,6 +19,32 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const DIGITS_ONLY = /^\d+$/;
 
+/** Shape of a UK postcode, deliberately not the full BS 7666 rule — see `addressSchema`. */
+const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+
+/**
+ * Country names that mean "this is a UK address, so the postcode rule applies".
+ *
+ * Both languages, because the country part is free text and a Welsh applicant types the Welsh name.
+ * A managed country list would remove the guesswork; that is the same open question as the
+ * place-of-birth field (NAT-7), so the two should be solved together rather than here.
+ */
+const UK_COUNTRIES = new Set([
+  "united kingdom",
+  "uk",
+  "great britain",
+  "gb",
+  "england",
+  "wales",
+  "scotland",
+  "northern ireland",
+  "y deyrnas unedig",
+  "lloegr",
+  "cymru",
+  "yr alban",
+  "gogledd iwerddon"
+]);
+
 /**
  * Validate a page's answers.
  *
@@ -215,6 +241,11 @@ function scalarSchema(field: FieldDefinition): z.ZodType {
  * An address is not "present or absent": a postcode can be missing while the town is given.
  * Treating the object as one scalar accepts an address with no postcode. Length is checked here
  * too — the prototype returned straight after the presence check, so address lines were unbounded.
+ *
+ * The postcode SHAPE is checked only for a UK country, which is the spec's `postcode: true` rule
+ * (`journey-map.md` §4.4) applied without locking out an applicant whose permanent address is
+ * abroad. The deed is posted to this address, so refusing an overseas one would be a worse defect
+ * than accepting a postcode this validator cannot check.
  */
 function addressSchema(field: FieldDefinition): z.ZodType {
   const requiredParts = ADDRESS_PARTS.filter((part) => part.required);
@@ -239,6 +270,11 @@ function addressSchema(field: FieldDefinition): z.ZodType {
         input: parts,
         message: `${capitalise(partName(field, tooLong.key))} must be ${tooLong.maxLength} characters or fewer`
       });
+      return;
+    }
+
+    if (UK_COUNTRIES.has(parts.country.trim().toLowerCase()) && !UK_POSTCODE.test(parts.postcode)) {
+      ctx.issues.push({ code: "custom", input: parts, message: `Enter a full UK ${partName(field, "postcode")}` });
     }
   });
 }

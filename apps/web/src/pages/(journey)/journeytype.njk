@@ -1,7 +1,7 @@
 {% extends "layouts/default.njk" %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
-{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% import "journey-fields.njk" as journey %}
 
 {% block error_summary %}
   {% if errors.length %}
@@ -11,23 +11,7 @@
 
 {% block page_content %}
   <form method="post" novalidate>
-    {% for field in fields %}
-      {# idPrefix, not the submitted name: the error-summary anchor is `#<spec field name>`, which
-         govukRadios gives to the first item. #}
-      {{ govukRadios({
-        idPrefix: field.name,
-        name: field.inputName,
-        fieldset: {
-          legend: {
-            text: field.legend,
-            isPageHeading: field.legendIsPageHeading,
-            classes: "govuk-fieldset__legend--l"
-          }
-        },
-        items: field.items,
-        errorMessage: field.errorMessage
-      }) }}
-    {% endfor %}
+    {{ journey.journeyFields(fields) }}
 
     {{ govukButton({ text: continue, preventDoubleClick: true }) }}
   </form>

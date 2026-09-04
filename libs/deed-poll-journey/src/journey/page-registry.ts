@@ -11,10 +11,14 @@
  * instead of throwing mid-submission.
  */
 import { type PageDefinition, withDerivedFields } from "./page-definition.js";
+import { ajcurrentstatus } from "./pages/ajcurrentstatus.js";
+import { ajnewname } from "./pages/ajnewname.js";
+import { ajoldname } from "./pages/ajoldname.js";
 import { ajyourself } from "./pages/ajyourself.js";
+import { applicantsaddress } from "./pages/applicantsaddress.js";
 import { journeytype } from "./pages/journeytype.js";
 
-const DEFINITIONS: readonly PageDefinition[] = [journeytype, ajyourself];
+const DEFINITIONS: readonly PageDefinition[] = [journeytype, ajyourself, ajnewname, ajoldname, applicantsaddress, ajcurrentstatus];
 
 export const PAGES: readonly PageDefinition[] = DEFINITIONS.map(withDerivedFields);
 

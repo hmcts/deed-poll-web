@@ -109,12 +109,12 @@ point at a page that is not built yet.
 
 ### Task 4: Adult own-name journey — identity and name pages
 
-- [ ] Implement the adult "changing my own name" pages up to and including address, per `.business_context/MoJ_forms/journey-map.md` §4: new name, old name, address, marital status
-- [ ] One thin page file + template + test per route, all delegating to the journey engine
-- [ ] Use the GOV.UK address pattern for the address page and the GOV.UK date input pattern where dates are asked, per `.claude/rules/frontend.md`
-- [ ] Every spec-required field must reject an empty POST with a `govuk-error-summary` whose entries link to the field via `href="#field-id"`
-- [ ] Phone number fields use `type="tel"` and `autocomplete="tel"` with no numeric validation
-- [ ] Mark completed
+- [x] Implement the adult "changing my own name" pages up to and including address, per `.business_context/MoJ_forms/journey-map.md` §4: new name, old name, address, marital status
+- [x] One thin page file + template + test per route, all delegating to the journey engine
+- [x] Use the GOV.UK address pattern for the address page and the GOV.UK date input pattern where dates are asked, per `.claude/rules/frontend.md` — address pattern implemented (six labelled parts, the pattern's `autocomplete` tokens and widths, hint and error on the fieldset). **No date is asked on any of these four pages**; the first is the minor DOB page, so the date-input branch of `journey-fields.njk` is written when there is a page to test it against
+- [x] Every spec-required field must reject an empty POST with a `govuk-error-summary` whose entries link to the field via `href="#field-id"` — verified by per-page tests and by the harness: `I-req-/ajnewname`, `I-req-/ajoldname`, `I-req-/applicantsaddress` and `I-req-/ajcurrentstatus` all pass
+- [x] Phone number fields use `type="tel"` and `autocomplete="tel"` with no numeric validation — **no phone field on these four pages** (`/contacttelephonenumber` is in the shared tail). The rule is already in place for when it arrives: `page-validation.ts` deliberately excludes `tel` from the numeric rule, and `journey-fields.njk` renders `tel` as `type="tel"` with the field's `autocomplete`
+- [x] Mark completed
 
 ### Task 5: Adult own-name journey — citizenship and supporting documents
 

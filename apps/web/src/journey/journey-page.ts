@@ -10,11 +10,13 @@
  * route, so a shared helper there would be mounted as a URL.
  */
 import {
+  ADDRESS_PARTS,
   type AnswerValue,
   type ErrorMessage,
   type FieldDefinition,
   type FieldType,
   getPageData,
+  isParts,
   localisePage,
   type PageCopy,
   type PageDefinition,
@@ -115,7 +117,8 @@ function fieldView(field: FieldDefinition, model: PageViewModel): FieldView {
     maxLength: field.maxLength,
     value: model.values[field.name],
     errorMessage: model.fieldErrors[field.name],
-    items: itemsFor(field, model.values[field.name])
+    items: itemsFor(field, model.values[field.name]),
+    parts: partsFor(field, model.values[field.name])
   };
 }
 
@@ -138,6 +141,30 @@ function itemsFor(field: FieldDefinition, value: AnswerValue | undefined): Optio
   }));
 }
 
+/**
+ * The inputs of an `address` composite, one per part.
+ *
+ * `id` is `<field name>-<part key>`, which is what `anchorFor` links the error summary to: the
+ * first part's input is where focus must land, so the id the template renders and the id the
+ * validator anchors to have to be derived from the same place.
+ *
+ * `name` keeps the captured `answers[field][part]` envelope, which Express's urlencoded parser
+ * reads back as an object of parts — the shape per-part validation needs.
+ */
+function partsFor(field: FieldDefinition, value: AnswerValue | undefined): PartView[] | undefined {
+  if (field.type !== "address") return undefined;
+  const stored = isParts(value) ? value : {};
+
+  return ADDRESS_PARTS.map((part) => ({
+    id: `${field.name}-${part.key}`,
+    name: `answers[${field.name}][${part.key}]`,
+    label: field.partLabels?.[part.key] ?? part.key,
+    value: stored[part.key] ?? "",
+    autocomplete: part.autocomplete,
+    classes: part.classes
+  }));
+}
+
 export interface JourneyPageCopy {
   en: PageCopy;
   cy: PageCopy;
@@ -156,6 +183,16 @@ interface OptionItem {
   checked: boolean;
 }
 
+/** One input of a composite field. */
+interface PartView {
+  id: string;
+  name: string;
+  label: string;
+  value: string;
+  autocomplete: string;
+  classes: string;
+}
+
 /** A field, shaped for the GOV.UK component macros. */
 interface FieldView {
   /** Spec field name, used as the element id so error-summary anchors resolve. */
@@ -172,4 +209,5 @@ interface FieldView {
   value?: AnswerValue;
   errorMessage?: ErrorMessage;
   items?: OptionItem[];
+  parts?: PartView[];
 }

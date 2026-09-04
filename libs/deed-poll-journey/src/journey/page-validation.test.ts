@@ -174,6 +174,22 @@ describe("validatePage", () => {
       expect(result.errors).toEqual([{ text: "Postcode must be 10 characters or fewer", href: "#applicantsaddress_address_1-address_line_one" }]);
     });
 
+    it("should check the postcode shape for a UK address, in either language's country name", () => {
+      const message = "Enter a full UK postcode";
+      const anchor = "#applicantsaddress_address_1-address_line_one";
+
+      expect(validatePage(addressPage, { applicantsaddress_address_1: { ...complete, postcode: "LS1" } }).errors).toEqual([{ text: message, href: anchor }]);
+      expect(
+        validatePage(addressPage, { applicantsaddress_address_1: { ...complete, postcode: "LS1", country: "Cymru" } }).errors
+      ).toEqual([{ text: message, href: anchor }]);
+    });
+
+    it("should leave an overseas postcode alone, so a permanent address abroad can still be given", () => {
+      const overseas = { address_line_one: "1 Rue Example", city: "Paris", postcode: "75008", country: "France" };
+
+      expect(validatePage(addressPage, { applicantsaddress_address_1: overseas }).valid).toBe(true);
+    });
+
     const dobPage = page([{ name: "dateofbirth_date_1", type: "date", required: true, legend: "Date of birth", errorMessage: "Enter the date of birth" }]);
 
     it("should accept a real date in the past", () => {

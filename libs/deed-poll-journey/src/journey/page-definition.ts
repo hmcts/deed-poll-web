@@ -41,14 +41,17 @@ export const FIELD_BOUNDS: Record<string, number> = {
  * line 2 and county are genuinely optional. Country is required because the deed is posted to
  * this address. `maxLength` bounds every part, so a composite cannot escape the length rules the
  * scalar path applies.
+ *
+ * `autocomplete` and `classes` are the values the GOV.UK addresses pattern specifies, and are the
+ * same ones the captured service emits — a browser that can fill an address should fill this one.
  */
 export const ADDRESS_PARTS = [
-  { key: "address_line_one", required: true, maxLength: 100 },
-  { key: "address_line_two", required: false, maxLength: 100 },
-  { key: "city", required: true, maxLength: 100 },
-  { key: "county", required: false, maxLength: 100 },
-  { key: "postcode", required: true, maxLength: 10, widthClass: "10" },
-  { key: "country", required: true, maxLength: 100 }
+  { key: "address_line_one", required: true, maxLength: 100, autocomplete: "address-line1", classes: "" },
+  { key: "address_line_two", required: false, maxLength: 100, autocomplete: "address-line2", classes: "" },
+  { key: "city", required: true, maxLength: 100, autocomplete: "address-level2", classes: "govuk-!-width-two-thirds" },
+  { key: "county", required: false, maxLength: 100, autocomplete: "address-level1", classes: "govuk-!-width-two-thirds" },
+  { key: "postcode", required: true, maxLength: 10, autocomplete: "postal-code", classes: "govuk-input--width-10" },
+  { key: "country", required: true, maxLength: 100, autocomplete: "country-name", classes: "govuk-!-width-two-thirds" }
 ] as const;
 
 /** The parts of a `date` composite, as `govukDateInput` names them. */
