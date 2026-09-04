@@ -115,6 +115,8 @@ the repo root. Moving it under `e2e-tests/` breaks that path and would mean edit
 - [ ] Enforce upload limits **server-side**: 7,340,032 bytes per file, 10 files maximum, and a MIME allowlist. An `accept` attribute is not enforcement
 - [ ] Port the derived-citizenship flow's **structure** from `deed_poll_public_web/src/journey/citizenship-derivation.service.ts`: derive a section, show it with a "how we worked this out" `<details>`, record provenance from the fixed vocabulary (`derived`, `applicant-asserted`, `undetermined`), and let "I don't know" continue to submission
 - [ ] Do **not** encode the legal date/place → statutory section mapping as correct. It is unvalidated and gated on the legal review in the redesign document. Port the derivation as the prototype has it and leave a comment citing the gate
+- [ ] **Fix this bug rather than porting it**: `citizenship-derivation.service.ts:62` categorises the country of birth with `UK_COUNTRIES.some(c => normalized.includes(c.toLowerCase()))`, where the territory and commonwealth checks on the two lines below correctly use `===`. Because `'ukraine'.includes('uk')` is true, someone born in Ukraine is categorised as UK-born and derives the wrong statutory section. Use exact matching, and add a test asserting Ukraine is not categorised as `'uk'`
+- [ ] Country matching should be against a managed country list rather than free text — the prototype's place-of-birth field is a plain text input, which is the open NAT-7 acceptance criterion. A GOV.UK accessible autocomplete with a `<select>` fallback is the target, and the `<select>` must work without JavaScript
 - [ ] Every conditional citizenship question offers "I don't know"
 - [ ] Mark completed
 
