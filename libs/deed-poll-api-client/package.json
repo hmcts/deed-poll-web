@@ -1,0 +1,29 @@
+{
+  "name": "@hmcts/deed-poll-api-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/mock/main.ts",
+    "mock": "tsx src/mock/main.ts",
+    "test": "vitest run",
+    "test:watch": "vitest watch",
+    "lint": "biome lint src/",
+    "format": "biome format src/ --write"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "typescript": "6.0.3",
+    "yaml": "2.9.0"
+  },
+  "dependencies": {
+    "zod": "4.4.3"
+  }
+}

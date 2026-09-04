@@ -14,7 +14,8 @@
       "@hmcts-cft/cloud-native-platform": ["./libs/cloud-native-platform/src"],
       "@hmcts-cft/simple-router": ["./libs/simple-router/src"],
       "@hmcts/onboarding": ["./libs/onboarding/src"],
-      "@hmcts/deed-poll-journey": ["./libs/deed-poll-journey/src"]
+      "@hmcts/deed-poll-journey": ["./libs/deed-poll-journey/src"],
+      "@hmcts/deed-poll-api-client": ["./libs/deed-poll-api-client/src"]
     },
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,

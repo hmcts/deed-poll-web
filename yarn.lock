@@ -914,6 +914,17 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@hmcts/deed-poll-api-client@workspace:libs/deed-poll-api-client":
+  version: 0.0.0-use.local
+  resolution: "@hmcts/deed-poll-api-client@workspace:libs/deed-poll-api-client"
+  dependencies:
+    "@types/node": "npm:24.13.3"
+    typescript: "npm:6.0.3"
+    yaml: "npm:2.9.0"
+    zod: "npm:4.4.3"
+  languageName: unknown
+  linkType: soft
+
 "@hmcts/deed-poll-journey@workspace:*, @hmcts/deed-poll-journey@workspace:libs/deed-poll-journey":
   version: 0.0.0-use.local
   resolution: "@hmcts/deed-poll-journey@workspace:libs/deed-poll-journey"
@@ -7784,7 +7795,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"yaml@npm:^2.0.0":
+"yaml@npm:2.9.0, yaml@npm:^2.0.0":
   version: 2.9.0
   resolution: "yaml@npm:2.9.0"
   bin:

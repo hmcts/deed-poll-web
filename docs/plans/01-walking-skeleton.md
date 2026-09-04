@@ -129,13 +129,13 @@ point at a page that is not built yet.
 
 ### Task 6: Define the deed-poll-api contract and adapter
 
-- [ ] Write `libs/deed-poll-api-client/openapi.yaml` covering: `POST /applications` (create draft), `GET /applications/{id}`, `POST /applications/{id}/submit` (returns the `KBDP{year}-{serial}` reference), `GET /applications/{id}/fee`, `POST /applications/{id}/payment` (returns `next_url` and a payment reference), `GET /applications/{id}/payment` (returns status), and `POST /applications/{id}/documents` (multipart)
-- [ ] Generate TypeScript types from the spec at build time, or hand-write them and add a test asserting they match the spec — do not let the two drift silently
-- [ ] Implement the adapter as plain functions over `fetch` with a configurable base URL, explicit timeouts, and typed error results. **This is the only module in the repo that knows the API exists**
-- [ ] Map API failures to typed results the caller can branch on. Error presentation is app-level middleware, not try/catch in every route
-- [ ] Build a mock server implementing the contract, used by `yarn dev` and the e2e suite, with a fixture set covering: happy path, validation rejection, payment success, payment failure, and API unavailable
-- [ ] Co-locate tests for the adapter against the mock
-- [ ] Mark completed
+- [x] Write `libs/deed-poll-api-client/openapi.yaml` covering: `POST /applications` (create draft), `GET /applications/{id}`, `POST /applications/{id}/submit` (returns the `KBDP{year}-{serial}` reference), `GET /applications/{id}/fee`, `POST /applications/{id}/payment` (returns `next_url` and a payment reference), `GET /applications/{id}/payment` (returns status), and `POST /applications/{id}/documents` (multipart)
+- [x] Generate TypeScript types from the spec at build time, or hand-write them and add a test asserting they match the spec — do not let the two drift silently. **Neither, exactly**: the wire shape is declared once as zod schemas in `src/api/wire.ts` and the types are inferred from them, so parser and type cannot drift; `src/api/contract.test.ts` then compares the schemas with `openapi.yaml` on property names, required-ness, enum members, the operation list and the reference pattern. Verified by mutating the spec and watching it fail
+- [x] Implement the adapter as plain functions over `fetch` with a configurable base URL, explicit timeouts, and typed error results. **This is the only module in the repo that knows the API exists** — `src/api/client.ts`, with `ApiConfig { baseUrl, timeoutMs }` and `AbortSignal.timeout`. `wire.ts` is deliberately not re-exported from the package index, so nothing above the adapter can reach a raw response
+- [x] Map API failures to typed results the caller can branch on. Error presentation is app-level middleware, not try/catch in every route — `ApiResult<T>` is a discriminated union and no function throws on a failed call. Kinds: `validation` (with per-field errors), `not-found`, `conflict`, `unavailable`, `timeout`, `invalid-response`, `unknown`. A 2xx that breaks the contract is `invalid-response` rather than being passed on as `undefined`
+- [x] Build a mock server implementing the contract, used by `yarn dev` and the e2e suite, with a fixture set covering: happy path, validation rejection, payment success, payment failure, and API unavailable — `src/mock/`, on port 3200, wired into `yarn dev`, `yarn dev:nowatch` and `yarn mock:api`. Scenarios switch over HTTP (`POST /__mock/scenario`) so one Playwright run can walk both payment paths. `payment-success` answers `pending` on the first status poll and `success` on the second, so task 8's holding page has something to exercise. `GET /__mock/pay/{ref}` stands in for the GOV.UK Pay card page and puts no amount or status in a URL
+- [x] Co-locate tests for the adapter against the mock — 67 tests over real HTTP, including a refused connection, a real timeout, a malformed 2xx and a multipart round trip
+- [x] Mark completed
 
 ### Task 7: Check-answers and submission
 

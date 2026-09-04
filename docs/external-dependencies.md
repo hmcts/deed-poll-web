@@ -67,6 +67,22 @@ None of this blocks this app, which only consumes `deed-poll-api`'s own contract
 | Application state on submit | Open: does an application become `Received` on submit, or only once paid? This app renders no confirmation for an unpaid application, which assumes the latter |
 | Documents | Assumed to go through the API to CDAM on the decentralised path, matching the sister repo's decision. This app uploads to the API, never to CDAM directly |
 
+### Until it exists: the mock
+
+`libs/deed-poll-api-client/src/mock` implements `openapi.yaml` in memory. `yarn mock:api` runs it on
+port 3200, and `yarn dev` starts it alongside the web app. It is a stand-in for the contract, not a
+prototype of the API: no database, no Fees & Pay call, no queue, and it forgets everything on restart.
+
+Five fixtures cover the paths that are otherwise hard to reach — happy path, validation rejection,
+payment success via a `pending` first poll, payment failure, and API unavailable. Switch between them
+over HTTP (`POST /__mock/scenario`) so one test run can walk more than one, or start in one with
+`DEED_POLL_API_MOCK_SCENARIO`. The fee it returns is deliberately a fake code and amount: the real
+values are item 9 above, and a plausible-looking placeholder is the kind of thing that gets copied
+into production config.
+
+`src/api/contract.test.ts` fails if `openapi.yaml` and the adapter disagree, so the contract cannot
+drift from the code that consumes it while both are maintained here.
+
 ## Platform and deployment
 
 Not needed until plan 04, but the sister repo's list is the template and the lead times were the

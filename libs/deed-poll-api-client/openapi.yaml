@@ -1,0 +1,430 @@
+# The contract between deed-poll-web and deed-poll-api.
+#
+# THIS IS THE CONSUMER'S VIEW, WRITTEN FIRST. `hmcts/deed-poll-api` exists but is empty
+# (docs/external-dependencies.md), so this file is the only statement of the interface. It needs
+# agreeing with whoever implements the API, and should move there once that repo has content.
+#
+# It is not documentation of the adapter: `src/api/contract.test.ts` reads this file and fails if the
+# schemas here and the schemas the adapter parses with disagree on property names, required-ness,
+# enum members or the reference pattern. Change one and the test names the other.
+#
+# Two things are deliberately absent, per docs/plans/01-walking-skeleton.md decision 4:
+#
+#   * No Fees & Pay concepts. `service_request`, `ccd_case_number`, fee codes sent by the caller,
+#     S2S tokens and GOV.UK Pay keys are the API's business. This app asks for a fee to display and
+#     a URL to redirect to, and asks again later what happened.
+#   * No payment callback. The API is the registered `call_back_url` and owns payment state; this app
+#     never receives a callback and must not assume the browser ever comes back (task 8).
+openapi: 3.0.3
+
+info:
+  title: deed-poll-api
+  version: 0.1.0
+  description: |
+    Persistence, reference-number allocation, fee resolution and payment for the
+    "Change your name by deed poll" service. deed-poll-web holds no database and reaches this API
+    once the applicant submits.
+
+servers:
+  - url: http://localhost:3200
+    description: The mock in src/mock, used by yarn dev and the e2e suite
+
+paths:
+  /applications:
+    post:
+      operationId: createApplication
+      summary: Create a draft application
+      description: |
+        Called with everything gathered in the session. A draft holds personal data at rest, so it is
+        created as late as possible — at submission for the walking skeleton. Creating one earlier is
+        allowed by this contract (uploading a document needs an id), which is why create and submit
+        are separate operations rather than one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplicationDraft"
+      responses:
+        "201":
+          description: Draft created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /applications/{id}:
+    get:
+      operationId: getApplication
+      summary: Read an application
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: The application
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /applications/{id}/submit:
+    post:
+      operationId: submitApplication
+      summary: Submit an application and allocate its reference
+      description: |
+        Allocates the citizen-facing `KBDP{year}-{serial}` reference. The API owns the format and the
+        counter — deed-poll-web displays whatever comes back.
+
+        Submitting twice is a conflict, not a second application: the API answers 409 and the first
+        reference stands. deed-poll-web also guards this locally so a double-clicked Continue never
+        reaches here.
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: Submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmittedApplication"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /applications/{id}/fee:
+    get:
+      operationId: getFee
+      summary: The fee payable for this application
+      description: |
+        Fee resolution belongs to the API, which holds the Fees Register code and version. No fee
+        amount or fee code appears anywhere in deed-poll-web.
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: The fee
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fee"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /applications/{id}/payment:
+    post:
+      operationId: createPayment
+      summary: Start a card payment and get somewhere to send the browser
+      description: |
+        The API creates or reuses the service request and initiates the payment. `next_url` is the
+        card-payment page; deed-poll-web redirects the browser to it and nothing more.
+
+        A retry after a failed payment posts here again against the same application, so the API must
+        reuse the service request rather than create a second one.
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentRequest"
+      responses:
+        "201":
+          description: Payment initiated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedPayment"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    get:
+      operationId: getPaymentStatus
+      summary: What happened to the payment
+      description: |
+        The single source of truth for "is this paid?". deed-poll-web branches on `status` and never
+        infers payment from a query string it was redirected with.
+
+        404 means no payment has been started, which is the state an applicant who abandoned the card
+        page and came back later is in.
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: Payment status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentStatus"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /applications/{id}/documents:
+    post:
+      operationId: uploadDocument
+      summary: Attach a supporting document
+      description: |
+        One file per request, so the no-JavaScript add-another-file round trip maps to one call.
+        deed-poll-web has already enforced size, count and MIME allowlist server-side before
+        forwarding (libs/deed-poll-journey/src/journey/uploads.ts); a 422 from here means the two
+        ends disagree about the rules.
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Document stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+components:
+  parameters:
+    ApplicationId:
+      name: id
+      in: path
+      required: true
+      description: The application id the API returned when the draft was created
+      schema:
+        type: string
+
+  responses:
+    NotFound:
+      description: No such application, or no payment started
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: The application is not in a state that allows this
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ValidationFailed:
+      description: The application or document was rejected
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ValidationProblem"
+    Unavailable:
+      description: The API, or something it depends on, is unavailable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+
+  schemas:
+    ApplicationDraft:
+      type: object
+      required: [answers, citizenship]
+      properties:
+        answers:
+          description: |
+            Journey answers keyed by the SPEC field name (`ajnewname_text_1`), the same keys the
+            session holds. A value is a string, a list of strings (checkboxes) or an object of parts
+            (address, date). Deliberately not a domain model: the API stores what was answered, and
+            interpreting it is a change to one end only.
+          type: object
+          additionalProperties: true
+        citizenship:
+          allOf:
+            - $ref: "#/components/schemas/Citizenship"
+          nullable: true
+
+    Citizenship:
+      type: object
+      description: |
+        The derived British Nationality Act section and where it came from. `provenance` is the NAT-5
+        vocabulary. Stored rather than re-derived so a record says how its section was arrived at.
+      required: [section, provenance]
+      properties:
+        section:
+          type: string
+          nullable: true
+          description: Null when the answers do not determine a section — "I don't know" is a valid answer
+        provenance:
+          type: string
+          enum: [derived, applicant-asserted, undetermined]
+
+    Application:
+      type: object
+      required: [id, status, answers, citizenship, reference, created_at]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [draft, submitted, paid]
+        answers:
+          type: object
+          additionalProperties: true
+        citizenship:
+          allOf:
+            - $ref: "#/components/schemas/Citizenship"
+          nullable: true
+        reference:
+          type: string
+          nullable: true
+          description: Null until submitted
+        created_at:
+          type: string
+          format: date-time
+
+    SubmittedApplication:
+      type: object
+      required: [id, reference, status, submitted_at]
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+          pattern: ^KBDP\d{4}-\d+$
+          description: |
+            The citizen-facing reference. The format is load-bearing: it is printed on
+            correspondence and quoted back by applicants. A second implementation of the counter is
+            survivable, a second format is not.
+        status:
+          type: string
+          enum: [submitted]
+        submitted_at:
+          type: string
+          format: date-time
+
+    Fee:
+      type: object
+      required: [code, version, amount_pence, description]
+      properties:
+        code:
+          type: string
+          description: Fees Register code, resolved by the API
+        version:
+          type: string
+        amount_pence:
+          type: integer
+          description: |
+            Pence, not pounds. An integer so no rounding happens between the Fees Register and what
+            an applicant is charged; deed-poll-web formats it for display.
+        description:
+          type: string
+
+    PaymentRequest:
+      type: object
+      required: [return_url]
+      properties:
+        return_url:
+          type: string
+          description: |
+            Where the card-payment page sends the browser when the applicant finishes or gives up.
+            Owned by this app because only it knows its own hostname. It carries no payment
+            reference and no amount — the status endpoint is the only thing trusted about a payment.
+
+    CreatedPayment:
+      type: object
+      required: [payment_reference, next_url, status]
+      properties:
+        payment_reference:
+          type: string
+        next_url:
+          type: string
+          description: The card-payment page to redirect the browser to
+        status:
+          $ref: "#/components/schemas/PaymentStatusValue"
+
+    PaymentStatus:
+      type: object
+      required: [payment_reference, status, amount_pence, paid_at]
+      properties:
+        payment_reference:
+          type: string
+        status:
+          $ref: "#/components/schemas/PaymentStatusValue"
+        amount_pence:
+          type: integer
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    PaymentStatusValue:
+      type: string
+      description: |
+        GOV.UK Pay's states as the API reports them. `pending` is the one that matters most: the
+        applicant is back but the payment is not resolved, so nothing may be shown as paid yet.
+      enum: [created, pending, success, failed, cancelled, error]
+
+    Document:
+      type: object
+      required: [id, name, mime_type, size]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        mime_type:
+          type: string
+        size:
+          type: integer
+
+    Problem:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          description: |
+            For a developer, not for an applicant — error pages are written in this app, in Welsh and
+            English. Must contain no personal data: it may be logged.
+
+    ValidationProblem:
+      type: object
+      required: [errors]
+      properties:
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+                description: Spec field name, so the caller can point an error summary at the right input
+              message:
+                type: string
