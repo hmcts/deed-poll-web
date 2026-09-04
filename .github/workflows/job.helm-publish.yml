@@ -49,7 +49,7 @@ jobs:
           done
 
       - name: Build umbrella chart dependencies
-        run: helm dependency update helm/expressjs-monorepo-template
+        run: helm dependency update helm/deed-poll-web
 
       - name: Package and push charts
         run: |
@@ -73,18 +73,18 @@ jobs:
           done
 
           # Publish umbrella chart (used by CI pipeline helm deploy)
-          BASE_VERSION=$(grep '^version:' helm/expressjs-monorepo-template/Chart.yaml | awk '{print $2}')
+          BASE_VERSION=$(grep '^version:' helm/deed-poll-web/Chart.yaml | awk '{print $2}')
           CHART_VERSION="${BASE_VERSION}-${{ inputs.short-sha }}"
           echo "CHART_VERSION=${CHART_VERSION}" >> "$GITHUB_ENV"
 
-          helm package helm/expressjs-monorepo-template --version "${CHART_VERSION}" -d ./dist
+          helm package helm/deed-poll-web --version "${CHART_VERSION}" -d ./dist
 
-          CHART_REF="oci://${{ env.REGISTRY }}/helm/expressjs-monorepo-template"
+          CHART_REF="oci://${{ env.REGISTRY }}/helm/deed-poll-web"
           if helm show chart "${CHART_REF}" --version "${CHART_VERSION}" > /dev/null 2>&1; then
-            echo "Chart expressjs-monorepo-template:${CHART_VERSION} already exists, skipping"
+            echo "Chart deed-poll-web:${CHART_VERSION} already exists, skipping"
           else
-            helm push "./dist/expressjs-monorepo-template-${CHART_VERSION}.tgz" "oci://${{ env.REGISTRY }}/helm"
-            echo "Published expressjs-monorepo-template:${CHART_VERSION}"
+            helm push "./dist/deed-poll-web-${CHART_VERSION}.tgz" "oci://${{ env.REGISTRY }}/helm"
+            echo "Published deed-poll-web:${CHART_VERSION}"
           fi
 
       - name: Output publish summary
@@ -96,4 +96,4 @@ jobs:
             CHART_NAME=$(grep '^name:' "${chart_dir}/Chart.yaml" | awk '{print $2}')
             echo "- \`${CHART_NAME}\`" >> $GITHUB_STEP_SUMMARY
           done
-          echo "- \`expressjs-monorepo-template\` (umbrella)" >> $GITHUB_STEP_SUMMARY
+          echo "- \`deed-poll-web\` (umbrella)" >> $GITHUB_STEP_SUMMARY

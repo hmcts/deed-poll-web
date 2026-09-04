@@ -63,7 +63,7 @@ jobs:
       - name: Set environment variables
         run: |
           # Read metadata from root Helm chart
-          CHART_PATH="helm/expressjs-monorepo-template/Chart.yaml"
+          CHART_PATH="helm/deed-poll-web/Chart.yaml"
           TEAM_NAME=$(grep -A 1 'annotations:' "$CHART_PATH" | grep 'team:' | awk '{print $2}' | tr -d '"')
           APPLICATION_NAME=$(grep '^name:' "$CHART_PATH" | awk '{print $2}' | tr -d '"')
 

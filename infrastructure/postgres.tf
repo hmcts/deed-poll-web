@@ -16,7 +16,7 @@ module "postgresql" {
 
   pgsql_databases = [
     {
-      name = "expressjs-monorepo-template"
+      name = "deed-poll-web"
     }
   ]
 
@@ -53,6 +53,6 @@ resource "azurerm_key_vault_secret" "postgres_port" {
 
 resource "azurerm_key_vault_secret" "postgres_url" {
   name         = "postgres-url"
-  value        = "postgresql://${module.postgresql.username}:${module.postgresql.password}@${module.postgresql.fqdn}:5432/expressjs-monorepo-template?sslmode=require"
+  value        = "postgresql://${module.postgresql.username}:${module.postgresql.password}@${module.postgresql.fqdn}:5432/deed-poll-web?sslmode=require"
   key_vault_id = data.azurerm_key_vault.key_vault.id
 }

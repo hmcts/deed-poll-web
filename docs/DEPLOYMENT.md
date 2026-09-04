@@ -41,7 +41,7 @@ az aks get-credentials \
 ### Umbrella Chart Structure
 
 ```
-helm/expressjs-monorepo-template/
+helm/deed-poll-web/
 ├── Chart.yaml                    # Dependencies on sub-charts
 ├── values.yaml                   # Default values
 ├── values.preview.template.yaml  # Preview environment template
@@ -63,10 +63,10 @@ apps/{app}/helm/
 
 | Dependency | Source | Purpose |
 |------------|--------|---------|
-| `expressjs-monorepo-template-web` | Local (`apps/web/helm`) | Web frontend |
-| `expressjs-monorepo-template-api` | Local (`apps/api/helm`) | REST API |
-| `expressjs-monorepo-template-crons` | Local (`apps/crons/helm`) | Scheduled jobs |
-| `expressjs-monorepo-template-postgres` | Local (`apps/postgres/helm`) | Database migrations |
+| `deed-poll-web-web` | Local (`apps/web/helm`) | Web frontend |
+| `deed-poll-web-api` | Local (`apps/api/helm`) | REST API |
+| `deed-poll-web-crons` | Local (`apps/crons/helm`) | Scheduled jobs |
+| `deed-poll-web-postgres` | Local (`apps/postgres/helm`) | Database migrations |
 | `postgresql` | `oci://hmctsprod.azurecr.io/helm` | PostgreSQL database |
 | `redis` | Bitnami | Cache layer |
 
@@ -77,8 +77,8 @@ apps/{app}/helm/
 Preview environments are automatically created for each pull request:
 
 **Naming Convention:**
-- Release: `{app-name}-pr-{PR#}` (e.g., `expressjs-monorepo-template-pr-123`)
-- Namespace: `{team}` (e.g., `dtsse`)
+- Release: `{app-name}-pr-{PR#}` (e.g., `deed-poll-web-pr-123`)
+- Namespace: `{team}` (e.g., `deed-poll`)
 - URLs: `https://{team}-{release}-{service}.preview.platform.hmcts.net`
 
 **Automatic Cleanup:**
@@ -169,7 +169,7 @@ Secrets are injected from Azure Key Vault:
 ```yaml
 # In Helm values
 keyVaults:
-  dtsse:
+  deed-poll:
     secrets:
       - name: AppInsightsConnectionString
         alias: APPLICATION_INSIGHTS_CONNECTION_STRING
@@ -279,19 +279,19 @@ If automated deployment fails:
 
 ```bash
 # 1. Build image locally
-docker build -t hmctsprod.azurecr.io/dtsse/app:manual \
+docker build -t hmctsprod.azurecr.io/deed-poll/app:manual \
   -f apps/web/Dockerfile .
 
 # 2. Push to registry
-docker push hmctsprod.azurecr.io/dtsse/app:manual
+docker push hmctsprod.azurecr.io/deed-poll/app:manual
 
 # 3. Deploy with Helm
-cd helm/expressjs-monorepo-template
+cd helm/deed-poll-web
 helm dependency update
 helm upgrade --install {release-name} . \
   --namespace {namespace} \
   --values values.yaml \
-  --set web.nodejs.image=hmctsprod.azurecr.io/dtsse/app:manual \
+  --set web.nodejs.image=hmctsprod.azurecr.io/deed-poll/app:manual \
   --wait \
   --timeout 10m
 ```
@@ -348,7 +348,7 @@ If a specific image version needs to be reverted:
 # Update image tag
 helm upgrade {release-name} . \
   --namespace {namespace} \
-  --set web.nodejs.image=hmctsprod.azurecr.io/dtsse/app:previous-tag \
+  --set web.nodejs.image=hmctsprod.azurecr.io/deed-poll/app:previous-tag \
   --reuse-values
 ```
 

@@ -109,7 +109,7 @@ The workflow consists of the following jobs:
 #### Job 2: Deploy Root Chart
 - **Purpose**: Deploy umbrella/root Helm chart that references app charts via `file://` paths
 - **Dependencies**: Requires affected app images published
-- **Metadata Extraction**: Reads from root `helm/expressjs-monorepo-template/Chart.yaml`:
+- **Metadata Extraction**: Reads from root `helm/deed-poll-web/Chart.yaml`:
   - Team name from `annotations.team` field
   - Application name from `name` field
   - Determines Helm release name and Kubernetes namespace
@@ -160,9 +160,9 @@ Using the DCD-CNP-DEV subscription (Tenant: CJS Common Platform)
 **Image Naming Convention**:
 - `${TEAM_NAME}/${APPLICATION_NAME}:pr-{number}-{sha}`
 - Team and application names extracted from app's `helm/Chart.yaml`
-- Example: `dtsse/expressjs-monorepo-template-web:pr-123-abc1234`
-  - Team: `dtsse` (from `annotations.team`)
-  - App: `expressjs-monorepo-template-web` (from `name`)
+- Example: `deed-poll/deed-poll-web-web:pr-123-abc1234`
+  - Team: `deed-poll` (from `annotations.team`)
+  - App: `deed-poll-web-web` (from `name`)
 - Both timestamped (`pr-{number}-{sha}`) and static (`pr-{number}`) tags pushed
 
 ### 4.2 Build Strategy
@@ -189,15 +189,15 @@ The pipeline uses a dual-source metadata extraction approach:
 - Source: `apps/{app}/helm/Chart.yaml`
 - Extracts:
   - `annotations.team` → Team name (e.g., `rpe`)
-  - `name` → Application name (e.g., `expressjs-monorepo-template-web`)
+  - `name` → Application name (e.g., `deed-poll-web-web`)
 - Purpose: Generates unique Docker image names for each app
 - Enables multi-team monorepo support
 
 **Deploy Phase** (root chart):
-- Source: `helm/expressjs-monorepo-template/Chart.yaml`
+- Source: `helm/deed-poll-web/Chart.yaml`
 - Extracts:
   - `annotations.team` → Team name (e.g., `rpe`)
-  - `name` → Application name (e.g., `expressjs-monorepo-template`)
+  - `name` → Application name (e.g., `deed-poll-web`)
 - Purpose: Determines Helm release name and Kubernetes namespace
 - Sets dynamic image variables:
   - Affected apps use freshly built PR tags
@@ -211,27 +211,27 @@ This approach allows each app to have independent metadata while maintaining a u
 
 The deployment uses a root chart that orchestrates the deployment of both web and api applications:
 
-**File**: `helm/expressjs-monorepo-template/Chart.yaml`
+**File**: `helm/deed-poll-web/Chart.yaml`
 
 ```yaml
 apiVersion: v2
-name: expressjs-monorepo-template
+name: deed-poll-web
 description: Umbrella chart for deploying all services
 type: application
 version: 0.0.1
 annotations:
   team: rpe
-home: https://github.com/hmcts/expressjs-monorepo-template
+home: https://github.com/hmcts/deed-poll-web
 dependencies:
-  - name: expressjs-monorepo-template-web
+  - name: deed-poll-web-web
     version: 0.0.1
     repository: "file://../../apps/web/helm"
     condition: web.enabled
-  - name: expressjs-monorepo-template-api
+  - name: deed-poll-web-api
     version: 0.0.1
     repository: "file://../../apps/api/helm"
     condition: api.enabled
-  - name: expressjs-monorepo-template-crons
+  - name: deed-poll-web-crons
     version: 0.0.1
     repository: "file://../../apps/crons/helm"
     condition: crons.enabled
@@ -239,7 +239,7 @@ dependencies:
 
 ### 5.2 Root Chart Values for Preview
 
-**File**: `helm/expressjs-monorepo-template/values.preview.template.yaml`
+**File**: `helm/deed-poll-web/values.preview.template.yaml`
 
 ```yaml
 # Global values shared by all subcharts
@@ -249,7 +249,7 @@ global:
 # Web application configuration
 web:
   enabled: true
-  expressjs-monorepo-template-web:
+  deed-poll-web-web:
     nodejs:
       image: "hmctspublic.azurecr.io/${TEAM_NAME}/${APPLICATION_NAME}-web:${WEB_IMAGE}"
       ingressHost: "web-pr-${CHANGE_ID}.preview.platform.hmcts.net"
@@ -276,7 +276,7 @@ web:
 # API application configuration
 api:
   enabled: true
-  expressjs-monorepo-template-api:
+  deed-poll-web-api:
     nodejs:
       image: "hmctspublic.azurecr.io/${TEAM_NAME}/${APPLICATION_NAME}-api:${API_IMAGE}"
       ingressHost: "${APPLICATION_NAME}-api-pr-${CHANGE_ID}.preview.platform.hmcts.net"
@@ -305,7 +305,7 @@ postgresql:
   flexibleserver: rpe-preview
   setup:
     databases:
-      - name: "pr-${CHANGE_ID}-expressjs-monorepo-template"
+      - name: "pr-${CHANGE_ID}-deed-poll-web"
 
 ```
 
@@ -324,7 +324,7 @@ postgresql:
 - `global.disableTraefikTls`: Disable Traefik TLS
 
 **Deployment Process**:
-1. Extract team and application metadata from root `helm/expressjs-monorepo-template/Chart.yaml`
+1. Extract team and application metadata from root `helm/deed-poll-web/Chart.yaml`
 2. Set dynamic image variables for all apps:
    - Affected apps: `{APP}_IMAGE=pr-{number}-{sha}-{timestamp}`
    - Unaffected apps: `{APP}_IMAGE=latest`
@@ -350,7 +350,7 @@ postgresql:
 
 **Deploy Job Variables**:
 - `TEAM_NAME`: From root chart's `annotations.team` (e.g., `rpe`)
-- `APPLICATION_NAME`: From root chart's `name` (e.g., `expressjs-monorepo-template`)
+- `APPLICATION_NAME`: From root chart's `name` (e.g., `deed-poll-web`)
 - `GIT_REPO`: Git repository URL (converted to HTTPS format)
 - `{APP}_IMAGE`: Dynamic per-app image tags (e.g., `WEB_IMAGE`, `API_IMAGE`, `CRONS_IMAGE`)
   - Value: `pr-{number}-{sha}-{timestamp}` for affected apps
@@ -368,7 +368,7 @@ The following labels are automatically added to PRs to enable automated cleanup 
 
 - `ns:{team}` - Namespace identifier (e.g., `ns:rpe`)
 - `prd:{team}` - Product identifier (e.g., `prd:rpe`)
-- `rel:{team}-{application}-pr-{number}` - Release name (e.g., `rel:rpe-expressjs-monorepo-template-pr-123`)
+- `rel:{team}-{application}-pr-{number}` - Release name (e.g., `rel:rpe-deed-poll-web-pr-123`)
 
 Labels are dynamically generated from the root Helm chart metadata and must match the Helm release name.
 
@@ -409,7 +409,7 @@ Based on platform requirements, the following configurations have been confirmed
      flexibleserver: rpe-preview
      setup:
        databases:
-         - name: "pr-${CHANGE_ID}-expressjs-monorepo-template"
+         - name: "pr-${CHANGE_ID}-deed-poll-web"
    ```
 
 3. **Resource Limits**: Managed by platform team - no additional configuration needed

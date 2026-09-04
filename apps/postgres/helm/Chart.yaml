@@ -1,10 +1,10 @@
 apiVersion: v2
 appVersion: '1.0'
-description: Prisma Studio service with migration runner for expressjs-monorepo-template
-name: expressjs-monorepo-template-postgres
+description: Prisma Studio service with migration runner for deed-poll-web
+name: deed-poll-web-postgres
 annotations:
-  team: dtsse
-home: https://github.com/hmcts/dtsse-expressjs-monorepo-template
+  team: deed-poll
+home: https://github.com/hmcts/deed-poll-deed-poll-web
 version: 0.0.1
 dependencies:
   - name: nodejs

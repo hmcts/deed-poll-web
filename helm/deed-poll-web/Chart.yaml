@@ -1,25 +1,25 @@
 apiVersion: v2
-name: expressjs-monorepo-template
+name: deed-poll-web
 description: Umbrella chart for deploying all services
 type: application
 version: 0.0.1
 annotations:
-  team: dtsse
-home: https://github.com/hmcts/expressjs-monorepo-template
+  team: deed-poll
+home: https://github.com/hmcts/deed-poll-web
 dependencies:
-  - name: expressjs-monorepo-template-postgres
+  - name: deed-poll-web-postgres
     version: 0.0.1
     repository: "file://../../apps/postgres/helm"
     condition: postgres.enabled
-  - name: expressjs-monorepo-template-web
+  - name: deed-poll-web-web
     version: 0.0.1
     repository: "file://../../apps/web/helm"
     condition: web.enabled
-  - name: expressjs-monorepo-template-api
+  - name: deed-poll-web-api
     version: 0.0.1
     repository: "file://../../apps/api/helm"
     condition: api.enabled
-  - name: expressjs-monorepo-template-crons
+  - name: deed-poll-web-crons
     version: 0.0.1
     repository: "file://../../apps/crons/helm"
     condition: crons.enabled

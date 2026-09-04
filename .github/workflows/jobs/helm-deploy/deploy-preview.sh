@@ -181,7 +181,7 @@ main() {
   cd "$(git rev-parse --show-toplevel)"
 
   # Read metadata from root Helm chart
-  local chart_path="helm/expressjs-monorepo-template/Chart.yaml"
+  local chart_path="helm/deed-poll-web/Chart.yaml"
   if [ ! -f "$chart_path" ]; then
     echo "Error: Chart.yaml not found at ${chart_path}"
     exit 1

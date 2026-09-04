@@ -14,29 +14,29 @@ crons:
   enabled: true
 
 # Web application configuration
-expressjs-monorepo-template-web:
+deed-poll-web-web:
   nodejs:
-    image: "hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-web:${WEB_IMAGE}"
+    image: "hmctsprod.azurecr.io/deed-poll/deed-poll-web-web:${WEB_IMAGE}"
     ingressHost: "${TEAM_NAME}-{{ .Release.Name }}-web.${ENVIRONMENT}.platform.hmcts.net"
 
 # API application configuration
-expressjs-monorepo-template-api:
+deed-poll-web-api:
   nodejs:
-    image: "hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-api:${API_IMAGE}"
+    image: "hmctsprod.azurecr.io/deed-poll/deed-poll-web-api:${API_IMAGE}"
     ingressHost: "${TEAM_NAME}-{{ .Release.Name }}-api.${ENVIRONMENT}.platform.hmcts.net"
 
 # Crons application configuration
-expressjs-monorepo-template-crons:
+deed-poll-web-crons:
   job:
-    image: "hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-crons:${CRONS_IMAGE}"
+    image: "hmctsprod.azurecr.io/deed-poll/deed-poll-web-crons:${CRONS_IMAGE}"
     schedule: "*/5 * * * *"
     suspend: false
     kind: CronJob
 
 # Postgres Prisma Studio service configuration
-expressjs-monorepo-template-postgres:
+deed-poll-web-postgres:
   nodejs:
-    image: "hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-postgres:${POSTGRES_IMAGE}"
+    image: "hmctsprod.azurecr.io/deed-poll/deed-poll-web-postgres:${POSTGRES_IMAGE}"
     ingressHost: "${TEAM_NAME}-{{ .Release.Name }}-postgres.${ENVIRONMENT}.platform.hmcts.net"
 
 # Dev dependencies - DISABLED for AAT/Prod (managed by Terraform)

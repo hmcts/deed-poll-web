@@ -21,14 +21,14 @@ Packages the umbrella Helm chart (with all subcharts bundled) and pushes it to t
 
 - Logs in to the OCI registry using basic credentials (no OIDC)
 - Runs `helm dependency update` on each subchart in `apps/*/helm` to resolve OCI and repo dependencies
-- Builds the umbrella chart at `helm/expressjs-monorepo-template` with all subcharts bundled
+- Builds the umbrella chart at `helm/deed-poll-web` with all subcharts bundled
 - Versions the chart as `<Chart.yaml base version>-<short-sha>` (e.g., `0.0.1-abc1234`)
 - Skips push if the version already exists in the registry (idempotent on re-runs)
 
 ## Chart Structure
 
 ```
-helm/expressjs-monorepo-template/     (umbrella)
+helm/deed-poll-web/     (umbrella)
 ├── apps/api/helm/                    (subchart)
 ├── apps/web/helm/                    (subchart)
 ├── apps/postgres/helm/               (subchart)
@@ -40,5 +40,5 @@ helm/expressjs-monorepo-template/     (umbrella)
 ## Registry
 
 - **Registry**: `hmctsprod.azurecr.io`
-- **Chart location**: `oci://hmctsprod.azurecr.io/helm/expressjs-monorepo-template`
-- **Pull example**: `helm pull oci://hmctsprod.azurecr.io/helm/expressjs-monorepo-template --version 0.0.1-abc1234`
+- **Chart location**: `oci://hmctsprod.azurecr.io/helm/deed-poll-web`
+- **Pull example**: `helm pull oci://hmctsprod.azurecr.io/helm/deed-poll-web --version 0.0.1-abc1234`

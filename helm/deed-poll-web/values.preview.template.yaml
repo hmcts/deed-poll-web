@@ -15,9 +15,9 @@ crons:
   enabled: true
 
 # Web application configuration
-expressjs-monorepo-template-web:
+deed-poll-web-web:
   nodejs:
-    image: "hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-web:${WEB_IMAGE}"
+    image: "hmctsprod.azurecr.io/deed-poll/deed-poll-web-web:${WEB_IMAGE}"
     ingressHost: "${TEAM_NAME}-{{ .Release.Name }}-web.preview.platform.hmcts.net"
     environment:
       REDIS_URL: "redis://{{ .Release.Name }}-redis-master:6379"
@@ -37,9 +37,9 @@ expressjs-monorepo-template-web:
         key: PORT
 
 # API application configuration
-expressjs-monorepo-template-api:
+deed-poll-web-api:
   nodejs:
-    image: "hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-api:${API_IMAGE}"
+    image: "hmctsprod.azurecr.io/deed-poll/deed-poll-web-api:${API_IMAGE}"
     ingressHost: "${TEAM_NAME}-{{ .Release.Name }}-api.preview.platform.hmcts.net"
     environment:
       POSTGRES_DATABASE: "{{ .Release.Name }}"
@@ -58,9 +58,9 @@ expressjs-monorepo-template-api:
         key: PORT
 
 # Crons application configuration
-expressjs-monorepo-template-crons:
+deed-poll-web-crons:
   job:
-    image: "hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-crons:${CRONS_IMAGE}"
+    image: "hmctsprod.azurecr.io/deed-poll/deed-poll-web-crons:${CRONS_IMAGE}"
     schedule: "*/5 * * * *"  # Every 5 minutes
     suspend: false
     kind: CronJob
@@ -82,9 +82,9 @@ expressjs-monorepo-template-crons:
         key: PORT
 
 # Postgres Prisma Studio service configuration
-expressjs-monorepo-template-postgres:
+deed-poll-web-postgres:
   nodejs:
-    image: "hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-postgres:${POSTGRES_IMAGE}"
+    image: "hmctsprod.azurecr.io/deed-poll/deed-poll-web-postgres:${POSTGRES_IMAGE}"
     ingressHost: "${TEAM_NAME}-{{ .Release.Name }}-postgres.preview.platform.hmcts.net"
     environment:
       POSTGRES_DATABASE: "{{ .Release.Name }}"
@@ -105,7 +105,7 @@ expressjs-monorepo-template-postgres:
 # PostgreSQL database configuration
 postgresql:
   enabled: true
-  flexibleserver: dtsse-preview
+  flexibleserver: deed-poll-preview
   setup:
     databases:
       - name: "{{ .Release.Name }}"

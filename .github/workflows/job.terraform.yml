@@ -90,6 +90,6 @@ jobs:
       state-store-container-name: ${{ inputs.state-store-container-name }}
       working-directory: ${{ inputs.working-directory }}
       plan-only: ${{ inputs.plan-only }}
-      helm-chart-path: helm/expressjs-monorepo-template/Chart.yaml
+      helm-chart-path: helm/deed-poll-web/Chart.yaml
     secrets:
       AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS_CFT_PREVIEW }}

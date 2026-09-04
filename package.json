@@ -1,5 +1,5 @@
 {
-  "name": "expressjs-monorepo-template",
+  "name": "deed-poll-web",
   "version": "1.0.0",
   "workspaces": [
     "apps/*",

@@ -26,7 +26,7 @@ yarn db:drop                    # Drop all tables and reset the database
 ## Project Structure
 
 ```
-expressjs-monorepo-template/
+deed-poll-web/
 ├── apps/                       # Deployable applications
 │   ├── api/                    # REST API server (Express 5.x)
 │   ├── crons/                  # Cron jobs
