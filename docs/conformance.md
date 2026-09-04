@@ -1,0 +1,142 @@
+# Conformance harness
+
+This repo rebuilds the live "Change your name by deed poll" service. The conformance harness at
+`test/conformance/` measures the rebuild against the reverse-engineered specification in
+`.business_context/MoJ_forms/`.
+
+It is **not** part of `yarn test`. It has its own scripts, it is `node:test`- and Playwright-based
+rather than vitest, and — importantly — **most of it starts red on purpose**. See "Never report a
+blended score" below.
+
+## The five suites
+
+| Script | Suite | Question it answers | Needs a server? | Starts |
+|---|---|---|---|---|
+| `yarn test:conformance:spec` | SPEC GUARD | Do the spec parsers still read `.business_context/MoJ_forms/` correctly? | no | green (13/13) |
+| `yarn test:conformance:parity` | PARITY | Did we rebuild the whole service — every page, field and routing edge? | yes | red |
+| `yarn test:conformance:improvements` | IMPROVEMENTS | Did we fix the 12 named defects and meet the 17 redesign acceptance criteria? | yes | **red, and that is correct** |
+| `yarn test:conformance:integrity` | INTEGRITY | Do the invariants hold — required fields rejected when empty, no minor routed into the adult journey? | yes | red |
+| `yarn test:conformance:a11y` | A11Y | WCAG 2.2 AA, via axe-core in a real browser | manages its own | red |
+| `yarn test:conformance` | all four non-browser suites + scorecard | — | yes | mixed |
+
+`yarn test:conformance` runs SPEC GUARD, PARITY, INTEGRITY and IMPROVEMENTS and prints the
+scorecard. It exits non-zero if a **gating** suite fails (spec guard, parity, integrity). A red
+IMPROVEMENTS score does not fail the run.
+
+## Never average parity and improvements
+
+The spec describes the live service **as-is, including 12 defects we have decided not to
+reproduce**. So "matches the spec" and "is a good build" are different targets, and a blended number
+hides the thing you most need to know.
+
+A build can score **100% parity and 0% improvements**. That does not mean "half done" — it means
+the rebuild is a faithful clone of the defects. Conversely, a build that fixes defects will *lose*
+parity points on the pages it improved, because the captured page and the improved page no longer
+agree. Both numbers are always reported separately, and `report.js` says so in plain words at the
+bottom of every run.
+
+Never quote a single conformance percentage in a status update or a PR description. Quote the
+per-suite numbers.
+
+## Running it
+
+```bash
+# 1. Offline. No server. This must be 13/13 at all times.
+yarn test:conformance:spec
+
+# 2. Fixture mode — serves the 57 captured pages as a stand-in service. This is the
+#    harness's own test: it should score exactly 138/138 parity and 1/29 improvements.
+yarn fixtures                                                # terminal 1, port 3100
+HARNESS_BASE_URL=http://localhost:3100 yarn test:conformance  # terminal 2
+
+# 3. Against this app.
+yarn dev                     # terminal 1, port 3000
+yarn test:conformance        # terminal 2 — HARNESS_BASE_URL defaults to :3000
+
+# 4. Accessibility. Starts its own fixture server unless HARNESS_BASE_URL is set.
+yarn test:conformance:a11y
+HARNESS_BASE_URL=http://localhost:3000 yarn test:conformance:a11y   # against this app
+```
+
+`HARNESS_BASE_URL` defaults to `http://localhost:3000`, which is the port `yarn dev` already serves
+the web app on, so no override is needed for local runs against this repo.
+
+If the target is not running, `report.js` exits 2 and says so rather than reporting 0/138 — an
+absent server and a catastrophically broken build must not look the same.
+
+In this dev container the installed `@playwright/test` expects a newer chromium than the image
+ships, so the a11y suite needs an explicit browser path:
+
+```bash
+CHROMIUM_PATH=/.jbdevcontainer/ms-playwright/chromium-1217/chrome-linux/chrome \
+  yarn test:conformance:a11y
+```
+
+Omit it once `npx playwright install` has run.
+
+## Fixture mode is how you test the harness
+
+Pointed at the captures, the harness must produce this exact signature:
+
+```
+PARITY         138/138 100%     ← the captures ARE the service
+IMPROVEMENTS     1/29    3%     ← they are the UNIMPROVED service
+```
+
+If parity drops below 138, the harness or the spec is wrong — not the build. If improvements rises
+much above 1, an assertion is passing vacuously. Three real false positives were caught this way
+during development; they are documented under "Known traps" in `test/conformance/README.md`.
+
+## Why it lives at `test/conformance/`
+
+`spec/parse-journey-map.js` resolves the spec as `__dirname/../../../.business_context/MoJ_forms`,
+so the harness must sit exactly two directories below the repo root. Moving it under `e2e-tests/`
+would break that path and require editing the harness.
+
+More fundamentally, it measures the **specification**, not this implementation. It never imports
+application code — it reaches its target purely over HTTP via `HARNESS_BASE_URL`, so the same
+harness can score this app, the `deed_poll_public_web` NestJS prototype, or any future rebuild
+without modification. Do not couple it to this repo.
+
+Port convention: **3000** this app · **3100** fixture mode · **4000** `deed_poll_public_web`.
+
+## It is deliberately not in the validation commands
+
+`yarn lint`, `yarn build` and `yarn test` are the gates that must be green on every commit. The
+conformance suites are an acceptance measure across plans 01–03: parity for pages a plan has not
+implemented yet is *expected* to be red, and failing the build on it would mean no commit could ever
+pass. Progress is tracked by watching the scorecard move, not by a pass/fail gate.
+
+`yarn test` does not pick the harness up: `turbo test` runs per-workspace scripts and root `test/`
+is not a workspace. `test/conformance/**` is additionally excluded in `vitest.config.ts` so that a
+stray root `vitest` cannot try to run the Playwright a11y spec, whose filename matches vitest's
+default glob.
+
+## Changing the spec
+
+The parity and improvements suites are **generated** from the markdown, so they grow automatically —
+but the guard fails first, deliberately, so that a spec edit is never accidental:
+
+1. Add the page, field or defect to the relevant table in `.business_context/MoJ_forms/journey-map.md`.
+2. Run `yarn test:conformance:spec`. It fails, naming the count that moved.
+3. Update `EXPECTED` in `test/conformance/spec/spec-guard.test.js`.
+4. New defects take the next free id (`D13`…). **Never renumber** — ids are referenced by tests.
+
+## What is not measured
+
+Declared rather than hidden; `report.js` prints these on every run.
+
+- The post-submission confirmation page — never captured, so its reference format and timescales
+  cannot be checked against the spec.
+- Error-state copy for every field.
+- The save-for-later resume flow.
+- Server-side rejection of a disallowed upload MIME type (needs multipart against a writable target).
+- Whether a derived citizenship section is **legally correct**. Both redesign documents state the
+  legal mapping is unvalidated, so the acceptance criteria assert structure only.
+
+## Run artefacts
+
+`report.js` writes `test/conformance/last-run.json` and the a11y config writes
+`test/conformance/a11y-results.json`. Both are gitignored: their contents depend entirely on which
+target `HARNESS_BASE_URL` pointed at, so a committed fixture-mode run would misreport this app's
+score. The timestamp is intentionally omitted from `last-run.json` so two local runs diff cleanly.

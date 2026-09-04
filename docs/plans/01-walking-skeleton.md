@@ -72,14 +72,14 @@ it is deliberately implementation-agnostic and measures the spec, not this app.
 `__dirname/../../../.business_context/MoJ_forms`, so the harness must sit exactly two directories below
 the repo root. Moving it under `e2e-tests/` breaks that path and would mean editing the harness.
 
-- [ ] Add `cheerio` and `@axe-core/playwright` as root devDependencies — the harness imports both and neither is currently installed. Pin exact versions, per the repo's pinned-dependency rule
-- [ ] Add these scripts to the root `package.json`, copied from the prototype repo's own scripts so behaviour matches: `test:conformance` → `node test/conformance/report.js`; `test:conformance:spec` → `node --test --test-force-exit test/conformance/spec/*.test.js`; and the same shape for `:parity`, `:improvements` and `:integrity`. Add `test:conformance:a11y` → `playwright test --config playwright.conformance.config.ts`, and `fixtures` → `node test/conformance/fixtures/server.js --port 3100`
-- [ ] `report.js` defaults `HARNESS_BASE_URL` to `http://localhost:3000`, which is the port this template's web app already uses, so no override is needed for local runs
-- [ ] Run `yarn test:conformance:spec` with no app running. It validates the spec parsers against `.business_context/MoJ_forms/` and must be 13/13 immediately. If it fails, the port is incomplete — fix the port, not the tests
-- [ ] Confirm `yarn test` does not pick up the harness. It is `node:test`-based, not vitest, and `test/conformance/a11y/pages.spec.ts` matches vitest's default spec glob. `turbo test` runs per-workspace and root `test/` is not a workspace, so this should already hold — but verify, and if root vitest ever sees those files, exclude `test/conformance` in `vitest.config.ts` rather than renaming the harness
-- [ ] Write `docs/conformance.md`: how to run each suite, what each measures, and that **parity and improvements are never averaged** — a build can score 100% parity and 0% improvements, meaning it faithfully cloned the defects
-- [ ] Do not add any conformance script to this plan's Validation Commands — they start red by design and only reach green across plans 01–03
-- [ ] Mark completed
+- [x] Add `cheerio` and `@axe-core/playwright` as root devDependencies — the harness imports both and neither is currently installed. Pin exact versions, per the repo's pinned-dependency rule
+- [x] Add these scripts to the root `package.json`, copied from the prototype repo's own scripts so behaviour matches: `test:conformance` → `node test/conformance/report.js`; `test:conformance:spec` → `node --test --test-force-exit test/conformance/spec/*.test.js`; and the same shape for `:parity`, `:improvements` and `:integrity`. Add `test:conformance:a11y` → `playwright test --config playwright.conformance.config.ts`, and `fixtures` → `node test/conformance/fixtures/server.js --port 3100`
+- [x] `report.js` defaults `HARNESS_BASE_URL` to `http://localhost:3000`, which is the port this template's web app already uses, so no override is needed for local runs
+- [x] Run `yarn test:conformance:spec` with no app running. It validates the spec parsers against `.business_context/MoJ_forms/` and must be 13/13 immediately. If it fails, the port is incomplete — fix the port, not the tests
+- [x] Confirm `yarn test` does not pick up the harness. It is `node:test`-based, not vitest, and `test/conformance/a11y/pages.spec.ts` matches vitest's default spec glob. `turbo test` runs per-workspace and root `test/` is not a workspace, so this should already hold — but verify, and if root vitest ever sees those files, exclude `test/conformance` in `vitest.config.ts` rather than renaming the harness
+- [x] Write `docs/conformance.md`: how to run each suite, what each measures, and that **parity and improvements are never averaged** — a build can score 100% parity and 0% improvements, meaning it faithfully cloned the defects
+- [x] Do not add any conformance script to this plan's Validation Commands — they start red by design and only reach green across plans 01–03
+- [x] Mark completed
 
 ### Task 2: Journey engine lib
 

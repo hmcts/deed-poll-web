@@ -26,6 +26,11 @@ coverage/
 lcov.info
 .playwright-mcp/
 
+# Conformance harness run artefacts — whose contents depend on which target
+# HARNESS_BASE_URL pointed at, so committing one would misreport this app's score
+test/conformance/last-run.json
+test/conformance/a11y-results.json
+
 # Turborepo
 .turbo/
 
