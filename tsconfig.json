@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "paths": {
+      "@hmcts/api": ["./apps/api/src"],
+      "@hmcts/crons": ["./apps/crons/src"],
+      "@hmcts/postgres": ["./apps/postgres/src"],
+      "@hmcts/postgres-prisma": ["./libs/postgres-prisma/src"],
+      "@hmcts/web": ["./apps/web/src"],
+      "@hmcts-cft/express-govuk-starter": ["./libs/express-govuk-starter/src"],
+      "@hmcts-cft/express-session-redis": ["./libs/express-session-redis/src"],
+      "@hmcts-cft/express-session-postgres": ["./libs/express-session-postgres/src"],
+      "@hmcts-cft/cloud-native-platform": ["./libs/cloud-native-platform/src"],
+      "@hmcts-cft/simple-router": ["./libs/simple-router/src"],
+      "@hmcts/onboarding": ["./libs/onboarding/src"]
+    },
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": false
+  }
+}

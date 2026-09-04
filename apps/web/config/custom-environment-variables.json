@@ -1,0 +1,13 @@
+{
+  "port": "PORT",
+  "redis": {
+    "url": "REDIS_URL"
+  },
+  "session": {
+    "secret": "SESSION_SECRET"
+  },
+  "applicationInsights": {
+    "serviceName": "SERVICE_NAME",
+    "connectionString": "APPLICATION_INSIGHTS_CONNECTION_STRING"
+  }
+}
