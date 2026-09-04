@@ -1,0 +1,112 @@
+import type { Request, Response } from "express";
+import { describe, expect, it, vi } from "vitest";
+import { createJourneyPage } from "./journey-page.js";
+
+const COPY = {
+  en: { title: "English title", fields: { journeytype_radios_1: { legend: "English legend" } } },
+  cy: { title: "Welsh title", fields: { journeytype_radios_1: { legend: "Welsh legend" } } }
+};
+
+describe("createJourneyPage", () => {
+  it("should throw naming the missing path when cy does not mirror en", () => {
+    const copy = {
+      en: { title: "English title", fields: { journeytype_radios_1: { legend: "English legend", hint: "English hint" } } },
+      cy: { title: "Welsh title", fields: { journeytype_radios_1: { legend: "Welsh legend" } } }
+    };
+
+    expect(() => createJourneyPage("journeytype", copy)).toThrow("Missing from cy: fields.journeytype_radios_1.hint");
+  });
+
+  it("should throw naming copy present only in cy, so a renamed key is not half-applied", () => {
+    const copy = {
+      en: { title: "English title", fields: { journeytype_radios_1: { legend: "English legend" } } },
+      cy: { title: "Welsh title", fields: { journeytype_radios_1: { legend: "Welsh legend", hint: "Welsh hint" } } }
+    };
+
+    expect(() => createJourneyPage("journeytype", copy)).toThrow("Not in en: fields.journeytype_radios_1.hint");
+  });
+
+  it("should throw for an unregistered page id on the first request", async () => {
+    const { req, res } = context();
+
+    await expect(createJourneyPage("no-such-page", COPY).GET(req, res, vi.fn())).rejects.toThrow('Unknown journey page id "no-such-page"');
+  });
+
+  it("should render the template named after the page id", async () => {
+    const { req, res, render } = context();
+
+    await createJourneyPage("journeytype", COPY).GET(req, res, vi.fn());
+
+    expect(render).toHaveBeenCalledWith("journeytype", expect.objectContaining({ title: "English title" }));
+  });
+
+  it("should render cy copy when the request locale is Welsh", async () => {
+    const { req, res, render } = context({ locale: "cy" });
+
+    await createJourneyPage("journeytype", COPY).GET(req, res, vi.fn());
+
+    expect(model(render)).toMatchObject({ title: "Welsh title", fields: [{ legend: "Welsh legend" }] });
+  });
+
+  it("should submit each answer under the captured `answers[...]` envelope", async () => {
+    const { req, res, render } = context();
+
+    await createJourneyPage("journeytype", COPY).GET(req, res, vi.fn());
+
+    expect(model(render).fields[0]).toMatchObject({ name: "journeytype_radios_1", inputName: "answers[journeytype_radios_1]" });
+  });
+
+  it("should re-check the applicant's stored answer when a page is revisited", async () => {
+    const { req, res, render } = context();
+    const page = createJourneyPage("journeytype", COPY);
+    req.body = { answers: { journeytype_radios_1: "Minor" } };
+    await page.POST(req, res, vi.fn());
+
+    await page.GET(req, res, vi.fn());
+
+    expect(model(render).fields[0].items).toEqual([
+      expect.objectContaining({ value: "Adult", checked: false }),
+      expect.objectContaining({ value: "Minor", checked: true })
+    ]);
+  });
+
+  it("should redirect to the next page when the submission is valid", async () => {
+    const { req, res, render, redirect } = context();
+    req.body = { answers: { journeytype_radios_1: "Adult" } };
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/ajyourself");
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("should re-render rather than redirect when the submission is invalid", async () => {
+    const { req, res, render, redirect } = context();
+    req.body = {};
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(model(render).errors).toEqual([{ text: expect.any(String), href: "#journeytype_radios_1" }]);
+  });
+});
+
+function context(locals: Record<string, unknown> = {}) {
+  const render = vi.fn();
+  const redirect = vi.fn();
+  const req = { session: {}, body: {}, query: {} } as unknown as Request;
+  const res = { render, redirect, locals } as unknown as Response;
+  return { req, res, render, redirect };
+}
+
+/** The view model handed to Nunjucks by the most recent render. */
+function model(render: ReturnType<typeof vi.fn>): ViewModel {
+  return render.mock.calls.at(-1)?.[1] as ViewModel;
+}
+
+interface ViewModel {
+  title: string;
+  backLink: string | null;
+  errors: { text: string; href: string }[];
+  fields: { name: string; inputName: string; legend?: string; items?: { value: string; text: string; checked: boolean }[] }[];
+}

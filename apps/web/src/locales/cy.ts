@@ -2,11 +2,13 @@
 type Translations = typeof import("./en.js").content;
 
 export const content: Translations = {
-  welcome: "Croeso i Wasanaeth Monorepo Express",
-  serviceName: "Gwasanaeth Monorepo Express",
+  welcome: "Newid eich enw drwy weithred newid enw",
+  serviceName: "Newid eich enw drwy weithred newid enw",
   phase: "beta",
   govUk: "GOV.UK",
   back: "Yn ôl",
+  continue: "Parhau",
+  errorSummaryTitle: "Mae problem",
   navigation: {
     home: "Hafan",
     about: "Amdanom",

@@ -914,7 +914,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@hmcts/deed-poll-journey@workspace:libs/deed-poll-journey":
+"@hmcts/deed-poll-journey@workspace:*, @hmcts/deed-poll-journey@workspace:libs/deed-poll-journey":
   version: 0.0.0-use.local
   resolution: "@hmcts/deed-poll-journey@workspace:libs/deed-poll-journey"
   dependencies:
@@ -971,6 +971,7 @@ __metadata:
     "@hmcts-cft/express-session-redis": "workspace:*"
     "@hmcts-cft/simple-router": "workspace:*"
     "@hmcts/cookie-manager": "npm:1.1.0"
+    "@hmcts/deed-poll-journey": "workspace:*"
     "@hmcts/onboarding": "workspace:*"
     "@hmcts/postgres-prisma": "workspace:*"
     "@types/config": "npm:4.4.0"

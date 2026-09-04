@@ -1,9 +1,11 @@
 export const content = {
-  welcome: "Welcome to the Express Monorepo Service",
-  serviceName: "Express Monorepo Template",
+  welcome: "Change your name by deed poll",
+  serviceName: "Change your name by deed poll",
   phase: "beta",
   govUk: "GOV.UK",
   back: "Back",
+  continue: "Continue",
+  errorSummaryTitle: "There is a problem",
   navigation: {
     home: "Home",
     about: "About",

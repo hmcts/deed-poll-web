@@ -100,12 +100,12 @@ point at a page that is not built yet.
 
 ### Task 3: Service shell and the two entry pages
 
-- [ ] Set the service name to "Change your name by deed poll" in the web app's layout and locales
-- [ ] Create `/journeytype` (adult vs minor radios) and `/ajyourself` (who the application is for) as thin page files delegating to the journey engine, each with `.njk` template, `en`/`cy` content objects, and a `*.test.ts`
-- [ ] Take field names, labels, hints and radio options verbatim from `.business_context/MoJ_forms/journey-map.md` — do not paraphrase copy
-- [ ] Apply the defect fixes that are pure copy while writing these pages, rather than reproducing them and fixing later: `<title>` and `<h1>` must agree, no double spaces in labels, and use `aria-labelledby` (the prototype's `aria-labelled-by` is an invalid attribute that is silently ignored)
-- [ ] Verify with `yarn dev` running: `HARNESS_BASE_URL=http://localhost:3000 yarn test:conformance` shows the `/journeytype` parity tests green
-- [ ] Mark completed
+- [x] Set the service name to "Change your name by deed poll" in the web app's layout and locales
+- [x] Create `/journeytype` (adult vs minor radios) and `/ajyourself` (who the application is for) as thin page files delegating to the journey engine, each with `.njk` template, `en`/`cy` content objects, and a `*.test.ts`
+- [x] Take field names, labels, hints and radio options verbatim from `.business_context/MoJ_forms/journey-map.md` — do not paraphrase copy
+- [x] Apply the defect fixes that are pure copy while writing these pages, rather than reproducing them and fixing later: `<title>` and `<h1>` must agree, no double spaces in labels, and use `aria-labelledby` (the prototype's `aria-labelled-by` is an invalid attribute that is silently ignored)
+- [x] Verify with `yarn dev` running: `HARNESS_BASE_URL=http://localhost:3000 yarn test:conformance` shows the `/journeytype` parity tests green
+- [x] Mark completed
 
 ### Task 4: Adult own-name journey — identity and name pages
 
