@@ -1,0 +1,35 @@
+{#
+  /ajuploadsupporting — the shared upload page, reached by every journey.
+  Copy from journey-map.md §6.
+
+  The capture states a REMAINING file count ("You can add 9 more files"), which decrements as
+  files are attached. Phase 1 has no upload storage yet, so the static cap is stated instead;
+  the running count arrives with upload handling in Phase 2.
+#}
+{% extends "form-page.njk" %}
+
+{% block intro %}
+  <h1 class="govuk-heading-l">Upload your supporting documents</h1>
+
+  <p class="govuk-body">
+    We will only accept clear images of full pages. If you take a photograph, make sure all
+    four corners of each page are visible.
+  </p>
+
+  <h2 class="govuk-heading-m">Document formats</h2>
+
+  <p class="govuk-body">The following formats are accepted:</p>
+
+  <ul class="govuk-list govuk-list--bullet">
+    <li>PDF (.pdf)</li>
+    <li>images (.jpg, .jpeg, .png)</li>
+    <li>MS Word (.doc, .docx)</li>
+  </ul>
+
+  <h2 class="govuk-heading-m">How to name documents</h2>
+
+  <p class="govuk-body">
+    When you save your documents, name them clearly — for example 'Marriage certificate' or
+    'Proof of citizenship'.
+  </p>
+{% endblock %}

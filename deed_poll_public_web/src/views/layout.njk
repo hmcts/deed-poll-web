@@ -1,0 +1,77 @@
+{#
+  Base layout for the public applicant journey.
+
+  Extends govuk-frontend's own template so the page skeleton, skip link, header and footer
+  come from the Design System rather than being hand-rolled. Every journey page extends
+  this file.
+
+  Accessibility notes (WCAG 2.2 AA is the target — see BUILD-PLAN.md):
+  - `pageTitle` is set per page and must lead with the question, so a screen-reader user
+    hears the specific page before the service name.
+  - `htmlLang` is explicit.
+  - The service name links to the GOV.UK guidance page, matching the captured service.
+  - No inline scripts or styles: the CSP uses per-request nonces and forbids
+    unsafe-inline, so anything inline must carry `nonce="{{ cspNonce }}"`.
+#}
+{% extends "template.njk" %}
+
+{% from "components/back-link/macro.njk" import govukBackLink %}
+{% from "components/button/macro.njk" import govukButton %}
+{% from "components/error-summary/macro.njk" import govukErrorSummary %}
+
+{% set htmlLang = "en" %}
+{% set assetPath = "/assets" %}
+
+{% block pageTitle %}
+  {%- if errors and errors | length -%}Error: {% endif -%}
+  {{ pageTitle }} - Change your name by deed poll - GOV.UK
+{% endblock %}
+
+{% block head %}
+  <meta name="description" content="Apply to change your name by deed poll.">
+  {# noindex: this is a transactional service, not content to be crawled. #}
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="/govuk-frontend.min.css">
+{% endblock %}
+
+{% block header %}
+  {{ govukHeader({
+    homepageUrl: "https://www.gov.uk",
+    serviceName: "Change your name by deed poll",
+    serviceUrl: "/",
+    classes: "govuk-header--full-width-border"
+  }) }}
+{% endblock %}
+
+{% block beforeContent %}
+  {% if backLink %}
+    {{ govukBackLink({ href: backLink, text: "Back" }) }}
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+
+      {% if errors and errors | length %}
+        {{ govukErrorSummary({
+          titleText: "There is a problem",
+          errorList: errors
+        }) }}
+      {% endif %}
+
+      {% block main_content %}{% endblock %}
+
+    </div>
+  </div>
+{% endblock %}
+
+{% block bodyEnd %}
+  {# GOV.UK Frontend's JS is progressive enhancement only. Every page in this service
+     works without it — see BUILD-PLAN.md phase 6. #}
+  <script type="module" src="/govuk-frontend.min.js" nonce="{{ cspNonce }}"></script>
+  <script type="module" nonce="{{ cspNonce }}">
+    import { initAll } from '/govuk-frontend.min.js'
+    initAll()
+  </script>
+{% endblock %}

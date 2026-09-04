@@ -1,0 +1,89 @@
+# External dependencies
+
+Things `deed-poll-web` needs that are **not code in this repo** and cannot be unblocked by writing
+any. Each has an owner outside the team or a lead time measured in days. Start them in parallel with
+the build; none of them blocks plan 01, which runs entirely against a mock.
+
+The sister repo's experience is the reason this file exists: on `deed-poll-admin` the code reached
+completion and then waited on IDAM registration and four Azure secrets that nobody had asked for
+early enough.
+
+## Fees & Pay (Ways2Pay card payments)
+
+`deed-poll-api` is the integrating service, not this app, so most of these are requested in its name.
+Source for all of it: [`apps/payment/docs/how-to/integrate-from-a-service.md`](../../apps/payment/docs/how-to/integrate-from-a-service.md).
+
+| # | Item | Owner | Notes |
+|---|---|---|---|
+| 1 | S2S microservice name registered with `service-auth-provider-api` | IDAM / S2S team | Needed before any payment call authenticates |
+| 2 | S2S name added to `trusted.s2s.service.names` in `ccpay-payment-app` | PR to `hmcts/ccpay-payment-app` | Also `TRUSTED_S2S_SERVICE_NAMES` in `charts/payment-api/values.yaml`, and bump `Chart.yaml` |
+| 3 | S2S name added to **each environment's** Flux config | PR to `hmcts/cnp-flux-config` | The Flux value **replaces** the application default rather than extending it, and the per-environment lists are already out of step with each other. A caller trusted in AAT can be rejected in demo. Check every environment you deploy to, not the application default |
+| 4 | GOV.UK Pay service account created | F&P Service Manager / PO | Name format `"HMCTS <Service Name>"`; WorldPay provider; Apple/Google Pay on |
+| 5 | GOV.UK Pay test API key stored in the `ccpay-*` key vaults | F&P team | One test key covers demo, ITHC, perftest and AAT |
+| 6 | Key mapped in `ccpay-payment-app`'s Helm chart and `application.properties` | PR to `hmcts/ccpay-payment-app` | `gov-pay-keys-<alias>` → `gov.pay.auth.key.<s2s_name>` |
+| 7 | `ServiceToTokenMap` entry, if the Reference Data service name differs from the S2S name | PR to `hmcts/ccpay-payment-app` | Missing entry throws `PaymentServiceNotFoundException` |
+| 8 | `hmcts_org_id` (Org/Service ID) configured in Reference Data | F&P team | Mandatory field on `POST /service-request` |
+| 9 | Fee code and version approved and present in the Fees Register | Service management | Mandatory on the service request. **Do not hardcode a fee amount in either repo** |
+| 10 | Barclaycard merchant ID configured | F&P team | Live only, not needed for lower environments |
+| 11 | Finance Service Management engaged on income and accounting returns | Service team | Process, not config |
+
+### `ccd_case_number` — stubbed for now, still needs an answer
+
+`POST /service-request` requires `ccd_case_number` and validates it as `^[0-9]{16}` — sixteen digits,
+mandatory. **Deed-poll's persistence decision is relational, not CCD**, so there is no such number.
+
+**Interim decision (2026-09-04): `deed-poll-api` generates a synthetic 16-digit reference** and uses it
+for the service-request call. Two consequences that matter:
+
+- **The synthetic reference is internal to `deed-poll-api` and never reaches this app.** It is not in
+  the `openapi.yaml` contract and no page displays it. The citizen-facing reference is the
+  `KBDP{year}-{serial}` number. Do not plumb the 16-digit value through the web tier "in case it is
+  needed" — if Fees & Pay later dictate a different derivation, only the API changes.
+- **It must be stable per application, not per payment attempt.** A retry after a failed card payment
+  reuses the same service request, so a freshly generated number on each attempt would create orphaned
+  service requests and break reconciliation.
+
+Still to confirm with the Fees & Pay team, because a synthetic value may not survive their
+reconciliation process even if it passes validation:
+
+1. Whether a non-CCD service can be onboarded to Ways2Pay with a synthetic 16-digit reference, and
+   whether they want any particular structure in it.
+2. Whether deed-poll should hold a CCD case after all — the sister repo is separately exploring a
+   decentralised CCD path, which may answer this for us.
+3. The legacy `POST /card-payments` endpoint, which the docs steer new services away from and which
+   carries the same field anyway.
+
+None of this blocks this app, which only consumes `deed-poll-api`'s own contract.
+
+## deed-poll-api
+
+| Item | State |
+|---|---|
+| Repository | Exists (`hmcts/deed-poll-api`, created 2026-09-04) but **empty** — no commits, no default branch |
+| Contract | Drafted in this repo at `libs/deed-poll-api-client/openapi.yaml` as the consumer's view. Needs agreeing with whoever implements the API, and should move to `deed-poll-api` or a shared location once that repo has content |
+| Owner | Unconfirmed |
+| Fee resolution | Assumed to live in the API, which returns an amount to display. Confirm |
+| Reference numbers | Assumed generated by the API in the format `KBDP{year}-{serial}`. The format is load-bearing — a second *implementation* of the counter is safe, a second *format* is not |
+| Application state on submit | Open: does an application become `Received` on submit, or only once paid? This app renders no confirmation for an unpaid application, which assumes the latter |
+| Documents | Assumed to go through the API to CDAM on the decentralised path, matching the sister repo's decision. This app uploads to the API, never to CDAM directly |
+
+## Platform and deployment
+
+Not needed until plan 04, but the sister repo's list is the template and the lead times were the
+problem there, not the work.
+
+| Item | Notes |
+|---|---|
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` repository secrets | Created by an `azure-github-federation-config` PR, then **set as secrets by hand** — the PR does not do the second half |
+| `AZURE_CREDENTIALS_CFT_PREVIEW` / `_AAT` | Both needed. Note the trap on the sister repo: `job.terraform.yml` passes `_PREVIEW` regardless of environment, so provisioning only `_AAT` leaves Terraform failing |
+| `deed-poll` Kubernetes namespace | Already needed by the sister repo; which repo declares it was still unconfirmed there. Ask once, reuse the answer |
+| Public-facing ingress, DNS and WAF | **This differs from the sister repo**, which is an internal caseworker service on `platform.hmcts.net`. A citizen-facing service needs a public hostname and WAF rules, so do not copy admin's ingress wholesale |
+| Key vault | `deed-poll-web-{env}` is 13 characters, inside the 24-character cap |
+
+## Content and policy
+
+| Item | Notes |
+|---|---|
+| Welsh translation review | Pages ship machine-drafted `cy` from the start. The sister repo's process was a CSV of strings with per-string confidence, reviewed lowest-confidence first |
+| Legal review of the citizenship derivation | Gates the NAT/MIN acceptance criteria. The harness asserts **structure only** — that a section is derived, shown and recorded — never that a date and place combination yields the legally correct section. Do not encode the legal mapping before sign-off |
+| Fee amount and keywords approved | See item 9 above |

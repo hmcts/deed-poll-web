@@ -1,0 +1,37 @@
+{#
+  The database write failed.
+
+  A real page, not the framework's error shape — the same reasoning as session-expired.njk
+  (DECISIONS.md D5.2): a designed failure path still needs a <title>, an <h1> and a way
+  forward, or it is a WCAG 2.2 AA failure against 3.3.1 and 2.4.2 and it leaks the framework's
+  internals.
+
+  The answers are STILL IN THE SESSION, so "try again" is real advice rather than consolation —
+  the applicant does not retype 15 pages. It survives a retry but not a session expiry or a
+  closed browser; that durability gap is DECISIONS.md D1 item 4.
+#}
+{% extends "layout.njk" %}
+
+{% from "components/button/macro.njk" import govukButton %}
+
+{% block main_content %}
+  <h1 class="govuk-heading-l">Sorry, there is a problem with the service</h1>
+
+  <p class="govuk-body">
+    We could not send your application. Your answers have been saved.
+  </p>
+
+  <p class="govuk-body">
+    Try again now. If the problem continues, come back later — your answers will be here for
+    24 minutes after you last used the service.
+  </p>
+
+  <form method="post" action="/check-answers" novalidate>
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+    {{ govukButton({ text: "Try again", preventDoubleClick: true }) }}
+  </form>
+
+  <p class="govuk-body">
+    <a class="govuk-link" href="/check-answers">Check your answers</a>
+  </p>
+{% endblock %}
