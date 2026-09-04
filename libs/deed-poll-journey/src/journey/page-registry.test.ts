@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import { PAGES, pageForId } from "./page-registry.js";
+
+describe("pageForId", () => {
+  it("should throw naming the unknown id, so a typo in a page file fails on the first request", () => {
+    expect(() => pageForId("ajnewnaem")).toThrow('Unknown journey page id "ajnewnaem"');
+  });
+
+  it("should return the registered page for every id it holds", () => {
+    for (const page of PAGES) {
+      expect(pageForId(page.id)).toBe(page);
+    }
+  });
+
+  it("should hold one entry per id, so two pages cannot claim the same id", () => {
+    expect(new Set(PAGES.map((page) => page.id)).size).toBe(PAGES.length);
+  });
+
+  it("should hold one entry per URL path", () => {
+    expect(new Set(PAGES.map((page) => page.path)).size).toBe(PAGES.length);
+  });
+});

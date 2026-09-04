@@ -1,0 +1,105 @@
+/**
+ * The three operations a page file needs: render me, take my answers, tell me where back goes.
+ *
+ * Written and tested once here so each of the journey's pages stays a thin file — its route, its
+ * copy and its template — with no validation or branching logic of its own.
+ */
+import type { Session } from "express-session";
+import { type Answers, applyAnswers, getJourney, type JourneyState, markVisited, readPostedAnswers } from "./answer-store.js";
+import { fieldNames, type PageDefinition } from "./page-definition.js";
+import { type ErrorEntry, type ErrorMessage, validatePage } from "./page-validation.js";
+
+/**
+ * The view model for a GET of this page.
+ *
+ * Records the visit as a side effect, which is what builds the trail `getPreviousPage` reads. Done
+ * here rather than in each page file so a new page cannot forget and silently lose its back link.
+ */
+export function getPageData(page: PageDefinition, session: Session): PageViewModel {
+  const state = getJourney(session);
+  markVisited(state, page.path);
+
+  return {
+    page,
+    values: answersForPage(page, state),
+    backLink: getPreviousPage(page, session),
+    errors: [],
+    fieldErrors: {}
+  };
+}
+
+/**
+ * Validate a posted page, store its answers and resolve where to go next.
+ *
+ * Nothing is stored unless the whole page validates, so a rejected submission leaves the applicant's
+ * previous answers exactly as they were.
+ */
+export function submitPage(page: PageDefinition, session: Session, body: Record<string, unknown>): SubmitResult {
+  const state = getJourney(session);
+  const names = fieldNames(page);
+  const posted = readPostedAnswers(body, names);
+
+  // Validate against what the submission WILL store: every other page's answers, plus this page's
+  // fields taken only from the POST. Merging over the stored answers instead would let a cleared
+  // required field pass — `readPostedAnswers` drops empties, so the old value would still be in
+  // view — and then `applyAnswers` would delete it, storing an empty required answer.
+  const proposed: Answers = { ...state.answers };
+  for (const name of names) delete proposed[name];
+  Object.assign(proposed, posted);
+
+  const result = validatePage(page, proposed);
+  if (!result.valid) {
+    return {
+      valid: false,
+      page,
+      values: posted,
+      backLink: getPreviousPage(page, session),
+      errors: result.errors,
+      fieldErrors: result.fieldErrors
+    };
+  }
+
+  applyAnswers(state, posted, names);
+  markVisited(state, page.path);
+
+  return { valid: true, next: page.next(state.answers) };
+}
+
+/**
+ * Where this page's back link should point.
+ *
+ * Derived from the trail of pages actually visited rather than from a fixed previous page, because
+ * the journey branches: `/ajnewname` follows `/ajyourself` on the own-name route and
+ * `/legalrepresentative` on the other two. `backLink` on the definition is the fallback for a deep
+ * link, and for the first page of the service, whose back link leaves for GOV.UK guidance.
+ */
+export function getPreviousPage(page: PageDefinition, session: Session): string | null {
+  const trail = getJourney(session).visited;
+  const index = trail.indexOf(page.path);
+  const previous = index > 0 ? trail[index - 1] : index === -1 ? trail[trail.length - 1] : undefined;
+
+  return previous ?? page.backLink;
+}
+
+/** The stored answers for this page's fields only, for re-rendering the form. */
+function answersForPage(page: PageDefinition, state: JourneyState): Answers {
+  const values: Answers = {};
+  for (const name of fieldNames(page)) {
+    const value = state.answers[name];
+    if (value !== undefined) values[name] = value;
+  }
+  return values;
+}
+
+export interface PageViewModel {
+  page: PageDefinition;
+  /** Current answers for this page's fields, keyed by spec field name. */
+  values: Answers;
+  backLink: string | null;
+  /** Error-summary entries, in the fields' order on the page. Empty on a GET. */
+  errors: ErrorEntry[];
+  /** Per-field messages for the GOV.UK component `errorMessage` parameters. */
+  fieldErrors: Record<string, ErrorMessage>;
+}
+
+export type SubmitResult = { valid: true; next: string } | ({ valid: false } & PageViewModel);

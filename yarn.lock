@@ -914,6 +914,18 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@hmcts/deed-poll-journey@workspace:libs/deed-poll-journey":
+  version: 0.0.0-use.local
+  resolution: "@hmcts/deed-poll-journey@workspace:libs/deed-poll-journey"
+  dependencies:
+    "@types/express-session": "npm:1.19.0"
+    typescript: "npm:6.0.3"
+    zod: "npm:4.4.3"
+  peerDependencies:
+    express-session: ^1.19.0
+  languageName: unknown
+  linkType: soft
+
 "@hmcts/onboarding@workspace:*, @hmcts/onboarding@workspace:libs/onboarding":
   version: 0.0.0-use.local
   resolution: "@hmcts/onboarding@workspace:libs/onboarding"

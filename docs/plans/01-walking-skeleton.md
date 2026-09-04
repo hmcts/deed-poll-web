@@ -83,13 +83,20 @@ the repo root. Moving it under `e2e-tests/` breaks that path and would mean edit
 
 ### Task 2: Journey engine lib
 
-- [ ] Create `libs/deed-poll-journey/` following the template's lib conventions (see the `module-scaffold` skill and `libs/onboarding/` as the shape to copy)
-- [ ] Define a `PageDefinition` type — page id, URL path, field definitions (name, type, options, hint), validation rules, and a `next(answers)` function for branching. Model it on `deed_poll_public_web/src/journey/page-definition.ts` but use **zod** for validation, not `class-validator`
-- [ ] Implement a session-backed answer store, namespaced under a single session key per `.claude/rules/frontend.md`. Port the semantics of `deed_poll_public_web/src/journey/journey-session.ts`
-- [ ] Implement `getPageData`, `submitPage` (validate → store → resolve next page) and `getPreviousPage`, returning field-keyed errors in the shape the template's error-summary pattern expects
-- [ ] Co-locate `*.test.ts` covering: valid submission stores answers and resolves the next page, invalid submission returns per-field errors and stores nothing, unknown page id throws
-- [ ] Keep types in the files that use them — no `types.ts`
-- [ ] Mark completed
+- [x] Create `libs/deed-poll-journey/` following the template's lib conventions (see the `module-scaffold` skill and `libs/onboarding/` as the shape to copy)
+- [x] Define a `PageDefinition` type — page id, URL path, field definitions (name, type, options, hint), validation rules, and a `next(answers)` function for branching. Model it on `deed_poll_public_web/src/journey/page-definition.ts` but use **zod** for validation, not `class-validator`
+- [x] Implement a session-backed answer store, namespaced under a single session key per `.claude/rules/frontend.md`. Port the semantics of `deed_poll_public_web/src/journey/journey-session.ts`
+- [x] Implement `getPageData`, `submitPage` (validate → store → resolve next page) and `getPreviousPage`, returning field-keyed errors in the shape the template's error-summary pattern expects
+- [x] Co-locate `*.test.ts` covering: valid submission stores answers and resolves the next page, invalid submission returns per-field errors and stores nothing, unknown page id throws
+- [x] Keep types in the files that use them — no `types.ts`
+- [x] Mark completed
+
+Definitions carry **no citizen-facing copy** — titles, labels, hints, option text and error messages
+come from each page file's `en`/`cy` objects and are merged in by `localisePage`, so validation
+messages are in the applicant's language without the structure being duplicated per locale. The
+registry (`pageForId`, which throws on an unknown id) is deliberately empty until tasks 3–5
+transcribe pages into it; `next(answers)` returns a URL path rather than a page id so a branch may
+point at a page that is not built yet.
 
 ### Task 3: Service shell and the two entry pages
 

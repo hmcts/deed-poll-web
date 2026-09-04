@@ -1,0 +1,196 @@
+/**
+ * Journey state lives in the session, never in a database, until the applicant submits.
+ *
+ * The captured service resets after 24 minutes idle and stores nothing until submission. Matching
+ * that means an abandoned application leaves no partial personal data at rest — which is both the
+ * observed behaviour and the better privacy position. This app has no database at all: persistence
+ * is `deed-poll-api`'s job, reached once, at submission.
+ *
+ * Answers are keyed by the SPEC field name (`ajnewname_text_1`) rather than by a domain-model
+ * name. That keeps a page's implementation traceable to its row in `journey-map.md`, and means the
+ * conformance harness and the app agree on identity without a mapping layer.
+ *
+ * Everything is namespaced under one session key, per `.claude/rules/frontend.md`.
+ */
+
+import { randomUUID } from "node:crypto";
+import type { Session } from "express-session";
+
+const SESSION_KEY = "deedPollJourney";
+
+/** The journey state on this session, created and attached on first use. */
+export function getJourney(session: Session): JourneyState {
+  const store = session as JourneySession;
+  const existing = store[SESSION_KEY];
+  if (existing) return existing;
+
+  const created = emptyJourney();
+  store[SESSION_KEY] = created;
+  return created;
+}
+
+/** Discard the journey. Used after submission, so a reference cannot be re-submitted or re-read. */
+export function clearJourney(session: Session): void {
+  delete (session as JourneySession)[SESSION_KEY];
+}
+
+/** A fresh journey with no identity — `ensureJourneyId` mints one when one is first needed. */
+export function emptyJourney(): JourneyState {
+  return { answers: {}, visited: [] };
+}
+
+/**
+ * This journey's id, minted on first use.
+ *
+ * Identity of the APPLICATION, not of the browser session. One session may legitimately file more
+ * than one application — `/ajyourself` offers "I am a legal representative changing a client's
+ * name" — so "has this been submitted?" is a question about the journey. Keying the prototype's
+ * double-submit latch on the session instead discarded the second application and showed the
+ * applicant the first one's reference.
+ *
+ * Idempotent, so it can be called on any request. The caller must persist the session.
+ */
+export function ensureJourneyId(state: JourneyState): string {
+  state.id ??= randomUUID();
+  return state.id;
+}
+
+/**
+ * Read a single answer. Returns "" rather than undefined so templates can compare without a null
+ * guard — Nunjucks renders undefined as the string "undefined" in some positions.
+ */
+export function getAnswer(state: JourneyState | undefined, field: string): string {
+  const value = state?.answers[field];
+  if (value === undefined) return "";
+  if (Array.isArray(value)) return value[0] ?? "";
+  if (typeof value === "object") return "";
+  return value;
+}
+
+/** Read a multi-value answer (checkboxes). Always an array. */
+export function getAnswers(state: JourneyState | undefined, field: string): string[] {
+  const value = state?.answers[field];
+  if (value === undefined) return [];
+  if (Array.isArray(value)) return value;
+  if (typeof value === "object") return Object.values(value);
+  return [value];
+}
+
+/** Read a composite answer's parts (address, date). Always an object. */
+export function getParts(state: JourneyState | undefined, field: string): Record<string, string> {
+  const value = state?.answers[field];
+  return isParts(value) ? value : {};
+}
+
+/** Is this value a composite parts object rather than a scalar or a list? */
+export function isParts(value: unknown): value is Record<string, string> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function setAnswer(state: JourneyState, field: string, value: AnswerValue): void {
+  state.answers[field] = value;
+}
+
+/**
+ * Record that a page has been reached, preserving the order pages were first seen in.
+ *
+ * The trail holds URL paths rather than page ids so a back link can be resolved from the trail
+ * alone, without a registry lookup that would return nothing for a page not yet transcribed.
+ */
+export function markVisited(state: JourneyState, path: string): void {
+  if (!state.visited.includes(path)) state.visited.push(path);
+}
+
+/**
+ * Apply a page's posted answers, DELETING the fields the page offered and the applicant left blank.
+ *
+ * The single writer of answers. It replaced `Object.assign(state.answers, posted)` in the
+ * prototype, which could only ever add or overwrite: `readPostedAnswers` drops empty values, so a
+ * cleared field was absent from `posted` and the merge left the old value in place. No code path
+ * could delete an answer — entering a middle name, going back and submitting the field blank left
+ * the middle name stored and rendered on check-answers, a withdrawn name persisting onto a legal
+ * name-change record.
+ *
+ * `fields` is what makes deletion safe: only fields THIS page offered are eligible, so a page can
+ * never clear an answer belonging to another. That matters because the journey branches, and a
+ * blanket "delete everything not in this POST" would wipe the rest of the application.
+ */
+export function applyAnswers(state: JourneyState, posted: Answers, fields: readonly string[]): void {
+  for (const field of fields) {
+    const value = posted[field];
+    if (value === undefined) {
+      delete state.answers[field];
+    } else {
+      state.answers[field] = value;
+    }
+  }
+}
+
+/**
+ * Extract spec-named answers from a posted form body, dropping empty values.
+ *
+ * The captured service wraps every field as `answers[fieldname]`, and the conformance harness
+ * posts that envelope, so it is preserved. Express's urlencoded parser runs with
+ * `extended: true`, which parses `answers[field]` into a nested object rather than a flat key of
+ * that literal name. Both shapes are read, plus a bare `fieldname`, so this works regardless of
+ * parser configuration — reading only the flat key silently returned no answers at all, and every
+ * POST failed validation as if the form were empty.
+ */
+export function readPostedAnswers(body: Record<string, unknown>, fields: readonly string[]): Answers {
+  const nested = isParts(body.answers) ? (body.answers as Record<string, unknown>) : undefined;
+  const answers: Answers = {};
+
+  for (const field of fields) {
+    const raw = nested?.[field] ?? body[`answers[${field}]`] ?? body[field];
+    if (raw === undefined || raw === null) continue;
+
+    if (Array.isArray(raw)) {
+      const items = raw.map((item) => String(item).trim()).filter((item) => item !== "");
+      if (items.length) answers[field] = items;
+      continue;
+    }
+
+    if (typeof raw === "object") {
+      // Composites (date, address) arrive as an object of parts. Keep the KEYS: flattening to an
+      // array loses which value belongs to which part, which makes per-part validation impossible
+      // and stops an error re-render putting a postcode back in the postcode box.
+      const parts: Record<string, string> = {};
+      for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+        const trimmed = String(value).trim();
+        if (trimmed !== "") parts[key] = trimmed;
+      }
+      if (Object.keys(parts).length) answers[field] = parts;
+      continue;
+    }
+
+    const value = String(raw).trim();
+    if (value !== "") answers[field] = value;
+  }
+
+  return answers;
+}
+
+/**
+ * One answered field.
+ * - `string` — a single input
+ * - `string[]` — checkboxes, and a scalar field posted more than once
+ * - `Record<string, string>` — a composite (address, date) keyed by part
+ */
+export type AnswerValue = string | string[] | Record<string, string>;
+
+/** Every answer gathered so far, keyed by spec field name. */
+export type Answers = Record<string, AnswerValue>;
+
+export interface JourneyState {
+  /** Identity of this application, minted by `ensureJourneyId` at submission. */
+  id?: string;
+  answers: Answers;
+  /** URL paths in the order they were first reached, for back links and check-answers ordering. */
+  visited: string[];
+  /** Reference returned by `deed-poll-api` once the application has been submitted. */
+  reference?: string;
+}
+
+export interface JourneySession extends Session {
+  [SESSION_KEY]?: JourneyState;
+}
