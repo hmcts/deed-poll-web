@@ -34,6 +34,7 @@ import {
   submitPage
 } from "@hmcts/deed-poll-journey";
 import type { Request, RequestHandler, Response } from "express";
+import { assertMirroredCopy, type LocalisedCopy, localeCopy } from "./page-copy.js";
 
 /**
  * Handlers for one journey page. `id` is both the registry id and the template name.
@@ -82,7 +83,7 @@ export function renderJourneyPage(res: Response, id: string, model: PageViewMode
 
 /** This request's page definition and copy, with the applicant's language merged in. */
 export function localiseFor<C extends PageCopy>(id: string, copy: JourneyPageCopy<C>, res: Response): LocalisedPage<C> {
-  const resolved = res.locals.locale === "cy" ? copy.cy : copy.en;
+  const resolved = localeCopy(copy, res);
   return { page: localisePage(pageForId(id), resolved), copy: resolved };
 }
 
@@ -106,32 +107,6 @@ function noteChangeLink(req: Request): void {
 
 function extras<C extends PageCopy>(options: JourneyPageOptions<C>, req: Request, localised: LocalisedPage<C>): Record<string, unknown> {
   return options.view?.({ state: getJourney(req.session), ...localised }) ?? {};
-}
-
-/**
- * Every leaf path in a copy object, so two locales can be compared by structure.
- *
- * Structure rather than a key-by-key type: a locale object is nested three deep (page → field →
- * option) and TypeScript cannot express "the same option keys" across two literals.
- */
-function assertMirroredCopy(id: string, copy: JourneyPageCopy<PageCopy>): void {
-  const en = copyPaths(copy.en);
-  const cy = new Set(copyPaths(copy.cy));
-  const missing = en.filter((path) => !cy.has(path));
-  const extra = [...cy].filter((path) => !en.includes(path));
-
-  if (missing.length || extra.length) {
-    throw new Error(
-      `Page "${id}" cy copy does not mirror en.` +
-        (missing.length ? ` Missing from cy: ${missing.join(", ")}.` : "") +
-        (extra.length ? ` Not in en: ${extra.join(", ")}.` : "")
-    );
-  }
-}
-
-function copyPaths(value: unknown, prefix = ""): string[] {
-  if (value === null || typeof value !== "object") return [prefix];
-  return Object.entries(value).flatMap(([key, child]) => copyPaths(child, prefix ? `${prefix}.${key}` : key));
 }
 
 /**
@@ -259,10 +234,7 @@ export function uploadView(state: JourneyState, field: string): UploadView {
   };
 }
 
-export interface JourneyPageCopy<C extends PageCopy = PageCopy> {
-  en: C;
-  cy: C;
-}
+export type JourneyPageCopy<C extends PageCopy = PageCopy> = LocalisedCopy<C>;
 
 export interface JourneyPageOptions<C extends PageCopy> {
   /**

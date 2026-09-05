@@ -235,6 +235,14 @@ export interface JourneyState {
   /** Reference returned by `deed-poll-api` once the application has been submitted. */
   reference?: string;
   /**
+   * How many times the holding page has waited for a payment whose outcome is still unknown.
+   *
+   * Counted so the wait is finite. Nothing about whether the application is PAID is kept here — that
+   * is asked of the API on every request, because a payment can succeed after the applicant has closed
+   * the browser and a locally-remembered "unpaid" would invite a second payment for a completed one.
+   */
+  paymentChecks?: number;
+  /**
    * Files held per `multiupload` field. Metadata only — see `HeldFile` in `./uploads.ts`.
    *
    * Not part of `answers` because uploads accumulate across requests rather than being replaced by

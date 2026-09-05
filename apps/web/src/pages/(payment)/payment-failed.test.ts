@@ -1,0 +1,84 @@
+import type { JourneyState } from "@hmcts/deed-poll-journey";
+import type { Request, Response } from "express";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GET } from "./payment-failed.js";
+
+describe("payment failed page", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("should say no payment was received and offer another attempt on the same application", async () => {
+    const { req, res, render } = context(submitted());
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render)).toMatchObject({
+      title: "Your payment was not completed",
+      body: "We have not received a payment for this application.",
+      // The retry starts at the fee page, so the amount is re-read from the API before it is offered.
+      tryAgainHref: "/pay",
+      tryAgain: "Try the payment again"
+    });
+  });
+
+  it("should quote the reference so the applicant can identify the application they are paying for", async () => {
+    const { req, res, render } = context(submitted());
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).referenceSentence).toBe("Your application reference is KBDP2026-000123.");
+  });
+
+  it("should leave the reference sentence out rather than name one the applicant was never given", async () => {
+    const { req, res, render } = context({ answers: {}, visited: [], applicationId: "app-1" });
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).referenceSentence).toBeNull();
+  });
+
+  it("should send an applicant with nothing submitted back to the summary", async () => {
+    const { req, res, redirect, render } = context({ answers: {}, visited: [] });
+
+    await GET(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/check-answers");
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("should render Welsh copy when the locale is cy", async () => {
+    const { req, res, render } = context(submitted(), { locale: "cy" });
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).title).toBe("Ni chwblhawyd eich taliad");
+    expect(model(render).referenceSentence).toBe("Cyfeirnod eich cais yw KBDP2026-000123.");
+  });
+});
+
+function context(state: JourneyState, locals: Record<string, unknown> = {}) {
+  const render = vi.fn();
+  const redirect = vi.fn();
+  const req = { session: { deedPollJourney: state }, query: {} } as unknown as Request;
+  const res = { render, redirect, locals } as unknown as Response;
+  return { req, res, render, redirect };
+}
+
+/** The view model handed to Nunjucks by the most recent render. */
+function model(render: ReturnType<typeof vi.fn>): ViewModel {
+  return render.mock.calls.at(-1)?.[1] as ViewModel;
+}
+
+interface ViewModel {
+  title: string;
+  body: string;
+  referenceSentence: string | null;
+  tryAgain: string;
+  tryAgainHref: string;
+}
+
+/** A journey whose application has been created and submitted at the API. */
+function submitted(): JourneyState {
+  return { answers: {}, visited: [], applicationId: "app-1", reference: "KBDP2026-000123" };
+}

@@ -1,0 +1,30 @@
+{#
+  "We are checking your payment", with a refresh back to `/payment-return` so the re-check happens where
+  the branch is decided.
+
+  `{{ super() }}` keeps the layout's head — stylesheet, analytics, dev client — rather than replacing it,
+  which is what an overridden block would otherwise do. The refresh is a `<meta>` rather than a script:
+  this service works without JavaScript.
+#}
+{% extends "layouts/default.njk" %}
+
+{% block head %}
+  {{ super() }}
+  {% if refreshSeconds %}
+    <meta http-equiv="refresh" content="{{ refreshSeconds }};url={{ checkAgainHref }}">
+  {% endif %}
+{% endblock %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ body }}</p>
+
+  {% if autoNote %}
+    <p class="govuk-body">{{ autoNote }}</p>
+  {% endif %}
+
+  <p class="govuk-body">
+    <a class="govuk-link" href="{{ checkAgainHref }}">{{ checkAgain }}</a>
+  </p>
+{% endblock %}
