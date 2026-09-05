@@ -26,6 +26,7 @@ Source for all of it: [`apps/payment/docs/how-to/integrate-from-a-service.md`](.
 | 9 | Fee code and version approved and present in the Fees Register | Service management | Mandatory on the service request. **Do not hardcode a fee amount in either repo** |
 | 10 | Barclaycard merchant ID configured | F&P team | Live only, not needed for lower environments |
 | 11 | Finance Service Management engaged on income and accounting returns | Service team | Process, not config |
+| 12 | The card page's **origin**, per environment, set as `PAYMENT_REDIRECT_ORIGINS` on this app | F&P team | This app's CSP names it in `form-action`; without it the browser silently refuses the hand-over from `POST /pay`. Origins only, comma-separated, no paths. Defaults to the API's own origin, which is where the mock serves its stand-in card page — so `yarn dev` and the e2e suite need nothing, and every real environment needs this |
 
 ### `ccd_case_number` — stubbed for now, still needs an answer
 

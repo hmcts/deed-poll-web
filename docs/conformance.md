@@ -203,6 +203,15 @@ Declared rather than hidden; `report.js` prints these on every run.
   `report.js` is stale rather than true.
 - Whether a derived citizenship section is **legally correct**. Both redesign documents state the
   legal mapping is unvalidated, so the acceptance criteria assert structure only.
+- **WCAG 2.5.8 Target Size, in the harness's `a11y` layer.** `pages.spec.ts` asks axe-core for the
+  `wcag22aa` tag, and `target-size` — the only rule carrying that tag — ships **disabled**, so asking
+  for the tag alone runs no rule at all. The layer therefore reports a clean 2.2 AA pass for the
+  captured service without having measured the one criterion 2.2 added that it can fail. Left as it is
+  because the harness measures the spec and is not rewritten (plan 01 task 1); the criterion is
+  measured on **this build** instead, by `e2e-tests/tests/deed-poll/accessibility.ts`, which enables the
+  rule explicitly. All 25 captured pages fail 24px targets, so passing it is an improvement on the
+  original rather than a regression being held off — which is why it is asserted on the rebuild and not
+  on the fixtures.
 
 ## Run artefacts
 

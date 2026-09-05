@@ -1,0 +1,35 @@
+/**
+ * Driving the mock `deed-poll-api` from a spec.
+ *
+ * The real API does not exist yet (`docs/external-dependencies.md`), so the journey ends at the mock in
+ * every environment this suite runs in. What a payment does is decided by the mock's SCENARIO, switched
+ * over HTTP rather than by restarting the process with a different environment variable — which is what
+ * lets one Playwright run walk a successful payment and then a failed one.
+ *
+ * The scenario is process-global state in the mock, so two specs that set different scenarios must not
+ * run at the same time. That is why the journey specs share one file and run in serial mode.
+ */
+const MOCK_API_URL = process.env.DEED_POLL_API_MOCK_URL || "http://localhost:3200";
+
+/**
+ * Put the mock into `scenario` for the requests that follow.
+ *
+ * The name is not checked here. The mock answers 400 to one it does not recognise, and this throws on
+ * that, so a scenario renamed in `libs/deed-poll-api-client/src/mock/fixtures.ts` fails the spec loudly
+ * instead of silently leaving the previous behaviour in place — which would show up as a payment test
+ * that passes while testing the wrong path.
+ */
+export async function useMockScenario(scenario: MockScenario): Promise<void> {
+  const response = await fetch(`${MOCK_API_URL}/__mock/scenario`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ scenario })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Could not switch the mock deed-poll-api at ${MOCK_API_URL} to "${scenario}": ${response.status} ${await response.text()}`);
+  }
+}
+
+/** The scenarios `MOCK_SCENARIOS` offers. Only the ones these specs use are named. */
+export type MockScenario = "happy-path" | "payment-failure";

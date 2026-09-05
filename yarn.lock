@@ -892,6 +892,7 @@ __metadata:
     config: "npm:4.4.2"
     cors: "npm:2.8.6"
     express: "npm:5.2.1"
+    tsx: "npm:4.23.12"
     zod: "npm:4.4.3"
   languageName: unknown
   linkType: soft
@@ -911,6 +912,7 @@ __metadata:
     "@hmcts/postgres-prisma": "workspace:*"
     "@types/config": "npm:4.4.0"
     config: "npm:4.4.2"
+    tsx: "npm:4.23.12"
   languageName: unknown
   linkType: soft
 
@@ -919,6 +921,7 @@ __metadata:
   resolution: "@hmcts/deed-poll-api-client@workspace:libs/deed-poll-api-client"
   dependencies:
     "@types/node": "npm:24.13.3"
+    tsx: "npm:4.23.12"
     typescript: "npm:6.0.3"
     yaml: "npm:2.9.0"
     zod: "npm:4.4.3"
@@ -1005,6 +1008,7 @@ __metadata:
     nunjucks: "npm:3.2.4"
     redis: "npm:6.0.0"
     sass: "npm:1.102.0"
+    tsx: "npm:4.23.12"
     vite: "npm:8.2.2"
     vite-plugin-static-copy: "npm:4.1.1"
   languageName: unknown

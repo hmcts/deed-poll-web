@@ -8,6 +8,7 @@ import cookieParser from "cookie-parser";
 import type { Express } from "express";
 import express from "express";
 import { createClient } from "redis";
+import { paymentRedirectOrigins } from "./payment/payment-origins.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,7 +27,9 @@ export async function createApp(): Promise<Express> {
   app.use(cookieParser());
   app.use(monitoringMiddleware(config.get("applicationInsights")));
   app.use(configureNonce());
-  app.use(configureHelmet());
+  // The card page is on another origin and is reached by a redirect from a POST, so it has to be named
+  // in `form-action` or the browser refuses the hand-over — see `payment/payment-origins.ts`.
+  app.use(configureHelmet({ formActionSources: paymentRedirectOrigins() }));
   app.use(expressSessionRedis({ redisConnection }));
   app.use(
     healthcheck({

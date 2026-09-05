@@ -158,6 +158,29 @@ describe("helmet-middleware", () => {
       });
     });
 
+    describe("form-action configuration", () => {
+      it("should allow forms to post to this app only when no other origin is given", () => {
+        configureHelmet();
+
+        const helmetCall = vi.mocked(helmet).mock.calls[0][0];
+
+        expect(helmetCall?.contentSecurityPolicy?.directives?.formAction).toEqual(["'self'"]);
+      });
+
+      it("should add the given origins to form-action, keeping this app's own", () => {
+        configureHelmet({ formActionSources: ["https://card.payments.service.gov.uk", "https://www.payments.service.gov.uk"] });
+
+        const helmetCall = vi.mocked(helmet).mock.calls[0][0];
+
+        // `'self'` first and always: naming a third party must never stop this app's own forms working.
+        expect(helmetCall?.contentSecurityPolicy?.directives?.formAction).toEqual([
+          "'self'",
+          "https://card.payments.service.gov.uk",
+          "https://www.payments.service.gov.uk"
+        ]);
+      });
+    });
+
     describe("nonce function", () => {
       it("should include nonce function in scriptSrc", () => {
         configureHelmet();

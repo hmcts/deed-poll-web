@@ -1,0 +1,112 @@
+/**
+ * The adult own-name journey, end to end against the mock `deed-poll-api`.
+ *
+ * Two journeys, which is two tests, per `.claude/rules/e2e-testing.md`: a payment that succeeds and a
+ * payment that fails and is then retried. The accessibility assertions are inside the walk rather than in
+ * a test of their own, which is what gets them onto the summary, the fee page and the confirmation —
+ * pages no standalone accessibility test could reach, because they need answers in the session.
+ *
+ * **Serial, and in one file.** The mock's scenario is one variable in one process, so a spec that sets
+ * `payment-failure` changes what a concurrently-running spec's payment does. Playwright's
+ * `fullyParallel` gives separate files separate workers, so the only way to keep the two payment paths
+ * from colliding is to keep them in one file that does not parallelise.
+ */
+import { expect, type Page, test } from "@playwright/test";
+import { expectNoAccessibilityViolations } from "./accessibility.js";
+import { useMockScenario } from "./mock-api.js";
+import { payAndReturn, REFERENCE_PATTERN, submitFromCheckAnswers, walkToCheckAnswers } from "./walk-journey.js";
+
+test.describe.configure({ mode: "serial" });
+
+/** 20 pages, each with an axe scan, is well past the 30-second default. */
+const JOURNEY_TIMEOUT_MS = 240_000;
+
+test.describe("Adult own-name deed poll journey", () => {
+  test("should take an application from the first question to a paid confirmation", async ({ page }) => {
+    test.setTimeout(JOURNEY_TIMEOUT_MS);
+    await useMockScenario("happy-path");
+
+    await page.goto("/journeytype");
+    await expectWelshIsOffered(page);
+
+    await walkToCheckAnswers(page);
+    await submitFromCheckAnswers(page);
+    await payAndReturn(page);
+
+    await expect(page).toHaveURL("/confirmation");
+    expect(await confirmedReference(page)).toMatch(REFERENCE_PATTERN);
+  });
+
+  test("should let an applicant whose payment failed pay again on the same application", async ({ page }) => {
+    test.setTimeout(JOURNEY_TIMEOUT_MS);
+    await useMockScenario("payment-failure");
+
+    await walkToCheckAnswers(page);
+    await submitFromCheckAnswers(page);
+    await payAndReturn(page);
+
+    // The retry page, reached because the API said the payment failed — not because the card page said so.
+    await expect(page).toHaveURL("/payment-failed");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your payment was not completed");
+    await expect(page.getByText("Your application has been sent and is waiting for payment.")).toBeVisible();
+    await expectNoAccessibilityViolations(page, "/payment-failed");
+
+    // The application already has its reference: the submission stood, only the payment failed. A retry
+    // that allocated a second reference would leave the applicant quoting a number nobody has.
+    const referenceOnRetryPage = await applicationReference(page);
+    expect(referenceOnRetryPage).toMatch(REFERENCE_PATTERN);
+
+    await useMockScenario("happy-path");
+    // A `govukButton` with an `href`, so it is an anchor presented as a button — role button, not link.
+    await page.getByRole("button", { name: "Try the payment again", exact: true }).click();
+    await payAndReturn(page);
+
+    await expect(page).toHaveURL("/confirmation");
+    expect(await confirmedReference(page)).toBe(referenceOnRetryPage);
+  });
+});
+
+/**
+ * The reference in the confirmation panel.
+ *
+ * Read from the panel rather than from anywhere in the page, because the panel is the thing that vouches
+ * for the application: text matching the pattern elsewhere on the page would not.
+ */
+async function confirmedReference(page: Page): Promise<string> {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Application complete");
+  await expect(page.getByText("We have received your application and your payment.")).toBeVisible();
+  await expectNoAccessibilityViolations(page, "/confirmation");
+
+  const panel = page.locator(".govuk-panel--confirmation");
+  await expect(panel).toBeVisible();
+
+  return (await panel.locator("strong").innerText()).trim();
+}
+
+/** The reference the retry page quotes, pulled out of its sentence. */
+async function applicationReference(page: Page): Promise<string> {
+  const sentence = await page.getByText(/^Your application reference is /).innerText();
+
+  return sentence
+    .replace(/^Your application reference is /, "")
+    .replace(/\.$/, "")
+    .trim();
+}
+
+/**
+ * The entry page is offered in Welsh with the same question in it.
+ *
+ * Asserted on the journey rather than in a language test of its own, because what matters is not that a
+ * toggle exists — `welsh-language.spec.ts` covers that — but that a journey page carries real `cy` copy.
+ * Every page ships `en` and `cy` from the moment it is created, and the first page is where a page that
+ * forgot would show up.
+ */
+async function expectWelshIsOffered(page: Page): Promise<void> {
+  const languageToggle = page.locator(".language");
+
+  await languageToggle.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A ydych yn newid enw oedolyn neu blentyn dan oed?");
+
+  await languageToggle.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Are you changing the name of an adult or a minor?");
+}
