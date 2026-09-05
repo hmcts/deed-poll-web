@@ -13,6 +13,7 @@
   <h1 class="govuk-heading-l">{{ title }}</h1>
 
   <form method="post" novalidate>
+    {% include "csrf-token.njk" %}
     {{ journey.journeyFields(fields) }}
 
     {{ govukButton({ text: continue, preventDoubleClick: true }) }}

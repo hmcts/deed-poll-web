@@ -36,6 +36,7 @@
     <p class="govuk-body">{{ sendBody }}</p>
 
     <form method="post" novalidate>
+      {% include "csrf-token.njk" %}
       {{ govukButton({ text: submitButton, attributes: { id: submitButtonId }, preventDoubleClick: true }) }}
     </form>
   {% else %}

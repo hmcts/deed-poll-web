@@ -5,32 +5,15 @@ import {
   getJourney,
   getPageData,
   type JourneyState,
-  MAX_UPLOAD_BYTES,
   type PageDefinition,
   removeUpload,
   type UploadRejection
 } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
-import multer from "multer";
 import { createJourneyPage, renderJourneyPage, uploadView } from "../../journey/journey-page.js";
 
 const ID = "ajuploadsupporting";
 const FIELD = "ajuploadsupporting_multiupload_1";
-
-/**
- * Parse one file per request, in memory, with the size cap one byte above the documented limit.
- *
- * One byte above so a file AT the cap reaches `checkUpload` and is accepted, while the first byte over
- * trips multer and is reported as an ordinary form error. Leaving the cap off entirely would buffer
- * whatever was sent; setting it exactly at the cap would reject a legitimate 7,340,032-byte file.
- *
- * `.any()` rather than `.single()`: a request naming its file part something unexpected then yields no
- * file rather than a `LIMIT_UNEXPECTED_FILE` error, which would surface as a 500.
- */
-const parseMultipart = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_UPLOAD_BYTES + 1, files: 1 }
-}).any();
 
 // Copy is transcribed from `.business_context/MoJ_forms/journey-map.md` §6. The file-count line states a
 // REMAINING count rather than the cap, as the captured page does — an applicant with nine files
@@ -103,7 +86,7 @@ export const { GET, POST } = createJourneyPage(
      * so a browser reload does not re-attach the file the applicant just added.
      */
     post: async ({ req, res, page, copy }) => {
-      const offered = await readOfferedFile(req, res);
+      const offered = offeredFile(req);
       const state = getJourney(req.session);
       const held = state.uploads?.[FIELD]?.length ?? 0;
 
@@ -153,22 +136,18 @@ export const { GET, POST } = createJourneyPage(
 /**
  * The file this request offers, or why it could not be read at all.
  *
- * Multer's own size limit is a stream abort rather than a returned value, so it arrives as an error and
- * has to be mapped back to a rejection code — otherwise an oversized file is a 500 and the applicant
- * sees a server error page for an ordinary mistake on a service that asks for photographs.
+ * Both come off the request: `security/parse-multipart.ts` parses the body — and maps multer's stream
+ * abort to a rejection code — before anything here runs, because the CSRF token is a field of that same
+ * body and has to be checked before this page is reached.
+ *
+ * The part name is matched by SUBSTRING, because the field is posted inside the captured service's
+ * `answers[...]` envelope.
  */
-function readOfferedFile(req: Request, res: Response): Promise<{ file?: Express.Multer.File; rejection?: UploadRejection }> {
-  return new Promise((resolve) => {
-    parseMultipart(req, res, (error: unknown) => {
-      if (error instanceof multer.MulterError) {
-        resolve({ rejection: error.code === "LIMIT_FILE_COUNT" ? "too-many-files" : "too-large" });
-        return;
-      }
+function offeredFile(req: Request): { file?: Express.Multer.File; rejection?: UploadRejection } {
+  if (req.uploadRejection) return { rejection: req.uploadRejection };
 
-      const files = Array.isArray(req.files) ? req.files : [];
-      resolve({ file: files.find((file) => file.fieldname.includes(FIELD)) });
-    });
-  });
+  const files = Array.isArray(req.files) ? req.files : [];
+  return { file: files.find((file) => file.fieldname.includes(FIELD)) };
 }
 
 /**

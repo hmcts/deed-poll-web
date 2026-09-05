@@ -157,6 +157,26 @@ rows the captured summary has, in order. `C-25` stays red.
 Every other parity row for the shared tail is green: `P-22`…`P-25` and `C-22`…`C-24` cover
 `/ajconsent`, `/submittersemailaddress`, `/contacttelephonenumber` and `/check-answers` itself.
 
+### The session times out at 24 minutes, but says nothing before it does
+
+`journey-map.md` §1 lists a session-timeout warning as **global page furniture**: a
+`govuk-warning-text` banner naming an absolute wall-clock time, plus a `govuk-timeout-warning` modal with
+`data-minutes-idle-timeout="24"`, `data-minutes-modal-visible="5"` and `data-url-redirect="/session/reset"`.
+
+Plan 01 task 11 implements the **timeout** — `apps/web/src/security/session.ts`, 24 minutes, rolling, so
+the clock runs from the last request — and none of the furniture. Nothing warns the applicant, and
+`/session/reset` is not served (the spec records it as uncaptured, so there is nothing to port it from).
+
+Two consequences, both deliberate and neither measured by the suites, which only look at the pages the
+spec inventories:
+
+- **The furniture is missing from every page.** It belongs with the rest of the shared layout work, not
+  with the cookie policy that makes the timeout real.
+- **WCAG 2.2.1 Timing Adjustable is at risk.** A time limit with no warning and no way to extend it
+  relies on the "essential exception", and a service holding someone's name, address and date of birth in
+  a session has a decent case for it — but the captured service chose to warn instead, and so should this
+  one. The warning is the accessible answer; the timeout without it is the smaller half of the change.
+
 ### D9 and D10 — one half of each pair is still unbuilt
 
 Both defects are about two rows on the summary being indistinguishable, and each pair straddles a

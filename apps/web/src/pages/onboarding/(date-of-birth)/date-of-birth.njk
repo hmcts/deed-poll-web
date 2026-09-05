@@ -13,6 +13,7 @@
     {% endif %}
 
     <form method="post" novalidate>
+      {% include "csrf-token.njk" %}
 
       {% set dayError = errors.day %}
       {% set monthError = errors.month %}

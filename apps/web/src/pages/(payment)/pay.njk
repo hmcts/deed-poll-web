@@ -27,6 +27,7 @@
     <p class="govuk-body">{{ returnNote }}</p>
 
     <form method="post" novalidate>
+      {% include "csrf-token.njk" %}
       {{ govukButton({ text: payButton, preventDoubleClick: true }) }}
     </form>
   {% else %}

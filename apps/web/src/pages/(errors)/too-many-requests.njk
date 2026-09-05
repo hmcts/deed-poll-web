@@ -1,0 +1,20 @@
+{#
+  What a POST over the rate limit is answered with — `security/rate-limit.ts`, which renders this with a
+  429.
+
+  No page file beside it, so it has no URL of its own: like `session-expired.njk`, it is a response to a
+  refused request rather than somewhere an applicant can navigate to.
+
+  No "try again" button. The applicant has to wait, and a button that reposts immediately would be
+  refused again and would make the wait look like a broken page.
+#}
+{% extends "layouts/default.njk" %}
+
+{% block backLink %}{% endblock %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ body }}</p>
+  <p class="govuk-body">{{ action }}</p>
+{% endblock %}

@@ -21,7 +21,10 @@
     </div>
   </div>
   
-  <div class="govuk-cookie-banner__message govuk-width-container cookie-banner-accept-message" style="display: none;">
+  {# `hidden`, not `style="display: none"`. The cookie manager reveals a confirmation by setting
+     `element.hidden = false`, which an inline `display: none` overrides — so the message stayed
+     invisible after Accept or Reject. A CSP without `'unsafe-inline'` drops the attribute anyway. #}
+  <div class="govuk-cookie-banner__message govuk-width-container cookie-banner-accept-message" hidden>
     <div class="govuk-grid-row">
       <div class="govuk-grid-column-two-thirds">
         <div class="govuk-cookie-banner__content">
@@ -36,7 +39,7 @@
     </div>
   </div>
   
-  <div class="govuk-cookie-banner__message govuk-width-container cookie-banner-reject-message" style="display: none;">
+  <div class="govuk-cookie-banner__message govuk-width-container cookie-banner-reject-message" hidden>
     <div class="govuk-grid-row">
       <div class="govuk-grid-column-two-thirds">
         <div class="govuk-cookie-banner__content">

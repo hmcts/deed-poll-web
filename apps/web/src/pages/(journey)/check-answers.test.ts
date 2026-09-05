@@ -110,6 +110,17 @@ describe("check-answers page", () => {
     expect(redirect).toHaveBeenCalledWith(303, "/pay");
   });
 
+  it("should give the applicant a new session id once the application has been filed", async () => {
+    const { req, res, regenerate, redirect } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    // Rotated BEFORE the redirect: the session that goes on to hold the reference must not be reachable
+    // by an id that was known while the form was being filled in.
+    expect(regenerate).toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalledWith(303, "/pay");
+  });
+
   it("should continue to payment when the application has already been sent, not report an error", async () => {
     vi.mocked(submitJourney).mockResolvedValue({ status: "already-submitted", reference: REFERENCE });
     const { req, res, redirect, render } = context(completeJourney());
@@ -205,9 +216,14 @@ describe("check-answers page", () => {
 function context(state: JourneyState, locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
-  const req = { session: { deedPollJourney: state }, body: {}, query: {} } as unknown as Request;
+  // `regenerate` and `save` are the real session's, not extras for the test: submission rotates the
+  // session id — see `security/regenerate-session.ts` — and a fixture without them would make the page
+  // pass a test it cannot pass in a browser.
+  const regenerate = vi.fn((callback: (error?: unknown) => void) => callback());
+  const save = vi.fn((callback: (error?: unknown) => void) => callback());
+  const req = { session: { deedPollJourney: state, regenerate, save }, body: {}, query: {} } as unknown as Request;
   const res = { render, redirect, locals } as unknown as Response;
-  return { req, res, render, redirect };
+  return { req, res, render, redirect, regenerate };
 }
 
 /** The view model handed to Nunjucks by the most recent render. */

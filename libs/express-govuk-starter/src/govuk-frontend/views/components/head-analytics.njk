@@ -1,6 +1,13 @@
-{% if gtm and gtm.containerId %}
+{# Both snippets are gated on `enabled`, not just on a container id: the shipped config carries a
+   placeholder id with `enabled: false`, so keying off the id alone loads analytics in every
+   environment that never configured it.
+
+   The GTM bootstrap is inline, so it carries the per-request nonce from `configureNonce`. Without it
+   the script is refused by the CSP — silently, because a blocked inline script logs to the browser
+   console and nowhere else. #}
+{% if gtm and gtm.enabled and gtm.containerId %}
   <!-- Google Tag Manager -->
-  <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+  <script nonce="{{ cspNonce }}">(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
         new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
       j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
       'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
@@ -8,6 +15,9 @@
   <!-- End Google Tag Manager -->
 {% endif %}
 
+{# Left exactly as the template has it. It reads `dynatraceUrl`, which the shipped config does not
+   provide (`dynatrace.url`), so the block never renders and there is nothing here to make CSP-safe —
+   see `docs/upstream-fixes.md`, which records it rather than changing behaviour nobody has exercised. #}
 {% if dynatrace and dynatrace.dynatraceUrl %}
   <!-- Dynatrace -->
   <script type="text/javascript" src="{{ dynatrace.dynatraceUrl }}" crossorigin="anonymous"></script>

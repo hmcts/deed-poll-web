@@ -1,5 +1,6 @@
 import { answerGroups, CITIZENSHIP_SECTION_ROW, getJourney, getPageData, type JourneyState, journeyStatus } from "@hmcts/deed-poll-journey";
 import { createJourneyPage, renderJourneyPage } from "../../journey/journey-page.js";
+import { regenerateSession } from "../../security/regenerate-session.js";
 import { submitJourney } from "../../submission/submit-application.js";
 
 const ID = "check-answers";
@@ -166,6 +167,10 @@ export const { GET, POST } = createJourneyPage(
       const outcome = await submitJourney(req.session);
 
       if (outcome.status === "submitted" || outcome.status === "already-submitted") {
+        // A new session id now the session holds a filed application, and awaited so the record is in
+        // Redis before the redirect — see `security/regenerate-session.ts`.
+        await regenerateSession(req);
+
         // 303 so the browser follows with a GET: a submitted application must not be re-POSTed by a
         // reload, and the double-submit latch is a second line of defence, not the first.
         res.redirect(303, page.next(getJourney(req.session).answers));

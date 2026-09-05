@@ -39,3 +39,109 @@ does.
 **Worth suggesting alongside the PR:** the template's own e2e suite would not have caught this, because
 the onboarding example never leaves the app. A note in the template's security docs — that a service
 posting off-site must set `formActionSources` — is the cheaper half of the fix.
+
+### The CSP allowed `'unsafe-inline'` for styles, and four templates relied on it
+
+**Raised by:** plan 01 task 11.
+
+**The defect.** `styleSrc` was `["'self'", "'unsafe-inline'"]` in every environment. Inline style is how an
+injected element hides itself, covers the page, or moves a real button underneath a decoy, so a policy
+that allows it gives up a large part of what a CSP is for — and it was allowed unconditionally, not as a
+development concession. Four of the template's own templates depended on it, which is why nobody had
+noticed: `errors/500.njk` styled a `<pre>`, `components/body-start-analytics.njk` used Google's
+`style="display:none;visibility:hidden"` on the GTM noscript frame, and `cookies/views/cookie-banner.njk`
+hid both confirmation messages with `style="display: none;"`.
+
+**The change.** `styleSrc` becomes `["'self'"]`, with `'unsafe-inline'` added back only when
+`isDevelopment` — the Vite dev client injects hot-reloaded CSS as `<style>` elements it creates at
+runtime, and those cannot carry a nonce. The three templates lose their style attributes: the `<pre>`
+takes `govuk-body-s govuk-!-padding-3`, and both hidden elements take the `hidden` attribute.
+
+Consuming apps should pass `isDevelopment` as **"is the Vite middleware serving assets"** rather than
+letting it default to `NODE_ENV !== "production"`, so that a `dev:nowatch` run — and any e2e suite built
+on one — exercises the same policy a deployed environment gets. `apps/web/src/app.ts` does this.
+
+**Files:** `libs/express-govuk-starter/src/helmet/helmet-middleware.ts` and two cases in
+`helmet-middleware.test.ts`; `views/errors/500.njk`; `views/components/body-start-analytics.njk`;
+`cookies/views/cookie-banner.njk`.
+
+### The cookie banner's confirmation message could never appear
+
+**Raised by:** plan 01 task 11, while removing inline styles. Found by reading, not by a failing test —
+the template's own e2e suite checks that the banner disappears, not that the confirmation appears.
+
+**The defect.** `cookie-banner.njk` hid both confirmation messages with `style="display: none;"`, and
+`@hmcts/cookie-manager` reveals one by setting `element.hidden = false`
+(`CookieBannerHandler._clickEventHandler`). An inline `display: none` beats the `hidden` attribute's
+user-agent rule, so the message stayed invisible: pressing "Accept analytics cookies" left the banner
+looking unchanged until the page was navigated.
+
+**The change.** `hidden` instead of the style attribute, which the cookie manager then clears. Fixes the
+CSP problem and the behaviour at once.
+
+**Files:** `libs/express-govuk-starter/src/cookies/views/cookie-banner.njk`.
+
+### The GTM bootstrap carried no nonce, so analytics was refused by the app's own CSP
+
+**Raised by:** plan 01 task 11.
+
+**The defect.** `configureNonce` mints a per-request nonce and `scriptSrc` includes it, but **no template
+used it**. The nonce was therefore decorative, and the one inline script the template ships — the GTM
+bootstrap in `components/head-analytics.njk` — was refused by the very policy the same lib sets. A
+refused inline script logs to the browser console and nowhere else, so a service could ship believing it
+had analytics.
+
+Both GTM snippets were also gated on `gtm.containerId` alone, while the shipped `default.json` carries a
+placeholder id (`GTM-XXXXXX`) with `enabled: false`. Adding the nonce without touching the gate would
+have made every environment that never configured analytics start loading it.
+
+**The change.** `nonce="{{ cspNonce }}"` on the inline script, and both snippets gated on
+`gtm.enabled and gtm.containerId`.
+
+**Files:** `libs/express-govuk-starter/src/govuk-frontend/views/components/head-analytics.njk`,
+`.../body-start-analytics.njk`.
+
+**Not changed, but worth raising in the same PR:** the Dynatrace block in `head-analytics.njk` reads
+`dynatrace.dynatraceUrl`, while the config the template ships provides `dynatrace.url` — so the block
+never renders, and there is no test that would notice. Its origin is also absent from `scriptSrc`, so
+enabling it would be refused. Left exactly as found here rather than fixed on a guess about which of the
+two names is intended.
+
+## `@hmcts-cft/express-session-redis`
+
+### The defaults are wrong for a service holding personal data — no change made here
+
+**Raised by:** plan 01 task 11. Configured from the app rather than patched, because the lib takes
+`sessionOptions` and every one of these is reachable that way — `apps/web/src/security/session.ts`.
+Recorded because the DEFAULT is what most services will ship.
+
+Three defaults worth changing upstream:
+
+1. **No `sameSite` at all.** The cookie relies on whatever the browser defaults to. `lax` should be the
+   default; a service that hands the browser to a payment or identity provider and needs the cookie back
+   on a cross-site GET cannot use `strict`, and nothing needs `none`.
+2. **A four-hour `maxAge`, and no `rolling`.** Four hours is a long time for an unattended browser on a
+   shared machine to still be able to resume someone's part-finished application, and without `rolling`
+   the window runs from the first request rather than the last — so it is simultaneously too long for an
+   abandoned session and able to expire under an active applicant.
+3. **`secret` falls back to the string `"default-secret-change-in-production"`.** A deployment with
+   `SESSION_SECRET` unset therefore boots happily and signs every session cookie with a key published in
+   the template's own source. It should refuse to start when `NODE_ENV === "production"` and the secret is
+   missing or is the fallback. `sessionSettings` in this app does exactly that; upstream it belongs in the
+   lib, where every consumer gets it.
+
+## Absent from the template altogether
+
+Neither of these is a defect in a lib — there is no code to fix. They are gaps a service has to fill,
+which means every service fills them differently or not at all, and both belong in the starter.
+
+- **CSRF protection.** Nothing in the template checks a token, yet
+  `libs/express-govuk-starter/src/cookies/views/cookie-preferences.njk` renders
+  `<input type="hidden" name="_csrf" value="{{ csrfToken }}">` — a form field for a mechanism that does
+  not exist, with `csrfToken` always undefined. That is worse than nothing, because it looks handled.
+  `apps/web/src/security/csrf.ts` is a ~90-line session-backed synchroniser token that would drop into the
+  starter unchanged; the one thing it needs from the app is a body parser mounted before it, which is why
+  `apps/web/src/security/parse-multipart.ts` exists.
+- **Rate limiting.** No limiter, and no guidance. `apps/web/src/security/rate-limit.ts` limits unsafe
+  methods only, renders a bilingual page rather than the library's plain-text sentence, and documents that
+  the in-memory store is per-pod.

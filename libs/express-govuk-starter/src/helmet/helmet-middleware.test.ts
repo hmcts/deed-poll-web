@@ -158,6 +158,28 @@ describe("helmet-middleware", () => {
       });
     });
 
+    describe("style-src configuration", () => {
+      it("should allow no inline style at all in a built service", () => {
+        configureHelmet({ isDevelopment: false });
+
+        const helmetCall = vi.mocked(helmet).mock.calls[0][0];
+        const directives = helmetCall?.contentSecurityPolicy?.directives;
+
+        expect(directives?.styleSrc).toEqual(["'self'"]);
+        // Nothing anywhere in the policy may relax inline content — a single `'unsafe-inline'` in one
+        // directive is enough for an injected element to style itself.
+        expect(JSON.stringify(directives)).not.toContain("unsafe-inline");
+      });
+
+      it("should allow inline style in development, where Vite injects hot-reloaded CSS", () => {
+        configureHelmet({ isDevelopment: true });
+
+        const helmetCall = vi.mocked(helmet).mock.calls[0][0];
+
+        expect(helmetCall?.contentSecurityPolicy?.directives?.styleSrc).toEqual(["'self'", "'unsafe-inline'"]);
+      });
+    });
+
     describe("form-action configuration", () => {
       it("should allow forms to post to this app only when no other origin is given", () => {
         configureHelmet();
@@ -257,7 +279,7 @@ describe("helmet-middleware", () => {
         const directives = helmetCall?.contentSecurityPolicy?.directives;
 
         expect(directives?.defaultSrc).toEqual(["'self'"]);
-        expect(directives?.styleSrc).toEqual(["'self'", "'unsafe-inline'"]);
+        expect(directives?.styleSrc).toEqual(["'self'"]);
         expect(directives?.fontSrc).toEqual(["'self'", "data:"]);
         expect(directives?.imgSrc).toContain("'self'");
         expect(directives?.imgSrc).toContain("data:");

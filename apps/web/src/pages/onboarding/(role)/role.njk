@@ -13,6 +13,7 @@
     {% endif %}
 
     <form method="post" novalidate>
+      {% include "csrf-token.njk" %}
 
       {% set roleTypeError = errors.roleType %}
       {% set roleOtherError = errors.roleOther %}

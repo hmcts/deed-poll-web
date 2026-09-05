@@ -1,2 +1,31 @@
+@use "govuk-frontend/dist/govuk/index" as govuk;
 
-@use "govuk-frontend/dist/govuk/index";
+// Styling that used to be inline `style=` attributes on the template's landing page. Moved into the
+// stylesheet because the Content-Security-Policy no longer allows inline style — see
+// `libs/express-govuk-starter/src/helmet/helmet-middleware.ts` — and because a `style` attribute is
+// not something the design system has an answer for.
+.app-hero {
+  background-color: govuk.govuk-colour("blue");
+  @include govuk.govuk-responsive-margin(8, "bottom");
+}
+
+.app-hero__title {
+  @include govuk.govuk-font($size: 48, $weight: bold);
+}
+
+.app-hero__body {
+  @include govuk.govuk-font($size: 24);
+  @include govuk.govuk-responsive-margin(3, "top");
+}
+
+.app-card {
+  background-color: govuk.govuk-colour("light-grey");
+  border-left: 4px solid govuk.govuk-colour("blue");
+}
+
+.app-code {
+  @include govuk.govuk-font($size: 16, $tabular: true);
+  background-color: govuk.govuk-colour("light-grey");
+  padding: 2px 6px;
+  white-space: nowrap;
+}

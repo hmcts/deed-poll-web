@@ -13,6 +13,7 @@
   {# One question, so the fieldset legend is the h1 — no separate heading here, or the page would
      have two. #}
   <form method="post" novalidate>
+    {% include "csrf-token.njk" %}
     {{ journey.journeyFields(fields) }}
 
     {{ govukButton({ text: continue, preventDoubleClick: true }) }}

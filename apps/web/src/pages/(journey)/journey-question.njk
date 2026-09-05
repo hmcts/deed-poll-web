@@ -24,6 +24,7 @@
   {% block page_heading %}{% endblock %}
 
   <form method="post" novalidate {% if hasUpload %}enctype="multipart/form-data"{% endif %}>
+    {% include "csrf-token.njk" %}
     {% block before_fields %}{% endblock %}
 
     {{ journey.journeyFields(fields) }}

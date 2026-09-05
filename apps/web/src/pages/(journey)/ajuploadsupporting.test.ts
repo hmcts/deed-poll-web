@@ -1,5 +1,5 @@
+import type { UploadRejection } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
-import multer from "multer";
 import { describe, expect, it, vi } from "vitest";
 import { GET, POST } from "./ajuploadsupporting.js";
 
@@ -7,30 +7,11 @@ const FIELD = "ajuploadsupporting_multiupload_1";
 const PDF = { fieldname: `answers[${FIELD}]`, originalname: "birth-certificate.pdf", mimetype: "application/pdf", size: 2048 };
 
 /**
- * Stand in for multipart parsing, so these tests exercise the page's decisions rather than busboy.
- *
- * The middleware reads what the test put on the request: `testFiles` for a parsed upload, `testError`
- * for the abort multer raises when a stream exceeds `limits.fileSize` — which is the only way an
- * oversized file reaches the handler, and so the case most worth being able to reproduce.
+ * The parsed body arrives on the request: `security/parse-multipart.ts` runs before any page, because the
+ * CSRF token is a field of the same multipart body and has to be checked first. These tests therefore put
+ * `files` and `uploadRejection` on the request, which is exactly what that middleware leaves behind — and
+ * `parse-multipart.test.ts` proves it does, over real HTTP with real files.
  */
-vi.mock("multer", () => {
-  class MulterError extends Error {
-    constructor(public code: string) {
-      super(code);
-    }
-  }
-
-  const factory = () => ({
-    any:
-      () =>
-      (req: Record<string, unknown>, _res: unknown, next: (error?: unknown) => void): void => {
-        req.files = req.testFiles ?? [];
-        next(req.testError);
-      }
-  });
-
-  return { default: Object.assign(factory, { memoryStorage: () => ({}), MulterError }) };
-});
 
 describe("ajuploadsupporting page", () => {
   it("should state the file-count and size limits, as the integrity suite requires", async () => {
@@ -95,11 +76,11 @@ describe("ajuploadsupporting page", () => {
   });
 
   it("should refuse an oversized file as a form error rather than a server error", async () => {
-    // multer aborts the stream at the limit, so an oversized file only ever arrives as an error. Left
-    // unmapped it becomes a 500 — a server error page for an ordinary mistake on a service that asks
-    // people to photograph documents.
+    // An oversized file never arrives as a file: multer aborts the stream at the limit, and the parsing
+    // middleware hands the page a rejection instead. Left unrendered it would be a 500 — a server error
+    // page for an ordinary mistake on a service that asks people to photograph documents.
     const { req, res, render, redirect } = context();
-    withError(req, new multer.MulterError("LIMIT_FILE_SIZE"));
+    withRejection(req, "too-large");
 
     await POST(req, res, vi.fn());
 
@@ -126,7 +107,7 @@ describe("ajuploadsupporting page", () => {
     withFile(req, PDF);
     await POST(req, res, vi.fn());
     req.body = { intent: "upload" };
-    req.testFiles = [];
+    req.files = [];
 
     await POST(req, res, vi.fn());
 
@@ -139,7 +120,7 @@ describe("ajuploadsupporting page", () => {
     withFile(req, PDF);
     await POST(req, res, vi.fn());
     const held = uploads(req) ?? [];
-    req.testFiles = [];
+    req.files = [];
     req.body = { remove: held[0].id };
 
     await POST(req, res, vi.fn());
@@ -161,7 +142,7 @@ describe("ajuploadsupporting page", () => {
     const { req, res, redirect } = context();
     withFile(req, PDF);
     await POST(req, res, vi.fn());
-    req.testFiles = [];
+    req.files = [];
 
     await POST(req, res, vi.fn());
 
@@ -182,20 +163,20 @@ describe("ajuploadsupporting page", () => {
 function context(locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
-  const req = { session: {}, body: {}, query: {}, testFiles: [] } as unknown as TestRequest;
+  const req = { session: {}, body: {}, query: {}, files: [] } as unknown as TestRequest;
   const res = { render, redirect, locals } as unknown as Response;
   return { req, res, render, redirect };
 }
 
 function withFile(req: TestRequest, file: OfferedPart): void {
-  req.testFiles = [file];
-  req.testError = undefined;
+  req.files = [file];
+  req.uploadRejection = undefined;
   req.body = {};
 }
 
-function withError(req: TestRequest, error: Error): void {
-  req.testFiles = [];
-  req.testError = error;
+function withRejection(req: TestRequest, rejection: UploadRejection): void {
+  req.files = [];
+  req.uploadRejection = rejection;
   req.body = {};
 }
 
@@ -215,7 +196,7 @@ interface OfferedPart {
   size: number;
 }
 
-type TestRequest = Request & { testFiles: OfferedPart[]; testError?: Error };
+type TestRequest = Request & { files: OfferedPart[]; uploadRejection?: UploadRejection };
 
 interface ViewModel {
   title: string;

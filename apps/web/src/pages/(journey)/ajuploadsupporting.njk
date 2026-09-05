@@ -27,6 +27,7 @@
           <dd class="govuk-summary-list__value">{{ file.sizeMb }}MB</dd>
           <dd class="govuk-summary-list__actions">
             <form method="post">
+              {% include "csrf-token.njk" %}
               <input type="hidden" name="remove" value="{{ file.id }}">
               {{ govukButton({
                 text: removeButton,

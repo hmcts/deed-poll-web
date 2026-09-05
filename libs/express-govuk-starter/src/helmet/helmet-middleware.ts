@@ -41,13 +41,26 @@ export function configureHelmet(options: SecurityOptions = {}) {
 
   const imageSources = ["'self'", "data:", ...(enableGoogleTagManager ? ["https://*.google-analytics.com", "https://*.googletagmanager.com"] : [])];
 
+  /**
+   * No `'unsafe-inline'` in a built service: it is what makes an injected `style` attribute or
+   * `<style>` block render, and inline styles are how an injected element hides itself, covers the
+   * page, or moves a real button under a fake one. A service whose CSS is all served from `'self'`
+   * has no reason to allow it.
+   *
+   * Development is the exception, and only because of tooling: the Vite dev client injects
+   * hot-reloaded CSS as `<style>` elements it creates at runtime, which cannot carry a per-request
+   * nonce. `isDevelopment` should therefore be passed as "is the Vite middleware serving assets",
+   * not "is this my laptop", so a built app is measured under the same policy it ships with.
+   */
+  const styleSources = ["'self'", ...(isDevelopment ? ["'unsafe-inline'"] : [])];
+
   const frameSources = [...(enableGoogleTagManager ? ["https://*.googletagmanager.com"] : [])];
 
   return helmet({
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: styleSources,
         scriptSrc: scriptSources,
         imgSrc: imageSources,
         fontSrc: ["'self'", "data:"],
