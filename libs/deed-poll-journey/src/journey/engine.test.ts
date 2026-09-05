@@ -1,6 +1,6 @@
 import type { Session } from "express-session";
 import { describe, expect, it } from "vitest";
-import { getJourney } from "./answer-store.js";
+import { getJourney, setReturnTo } from "./answer-store.js";
 import { getPageData, getPreviousPage, submitPage } from "./engine.js";
 import { type PageDefinition, withDerivedFields } from "./page-definition.js";
 
@@ -147,5 +147,44 @@ describe("getPreviousPage", () => {
     getPageData(journeyTypePage, session);
 
     expect(getPreviousPage(journeyTypePage, session)).toBe("https://www.gov.uk/change-name-deed-poll");
+  });
+
+  it("should point back at the summary while the applicant is following a change link", () => {
+    const session = fakeSession();
+    getPageData(journeyTypePage, session);
+    setReturnTo(getJourney(session), "/check-answers");
+
+    expect(getPreviousPage(newNamePage, session)).toBe("/check-answers");
+  });
+});
+
+describe("a change link from the summary", () => {
+  it("should return to the summary instead of continuing forward", () => {
+    const session = fakeSession();
+    setReturnTo(getJourney(session), "/check-answers");
+
+    const result = submitPage(newNamePage, session, { answers: { ajnewname_text_1: "Ada", ajnewname_text_3: "Lovelace" } });
+
+    expect(result).toEqual({ valid: true, next: "/check-answers" });
+  });
+
+  it("should apply to one submission only, so the journey resumes forward afterwards", () => {
+    const session = fakeSession();
+    setReturnTo(getJourney(session), "/check-answers");
+    submitPage(newNamePage, session, { answers: { ajnewname_text_1: "Ada", ajnewname_text_3: "Lovelace" } });
+
+    const again = submitPage(newNamePage, session, { answers: { ajnewname_text_1: "Ada", ajnewname_text_3: "Lovelace" } });
+
+    expect(again).toEqual({ valid: true, next: "/ajoldname" });
+  });
+
+  it("should survive a rejected submission, so a corrected answer still returns to the summary", () => {
+    const session = fakeSession();
+    setReturnTo(getJourney(session), "/check-answers");
+    submitPage(newNamePage, session, { answers: { ajnewname_text_1: "" } });
+
+    const corrected = submitPage(newNamePage, session, { answers: { ajnewname_text_1: "Ada", ajnewname_text_3: "Lovelace" } });
+
+    expect(corrected).toEqual({ valid: true, next: "/check-answers" });
   });
 });

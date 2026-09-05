@@ -89,6 +89,53 @@ describe("createJourneyPage", () => {
     expect(redirect).not.toHaveBeenCalled();
     expect(model(render).errors).toEqual([{ text: expect.any(String), href: "#journeytype_radios_1" }]);
   });
+
+  it("should return to the summary after a page reached by a change link", async () => {
+    const { req, res, redirect } = context();
+    const page = createJourneyPage("journeytype", COPY);
+    req.query = { change: "1" } as Request["query"];
+    await page.GET(req, res, vi.fn());
+    req.body = { answers: { journeytype_radios_1: "Adult" } };
+
+    await page.POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/check-answers");
+  });
+
+  it("should send Back to the summary too, so an edit can be abandoned", async () => {
+    const { req, res, render } = context();
+    req.query = { change: "1" } as Request["query"];
+
+    await createJourneyPage("journeytype", COPY).GET(req, res, vi.fn());
+
+    expect(model(render).backLink).toBe("/check-answers");
+  });
+
+  it("should ignore what the change marker SAYS, so a query string cannot choose the destination", async () => {
+    const { req, res, redirect } = context();
+    const page = createJourneyPage("journeytype", COPY);
+    req.query = { change: "https://example.com/phishing" } as Request["query"];
+    await page.GET(req, res, vi.fn());
+    req.body = { answers: { journeytype_radios_1: "Adult" } };
+
+    await page.POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/check-answers");
+  });
+
+  it("should forget the change link once the applicant carries on through the journey", async () => {
+    const { req, res, redirect } = context();
+    const page = createJourneyPage("journeytype", COPY);
+    req.query = { change: "1" } as Request["query"];
+    await page.GET(req, res, vi.fn());
+
+    req.query = {} as Request["query"];
+    await page.GET(req, res, vi.fn());
+    req.body = { answers: { journeytype_radios_1: "Adult" } };
+    await page.POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/ajyourself");
+  });
 });
 
 function context(locals: Record<string, unknown> = {}) {

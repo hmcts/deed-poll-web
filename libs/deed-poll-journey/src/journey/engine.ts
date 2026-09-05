@@ -5,7 +5,7 @@
  * copy and its template — with no validation or branching logic of its own.
  */
 import type { Session } from "express-session";
-import { type Answers, applyAnswers, getJourney, type JourneyState, markVisited, readPostedAnswers } from "./answer-store.js";
+import { type Answers, applyAnswers, getJourney, type JourneyState, markVisited, readPostedAnswers, takeReturnTo } from "./answer-store.js";
 import { fieldNames, type PageDefinition } from "./page-definition.js";
 import { type ErrorEntry, type ErrorMessage, validatePage } from "./page-validation.js";
 import { heldUploadCounts } from "./uploads.js";
@@ -66,7 +66,10 @@ export function submitPage(page: PageDefinition, session: Session, body: Record<
   applyAnswers(state, posted, names);
   markVisited(state, page.path);
 
-  return { valid: true, next: page.next(state.answers) };
+  // An applicant who arrived from a check-answers change link goes back to the summary rather than
+  // forward, which is what makes a change a change rather than a restart. Consumed here, so it applies
+  // to this submission only.
+  return { valid: true, next: takeReturnTo(state) ?? page.next(state.answers) };
 }
 
 /**
@@ -78,7 +81,12 @@ export function submitPage(page: PageDefinition, session: Session, body: Record<
  * link, and for the first page of the service, whose back link leaves for GOV.UK guidance.
  */
 export function getPreviousPage(page: PageDefinition, session: Session): string | null {
-  const trail = getJourney(session).visited;
+  const state = getJourney(session);
+  // Following a change link, Back belongs to the summary too: the applicant came from there and
+  // expects to be able to abandon the edit and go back to it.
+  if (state.returnTo) return state.returnTo;
+
+  const trail = state.visited;
   const index = trail.indexOf(page.path);
   const previous = index > 0 ? trail[index - 1] : index === -1 ? trail[trail.length - 1] : undefined;
 

@@ -18,6 +18,7 @@
  * improvements suite owns what replaced it. See `docs/conformance.md`.
  */
 import { type PageDefinition, withDerivedFields } from "./page-definition.js";
+import { ajconsent } from "./pages/ajconsent.js";
 import { ajcurrentstatus } from "./pages/ajcurrentstatus.js";
 import { ajnationality } from "./pages/ajnationality.js";
 import { ajnewname } from "./pages/ajnewname.js";
@@ -28,12 +29,15 @@ import { ajyourself } from "./pages/ajyourself.js";
 import { applicantsaddress } from "./pages/applicantsaddress.js";
 import { britishcitizen } from "./pages/britishcitizen.js";
 import { cannotusethisservice } from "./pages/cannot-use-this-service.js";
+import { checkAnswers } from "./pages/check-answers.js";
 import { citizenshipsection } from "./pages/citizenshipsection.js";
+import { contacttelephonenumber } from "./pages/contacttelephonenumber.js";
 import { dateofbirth } from "./pages/dateofbirth.js";
 import { journeytype } from "./pages/journeytype.js";
 import { naturalisation } from "./pages/naturalisation.js";
 import { parentstatusatbirth } from "./pages/parentstatusatbirth.js";
 import { placeofbirth } from "./pages/placeofbirth.js";
+import { submittersemailaddress } from "./pages/submittersemailaddress.js";
 
 const DEFINITIONS: readonly PageDefinition[] = [
   journeytype,
@@ -51,7 +55,11 @@ const DEFINITIONS: readonly PageDefinition[] = [
   citizenshipsection,
   cannotusethisservice,
   ajuploadsupportinginfo,
-  ajuploadsupporting
+  ajuploadsupporting,
+  ajconsent,
+  submittersemailaddress,
+  contacttelephonenumber,
+  checkAnswers
 ];
 
 export const PAGES: readonly PageDefinition[] = DEFINITIONS.map(withDerivedFields);

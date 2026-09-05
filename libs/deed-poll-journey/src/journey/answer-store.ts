@@ -94,6 +94,35 @@ export function setAnswer(state: JourneyState, field: string, value: AnswerValue
 }
 
 /**
+ * Send the applicant back to `path` after their next successful submission instead of onward.
+ *
+ * How a check-answers change link works: the applicant edits one answer and returns to the summary
+ * rather than being marched through the remaining pages again. The path is a CONSTANT supplied by the
+ * page handler, never a value read from the request, so no query string can decide where a POST
+ * redirects to.
+ */
+export function setReturnTo(state: JourneyState, path: string): void {
+  state.returnTo = path;
+}
+
+/** Read the pending return target and clear it, so it applies to exactly one submission. */
+export function takeReturnTo(state: JourneyState): string | undefined {
+  const target = state.returnTo;
+  clearReturnTo(state);
+  return target;
+}
+
+/**
+ * Forget any pending return target.
+ *
+ * Called on every ordinary page view, so an applicant who follows a change link and then walks the
+ * journey normally is not bounced to the summary by the next page they submit.
+ */
+export function clearReturnTo(state: JourneyState): void {
+  delete state.returnTo;
+}
+
+/**
  * Record that a page has been reached, preserving the order pages were first seen in.
  *
  * The trail holds URL paths rather than page ids so a back link can be resolved from the trail
@@ -195,6 +224,14 @@ export interface JourneyState {
   answers: Answers;
   /** URL paths in the order they were first reached, for back links and check-answers ordering. */
   visited: string[];
+  /**
+   * Where the next successful page submission should return to, set by a check-answers change link.
+   *
+   * Only ever one of the paths in `./journey-paths.ts` — see `setReturnTo`.
+   */
+  returnTo?: string;
+  /** The application's id at `deed-poll-api`, set when the draft is created at submission. */
+  applicationId?: string;
   /** Reference returned by `deed-poll-api` once the application has been submitted. */
   reference?: string;
   /**

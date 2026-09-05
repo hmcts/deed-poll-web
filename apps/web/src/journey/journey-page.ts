@@ -13,6 +13,8 @@ import {
   ADDRESS_PARTS,
   ALLOWED_UPLOAD_MIME_TYPES,
   type AnswerValue,
+  CHECK_ANSWERS_PATH,
+  clearReturnTo,
   DATE_PARTS,
   type ErrorMessage,
   type FieldDefinition,
@@ -28,6 +30,7 @@ import {
   type PageDefinition,
   type PageViewModel,
   pageForId,
+  setReturnTo,
   submitPage
 } from "@hmcts/deed-poll-journey";
 import type { Request, RequestHandler, Response } from "express";
@@ -43,6 +46,7 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
 
   const GET: RequestHandler = async (req, res) => {
     const localised = localiseFor(id, copy, res);
+    noteChangeLink(req);
     render(res, id, getPageData(localised.page, req.session), extras(options, req, localised));
   };
 
@@ -80,6 +84,24 @@ export function renderJourneyPage(res: Response, id: string, model: PageViewMode
 export function localiseFor<C extends PageCopy>(id: string, copy: JourneyPageCopy<C>, res: Response): LocalisedPage<C> {
   const resolved = res.locals.locale === "cy" ? copy.cy : copy.en;
   return { page: localisePage(pageForId(id), resolved), copy: resolved };
+}
+
+/**
+ * Record, or forget, that this visit came from a check-answers change link.
+ *
+ * The query string is read as a MARKER only — its value is discarded and the return target comes from
+ * the constant, so a hand-edited `?change=` cannot turn a form submission into a redirect anywhere it
+ * chooses. Any ordinary view of a page clears the marker, so an applicant who follows a change link and
+ * then keeps going forward is not bounced back to the summary by the next page they submit.
+ */
+function noteChangeLink(req: Request): void {
+  const state = getJourney(req.session);
+  if (req.query?.change === undefined) {
+    clearReturnTo(state);
+    return;
+  }
+
+  setReturnTo(state, CHECK_ANSWERS_PATH);
 }
 
 function extras<C extends PageCopy>(options: JourneyPageOptions<C>, req: Request, localised: LocalisedPage<C>): Record<string, unknown> {
@@ -145,6 +167,9 @@ function fieldView(field: FieldDefinition, model: PageViewModel): FieldView {
     legendIsPageHeading: field.legendIsPageHeading === true,
     hint: field.hint,
     autocomplete: field.autocomplete,
+    // The captured `width_class_input`, as the GOV.UK modifier class. An input sized to its answer is
+    // part of the question: a full-width box for a phone number invites the wrong kind of answer.
+    classes: field.widthClass ? `govuk-input--width-${field.widthClass}` : undefined,
     maxLength: field.maxLength,
     value: model.values[field.name],
     errorMessage: model.fieldErrors[field.name],
@@ -299,6 +324,8 @@ interface FieldView {
   legendIsPageHeading: boolean;
   hint?: string;
   autocomplete?: string;
+  /** GOV.UK width modifier class, from the field's `widthClass`. */
+  classes?: string;
   maxLength?: number;
   value?: AnswerValue;
   errorMessage?: ErrorMessage;

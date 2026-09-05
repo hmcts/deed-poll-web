@@ -143,6 +143,35 @@ given date and place yields the legally correct section, and `NAT-4` (letting an
 a derived section) and `NAT-5` (exposing provenance for inspection) are still red: the provenance is
 recorded on the journey, but no read-only case-state endpoint exposes it yet.
 
+### `C-25` cannot pass: check-answers has nothing to summarise for a new session
+
+`C-25` asserts that `/check-answers` renders at least one summary row, from a **fresh session** that
+has answered nothing. This build's summary shows the answers the applicant has actually given, so a
+session with no answers correctly shows none — and the page says so, with a link to the first question.
+
+Fabricating rows to satisfy the assertion would mean showing someone a summary of answers they have not
+given, which is the opposite of what the pattern is for. The row set is measured instead by
+`check-answers.test.ts` in `apps/web`, which walks a complete adult own-name journey and asserts all 17
+rows the captured summary has, in order. `C-25` stays red.
+
+Every other parity row for the shared tail is green: `P-22`…`P-25` and `C-22`…`C-24` cover
+`/ajconsent`, `/submittersemailaddress`, `/contacttelephonenumber` and `/check-answers` itself.
+
+### D9 and D10 — one half of each pair is still unbuilt
+
+Both defects are about two rows on the summary being indistinguishable, and each pair straddles a
+journey plan 02 has not built yet:
+
+- **`D1` is now green.** `/contacttelephonenumber` renders `type="tel"` with `autocomplete="tel"` and
+  no numeric rule.
+- **`D10` passes, but not yet on the evidence that matters.** The test returns early when
+  `/legalrepresentative` is not served, so nothing is being compared. The fix is in place — the two
+  email rows carry distinct labels in `apps/web/src/pages/(journey)/check-answers.ts` — and the
+  assertion becomes real when plan 02 builds that branch.
+- **`D9` stays red.** It asserts against the **minor** check-answers page, which needs the minor
+  journey. The label for the minor's declaration is already written, next to the one it has to be
+  distinguishable from.
+
 ## Changing the spec
 
 The parity and improvements suites are **generated** from the markdown, so they grow automatically —

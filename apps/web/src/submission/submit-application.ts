@@ -1,0 +1,79 @@
+/**
+ * Sending the application: create the draft at `deed-poll-api`, submit it, keep the reference.
+ *
+ * Two calls rather than one because the contract separates them (`POST /applications` then
+ * `POST /applications/{id}/submit`): a draft that exists but has not been submitted is the state an
+ * abandoned or failed submission leaves behind, and it is one the API can report on. Collapsing them
+ * would make a partial failure indistinguishable from never having tried.
+ *
+ * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call, and a
+ * rejected or unreachable API is an ordinary journey state that the page renders as copy.
+ */
+import { type ApiConfig, type ApiError, type ApplicationDraft, createApplication, submitApplication as submitAtApi } from "@hmcts/deed-poll-api-client";
+import { ensureJourneyId, getJourney, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
+import type { Session } from "express-session";
+import { apiConfig } from "../api/deed-poll-api.js";
+import { awaitSubmission, claimSubmission } from "./submit-once.js";
+
+/**
+ * Submit the journey held on this session, or say why it cannot be.
+ *
+ * The session is MUTATED on success: the application id and the reference are what every page after
+ * this one works from, and they are the record that this journey has been sent. Express persists the
+ * session with the response.
+ */
+export async function submitJourney(session: Session, config: ApiConfig = apiConfig()): Promise<SubmissionOutcome> {
+  const state = getJourney(session);
+
+  // Already sent: a refresh, or Submit pressed again on a page left open in another tab. Report the
+  // reference that exists rather than allocating a second one for the same application.
+  if (state.reference) return { status: "already-submitted", reference: state.reference };
+
+  const blocker = submissionBlocker(state);
+  if (blocker) return { status: "blocked", blocker };
+
+  const journeyId = ensureJourneyId(state);
+  const decision = claimSubmission(journeyId);
+  if (!decision.proceed) {
+    const record = await awaitSubmission(journeyId);
+    if (!record) return { status: "failed", error: { kind: "unknown", message: "a concurrent submission of this application failed" } };
+
+    // Write the winner's result into this request's own copy of the session — see `awaitSubmission`.
+    state.applicationId = record.applicationId;
+    state.reference = record.reference;
+    return { status: "already-submitted", reference: record.reference };
+  }
+
+  const draft: ApplicationDraft = { answers: state.answers, citizenship: state.citizenship ?? null };
+
+  try {
+    const created = await createApplication(draft, config);
+    if (!created.ok) return { status: "failed", error: created.error };
+    // Kept even if the submit call fails: it identifies the draft the API now holds, so a retry submits
+    // that one instead of creating a second.
+    state.applicationId = created.data.id;
+
+    const submitted = await submitAtApi(created.data.id, config);
+    if (!submitted.ok) return { status: "failed", error: submitted.error };
+
+    state.reference = submitted.data.reference;
+    decision.claim.settle({ applicationId: created.data.id, reference: submitted.data.reference });
+    return { status: "submitted", reference: submitted.data.reference };
+  } finally {
+    // `fail()` after `settle()` is a no-op — the entry is already gone — so this releases the latch on
+    // every path that did not settle it, including a thrown programming error.
+    decision.claim.fail();
+  }
+}
+
+/**
+ * What happened, in terms the page can render.
+ *
+ * `already-submitted` is deliberately not an error: the applicant has an application and a reference,
+ * and the right response is to carry on to payment.
+ */
+export type SubmissionOutcome =
+  | { status: "submitted"; reference: string }
+  | { status: "already-submitted"; reference: string }
+  | { status: "blocked"; blocker: SubmissionBlocker }
+  | { status: "failed"; error: ApiError };

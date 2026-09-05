@@ -137,15 +137,23 @@
 
     {% elif field.type in ["text", "email", "tel"] %}
       {# `tel` carries no numeric validation, here or on the server — a phone number people type
-         contains "+", spaces and brackets (spec defect D1). #}
+         contains "+", spaces and brackets (spec defect D1).
+
+         On a page asking one question the label IS the h1, so the question is not announced twice. A
+         page with several inputs leaves `legendIsPageHeading` unset and renders its own heading. #}
       {{ govukInput({
         id: field.name,
         name: field.inputName,
         type: field.type,
         value: field.value,
+        classes: field.classes,
         autocomplete: field.autocomplete,
         spellcheck: false if field.type == "email" or field.type == "tel",
-        label: { text: field.label },
+        label: {
+          text: field.label,
+          isPageHeading: field.legendIsPageHeading,
+          classes: "govuk-label--l" if field.legendIsPageHeading else ""
+        },
         hint: { text: field.hint } if field.hint,
         errorMessage: field.errorMessage
       }) }}
