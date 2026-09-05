@@ -157,10 +157,10 @@ point at a page that is not built yet.
 
 ### Task 9: Confirmation page
 
-- [ ] Implement the confirmation page using the GOV.UK panel component, showing the reference number and what happens next
-- [ ] The spec captures no confirmation page, so this is designed fresh rather than ported — follow the GOV.UK confirmation-page pattern
-- [ ] Do not show a confirmation for an unpaid application
-- [ ] Mark completed
+- [x] Implement the confirmation page using the GOV.UK panel component, showing the reference number and what happens next — `apps/web/src/pages/(payment)/confirmation.*`. The panel's `titleText` IS the `<h1>`, so the `<title>` and the heading agree; the reference goes into the panel through a `{% set %}` block so the value is autoescaped rather than concatenated into raw HTML. The reference normally comes off the journey, and when a lost submit response left an application id with no reference, `submission/application-reference.ts` reads it back from `GET /applications/{id}` rather than showing an empty panel or inventing one
+- [x] The spec captures no confirmation page, so this is designed fresh rather than ported — follow the GOV.UK confirmation-page pattern. **No timescale is stated**: `journey-map.md` §7 open question 1 asks what the confirmation shows, including the expected wait, and it is unanswered, so the page says the application and payment have been received and nothing about when. Recorded in `docs/conformance.md` under what is not measured
+- [x] Do not show a confirmation for an unpaid application — the API is asked on every visit and only `paid` renders. Anything else redirects through `payment/payment-destination.ts`, the same table `/payment-return` routes with, so a bookmarked confirmation URL cannot vouch for a payment and the two pages cannot disagree about where an outcome belongs. Nothing about paid-ness is written to the session, asserted by a test
+- [x] Mark completed
 
 ### Task 10: End-to-end journey test
 

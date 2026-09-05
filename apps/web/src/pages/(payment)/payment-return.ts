@@ -13,21 +13,13 @@
  *     until the API's own callback says otherwise. Coming back later, or reloading this URL a day
  *     later, asks the same question again and gets the current answer.
  */
-import { CHECK_ANSWERS_PATH, getJourney } from "@hmcts/deed-poll-journey";
+import { getJourney } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
-import { CONFIRMATION_PATH, PAYMENT_FAILED_PATH, PAYMENT_PENDING_PATH } from "../../payment/payment-paths.js";
-import { type PaymentOutcome, paymentOutcome } from "../../payment/payment-status.js";
-
-/** One destination per outcome, so no branch of the payment leg is left unrouted. */
-const DESTINATIONS: Record<PaymentOutcome, string> = {
-  paid: CONFIRMATION_PATH,
-  "not-paid": PAYMENT_FAILED_PATH,
-  checking: PAYMENT_PENDING_PATH,
-  "no-application": CHECK_ANSWERS_PATH
-};
+import { pageForOutcome } from "../../payment/payment-destination.js";
+import { paymentOutcome } from "../../payment/payment-status.js";
 
 export const GET: RequestHandler = async (req, res) => {
   const outcome = await paymentOutcome(getJourney(req.session));
 
-  res.redirect(DESTINATIONS[outcome]);
+  res.redirect(pageForOutcome(outcome));
 };

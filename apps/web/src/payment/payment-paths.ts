@@ -23,5 +23,5 @@ export const PAYMENT_PENDING_PATH = "/payment-pending";
 /** The retry page: no payment was taken, and another attempt can be made on the same application. */
 export const PAYMENT_FAILED_PATH = "/payment-failed";
 
-/** Reached only once the API reports the payment succeeded — plan 01 task 9 serves it. */
+/** Reached only once the API reports the payment succeeded, and it re-asks before rendering. */
 export const CONFIRMATION_PATH = "/confirmation";

@@ -187,11 +187,13 @@ but the guard fails first, deliberately, so that a spec edit is never accidental
 Declared rather than hidden; `report.js` prints these on every run.
 
 - The post-submission confirmation page — never captured, so its reference format and timescales
-  cannot be checked against the spec.
+  cannot be checked against the spec. `/confirmation` is designed to the GOV.UK confirmation-page
+  pattern and **states no timescale**: §7's open question 1 asks what the page shows, including the
+  expected wait, and it is unanswered, so a wait time here would be a promise the service has not made.
 - **The whole payment leg.** `journey-map.md` mentions no fee, no card page and no payment at all: the
-  capture stops at check-answers. `/pay`, `/payment-return`, `/payment-pending` and `/payment-failed`
-  are therefore designed against the GOV.UK Pay integration pattern rather than ported, they earn no
-  parity rows, and nothing in the conformance suites exercises them. They are measured by their own
+  capture stops at check-answers. `/pay`, `/payment-return`, `/payment-pending`, `/payment-failed` and
+  `/confirmation` are therefore designed against the GOV.UK Pay integration pattern rather than ported,
+  they earn no parity rows, and nothing in the conformance suites exercises them. They are measured by their own
   page tests and by the e2e specs (plan 01 task 10), which walk a successful payment and a failed one
   against the mock API.
 - Error-state copy for every field.

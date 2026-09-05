@@ -1,0 +1,35 @@
+{#
+  The confirmation panel, and what happens next.
+
+  The panel's title IS the h1, so it is the same string as `title` and the page title agrees with the
+  heading. The reference is assembled with `{% set %}` rather than by concatenating a string in the page
+  file, so the value is autoescaped on its way into the panel's `html`.
+
+  No back link and no form: there is nothing to go back to and nothing left to submit.
+#}
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/panel/macro.njk" import govukPanel %}
+
+{% block page_content %}
+  {% if reference %}
+    {% set referenceHtml %}{{ referenceLabel }}<br><strong>{{ reference }}</strong>{% endset %}
+    {{ govukPanel({ titleText: title, html: referenceHtml }) }}
+  {% else %}
+    {{ govukPanel({ titleText: title }) }}
+    <p class="govuk-body">{{ missingReference }}</p>
+  {% endif %}
+
+  <p class="govuk-body">{{ received }}</p>
+
+  {% if keepReference %}
+    <p class="govuk-body">{{ keepReference }}</p>
+  {% endif %}
+
+  <h2 class="govuk-heading-m">{{ whatNext }}</h2>
+
+  <p class="govuk-body">{{ checking }}</p>
+
+  {% if contactSentence %}
+    <p class="govuk-body">{{ contactSentence }}</p>
+  {% endif %}
+{% endblock %}
