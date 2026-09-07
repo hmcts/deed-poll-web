@@ -111,6 +111,46 @@ describe("GET /__mock/pay/{reference}", () => {
   });
 });
 
+describe("POST /applications/{id}/payment", () => {
+  it("should refuse a second payment once one has succeeded, so an applicant cannot be charged twice", async () => {
+    const id = await draftId();
+    await fetch(`${mock.url}/applications/${id}/submit`, { method: "POST" });
+    const first = await startPayment(id);
+    // The happy-path scenario reports success on the first poll, which is what makes the application paid.
+    await fetch(`${mock.url}/applications/${id}/payment`);
+
+    const second = await startPayment(id);
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(409);
+  });
+
+  it("should refuse a payment for a draft that has not been submitted", async () => {
+    const response = await startPayment(await draftId());
+
+    expect(response.status).toBe(409);
+  });
+
+  it("should let a new attempt read the current scenario without rewriting the attempt that failed", async () => {
+    mock.setScenario("payment-failure");
+    const id = await draftId();
+    await fetch(`${mock.url}/applications/${id}/submit`, { method: "POST" });
+    await startPayment(id);
+    const failed = await paymentStatusOf(id);
+
+    // What the retry test does. The settled attempt keeps its answer — a failed payment does not become
+    // successful because the scenario moved on — and only a NEW attempt reads the new one.
+    mock.setScenario("happy-path");
+    const afterSwitch = await paymentStatusOf(id);
+    await startPayment(id);
+    const afterRetry = await paymentStatusOf(id);
+
+    expect(failed).toBe("failed");
+    expect(afterSwitch).toBe("failed");
+    expect(afterRetry).toBe("success");
+  });
+});
+
 describe("references", () => {
   it("should allocate a distinct serial per application in the KBDP{year}-{serial} format", async () => {
     const first = await submitReference();
@@ -130,6 +170,21 @@ async function draftId(): Promise<string> {
   const { id } = (await response.json()) as { id: string };
 
   return id;
+}
+
+function startPayment(id: string): Promise<Response> {
+  return fetch(`${mock.url}/applications/${id}/payment`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ return_url: "http://localhost:3000/payment-return" })
+  });
+}
+
+async function paymentStatusOf(id: string): Promise<string> {
+  const response = await fetch(`${mock.url}/applications/${id}/payment`);
+  const { status } = (await response.json()) as { status: string };
+
+  return status;
 }
 
 async function submitReference(): Promise<string> {

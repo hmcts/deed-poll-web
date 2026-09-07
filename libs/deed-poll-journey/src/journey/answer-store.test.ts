@@ -10,8 +10,17 @@ describe("getJourney", () => {
 
     const state = getJourney(session);
 
-    expect(state).toEqual({ answers: {}, visited: [] });
+    expect(state).toEqual({ id: expect.any(String), answers: {}, visited: [] });
     expect(Object.keys(session)).toEqual(["deedPollJourney"]);
+  });
+
+  it("should give a new journey an id, so the double-submit latch has one before the first submission", () => {
+    const first = getJourney(fakeSession()).id;
+    const second = getJourney(fakeSession()).id;
+
+    expect(first).toEqual(expect.any(String));
+    // Per journey, not per process: two journeys must not share a latch key.
+    expect(second).not.toBe(first);
   });
 
   it("should return the same live state on a second call so answers accumulate", () => {

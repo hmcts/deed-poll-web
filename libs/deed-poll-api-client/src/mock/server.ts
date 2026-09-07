@@ -29,6 +29,9 @@ import { DEFAULT_SCENARIO, isMockScenario, MOCK_FEE, MOCK_SCENARIOS, MOCK_VALIDA
 /** `{year}` is the year the reference was ALLOCATED, so the counter restarts with the calendar. */
 const REFERENCE_SERIAL_DIGITS = 6;
 
+/** The statuses an attempt does not move on from. `created` and `pending` are still in flight. */
+const SETTLED_PAYMENT_STATUSES: readonly WirePaymentStatusValue[] = ["success", "failed", "cancelled", "error"];
+
 /**
  * Build the mock. Nothing is listening until `listen` is called — `startMockApi` does that.
  *
@@ -152,6 +155,12 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   async function startPayment(req: IncomingMessage, res: ServerResponse, application: MockApplication): Promise<void> {
     if (!application.reference) return send(res, 409, { message: "application has not been submitted" });
 
+    // A paid application cannot be paid again. The real API must refuse this too — `openapi.yaml` makes
+    // it an obligation rather than an assumption, because it is the last line of defence against a
+    // double charge and a mock that answers 201 here lets a caller ship without ever meeting the
+    // conflict this refusal produces.
+    if (application.status === "paid") return send(res, 409, { message: "application has already been paid for" });
+
     const parsed = WIRE_SCHEMAS.PaymentRequest.safeParse(await readJsonBody(req));
     if (!parsed.success) return send(res, 422, { errors: [{ field: "return_url", message: "return_url is required" }] });
 
@@ -160,6 +169,10 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     const existing = application.paymentReference ? payments.get(application.paymentReference) : undefined;
     const payment: MockPayment = existing ?? { reference: `RC-MOCK-${randomUUID().slice(0, 8)}`, returnUrl: parsed.data.return_url, polls: 0 };
     payment.returnUrl = parsed.data.return_url;
+    // A new ATTEMPT on the reused service request: it reads the scenario from the start again and is not
+    // bound by the last attempt's outcome. Reusing the service request is not reusing its result.
+    payment.polls = 0;
+    delete payment.outcome;
     payments.set(payment.reference, payment);
     application.paymentReference = payment.reference;
 
@@ -178,8 +191,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
       return;
     }
 
-    const statuses = MOCK_SCENARIOS[scenario].paymentStatuses;
-    const status = statuses[Math.min(payment.polls++, statuses.length - 1)];
+    const status = payment.outcome ?? nextStatus(payment);
     if (status === "success") application.status = "paid";
 
     send(res, 200, {
@@ -188,6 +200,20 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
       amount_pence: MOCK_FEE.amount_pence,
       paid_at: status === "success" ? new Date().toISOString() : null
     });
+  }
+
+  /**
+   * The next status this attempt reports, from the scenario's list, remembering it once it settles.
+   *
+   * `created` and `pending` are not settled — the point of `payment-success`' `["pending", "success"]` is
+   * that a second poll moves on.
+   */
+  function nextStatus(payment: MockPayment): WirePaymentStatusValue {
+    const statuses = MOCK_SCENARIOS[scenario].paymentStatuses;
+    const status = statuses[Math.min(payment.polls++, statuses.length - 1)];
+    if (SETTLED_PAYMENT_STATUSES.includes(status)) payment.outcome = status;
+
+    return status;
   }
 
   async function addDocument(req: IncomingMessage, res: ServerResponse, application: MockApplication): Promise<void> {
@@ -381,6 +407,14 @@ interface MockPayment {
   returnUrl: string;
   /** How many times status has been asked for, which is how `payment-success` becomes pending-then-paid. */
   polls: number;
+  /**
+   * The status this attempt SETTLED on, once it reached one.
+   *
+   * Recorded rather than re-derived from the scenario on every poll, because a settled payment does not
+   * change its answer: a real provider's failed payment does not become successful, and re-deriving let
+   * a scenario switch retroactively rewrite an attempt that had already failed.
+   */
+  outcome?: WirePaymentStatusValue;
 }
 
 interface ParsedFile {

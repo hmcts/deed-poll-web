@@ -13,6 +13,7 @@ import { type ApiConfig, type ApiError, type ApplicationDraft, createApplication
 import { ensureJourneyId, getJourney, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
+import { applicationReference } from "./application-reference.js";
 import { awaitSubmission, claimSubmission } from "./submit-once.js";
 
 /**
@@ -59,7 +60,22 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
     const applicationId = state.applicationId;
 
     const submitted = await submitAtApi(applicationId, config);
-    if (!submitted.ok) return { status: "failed", error: submitted.error };
+    if (!submitted.ok) {
+      // A conflict on a draft THIS session created means the API committed a submission whose response
+      // was lost — a timeout after the write. The application exists and holds a reference, so the
+      // answer is to read it back: re-submitting would allocate a second reference for one application,
+      // and reporting a failure would strand an applicant on the summary with a filed application they
+      // can never pay for, because the payment leg gates on the reference.
+      if (submitted.error.kind === "conflict") {
+        const recovered = await applicationReference(state, config);
+        if (recovered) {
+          decision.claim.settle({ applicationId, reference: recovered });
+          return { status: "already-submitted", reference: recovered };
+        }
+      }
+
+      return { status: "failed", error: submitted.error };
+    }
 
     state.reference = submitted.data.reference;
     decision.claim.settle({ applicationId, reference: submitted.data.reference });

@@ -9,14 +9,19 @@
  * Both functions take the journey STATE rather than an application id, so the "this application has
  * not been submitted" case is answered here instead of being re-derived by each page: a fee has no
  * meaning until there is a submitted application to charge for.
+ *
+ * "Submitted" is `isSubmitted`, i.e. a REFERENCE — not merely a draft id. Gating on the draft id charged
+ * for applications that do not exist: a submit the API refused leaves its draft on the session so a
+ * retry can reuse it, and the fee page then quoted an amount, offered Continue, and the retry page told
+ * the applicant their application had been sent.
  */
 import { type ApiConfig, type ApiError, createPayment, getFee } from "@hmcts/deed-poll-api-client";
-import type { JourneyState } from "@hmcts/deed-poll-journey";
+import { isSubmitted, type JourneyState } from "@hmcts/deed-poll-journey";
 import { apiConfig } from "../api/deed-poll-api.js";
 
 /** The amount to display, resolved by the API. */
 export async function feeToPay(state: JourneyState, config: ApiConfig = apiConfig()): Promise<FeeOutcome> {
-  if (!state.applicationId) return { status: "not-submitted" };
+  if (!isSubmitted(state)) return { status: "not-submitted" };
 
   const result = await getFee(state.applicationId, config);
   if (!result.ok) return { status: "failed", error: result.error };
@@ -36,7 +41,7 @@ export async function feeToPay(state: JourneyState, config: ApiConfig = apiConfi
  * succeeded, so the answer is to go and ask what the payment's status actually is.
  */
 export async function startPayment(state: JourneyState, returnUrl: string, config: ApiConfig = apiConfig()): Promise<StartPaymentOutcome> {
-  if (!state.applicationId) return { status: "not-submitted" };
+  if (!isSubmitted(state)) return { status: "not-submitted" };
 
   const result = await createPayment(state.applicationId, returnUrl, config);
   if (result.ok) return { status: "redirect", nextUrl: result.data.nextUrl };

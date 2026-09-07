@@ -135,6 +135,13 @@ paths:
 
         A retry after a failed payment posts here again against the same application, so the API must
         reuse the service request rather than create a second one.
+
+        The API MUST answer 409 when the application has not been submitted, and when a payment for it
+        has already succeeded. The second is the important one: it is the last line of defence against
+        charging an applicant twice, and it must not be left to the caller. deed-poll-web asks
+        `GET /applications/{id}/payment` before it offers the fee page, but a request that arrives
+        between that answer and this call — a double-click on Continue, two tabs — can only be refused
+        here.
       parameters:
         - $ref: "#/components/parameters/ApplicationId"
       requestBody:

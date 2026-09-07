@@ -7,14 +7,24 @@
  * The amount comes from `GET /applications/{id}/fee` on every request. Nothing in this repo knows the
  * fee, its code or its version, and nothing caches the amount: the Fees Register is the API's business
  * and a stale amount displayed here would be a figure the applicant is not actually charged.
+ *
+ * ## It asks what the payment is doing before it offers to take one
+ *
+ * This page is part of the same destination table `/payment-return` and `/confirmation` read
+ * (`../../payment/payment-destination.ts`), so an applicant only ever sees a fee when the API says no
+ * payment has succeeded. It was outside that table, and the only thing standing between a paid applicant
+ * and a second charge was an obligation on the API to answer 409 that `openapi.yaml` did not state:
+ * a bookmark, a Back or a history entry rendered the fee again and Continue started another card
+ * payment.
  */
 import type { ApiErrorKind } from "@hmcts/deed-poll-api-client";
-import { CHECK_ANSWERS_PATH, getJourney } from "@hmcts/deed-poll-journey";
-import type { RequestHandler } from "express";
+import { CHECK_ANSWERS_PATH, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
+import type { RequestHandler, Response } from "express";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { type FeeOutcome, feeToPay, startPayment } from "../../payment/pay-for-application.js";
+import { pageForOutcome } from "../../payment/payment-destination.js";
 import { FEE_PATH, PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
-import { resetPaymentChecks } from "../../payment/payment-status.js";
+import { paymentOutcome, resetPaymentChecks } from "../../payment/payment-status.js";
 import { paymentReturnUrl } from "../../payment/return-url.js";
 
 const ID = "pay";
@@ -72,7 +82,11 @@ assertMirroredCopy(ID, COPY);
 
 export const GET: RequestHandler = async (req, res) => {
   const copy = localeCopy(COPY, res);
-  const outcome = await feeToPay(getJourney(req.session));
+  const state = getJourney(req.session);
+
+  if (await elsewhere(state, res, 302)) return;
+
+  const outcome = await feeToPay(state);
 
   // Nothing has been submitted from this session, so there is nothing to charge for. The summary is
   // where such an applicant belongs: it either offers Submit or names the question still owed.
@@ -87,6 +101,9 @@ export const GET: RequestHandler = async (req, res) => {
 export const POST: RequestHandler = async (req, res) => {
   const copy = localeCopy(COPY, res);
   const state = getJourney(req.session);
+
+  if (await elsewhere(state, res, 303)) return;
+
   const outcome = await startPayment(state, paymentReturnUrl(req));
 
   switch (outcome.status) {
@@ -112,6 +129,24 @@ export const POST: RequestHandler = async (req, res) => {
       res.render(ID, view(copy, { status: "failed", error: outcome.error }));
   }
 };
+
+/**
+ * Does this applicant belong on some other page? Sends them there if so.
+ *
+ * `not-paid` is the one outcome this page serves, and it covers both halves of "there is a fee owed":
+ * no payment was ever started, and one was started and did not succeed. Everything else is somebody
+ * else's page — `paid` the confirmation, `checking` the holding page, `no-application` the summary —
+ * and the mapping is read from the shared table so this page cannot disagree with `/payment-return`
+ * about it.
+ */
+async function elsewhere(state: JourneyState, res: Response, status: 302 | 303): Promise<boolean> {
+  const outcome = await paymentOutcome(state);
+  if (outcome === "not-paid") return false;
+
+  // 303 on a POST so the browser follows with a GET and a reload cannot re-post Continue.
+  res.redirect(status, pageForOutcome(outcome));
+  return true;
+}
 
 /**
  * Everything the template reads.

@@ -35,6 +35,11 @@ test.describe("Adult own-name deed poll journey", () => {
 
     await expect(page).toHaveURL("/confirmation");
     expect(await confirmedReference(page)).toMatch(REFERENCE_PATTERN);
+
+    // The journey is CLOSED once the application is filed. A Back, a bookmark or a hand-typed question
+    // page cannot reopen the answers to be edited into something the API was never told.
+    await page.goto("/ajnewname");
+    await expect(page).toHaveURL("/confirmation");
   });
 
   test("should let an applicant whose payment failed pay again on the same application", async ({ page }) => {

@@ -31,13 +31,22 @@ export function getJourney(session: Session): JourneyState {
   return created;
 }
 
-/** A fresh journey with no identity — `ensureJourneyId` mints one when one is first needed. */
+/**
+ * A fresh journey, with its identity ALREADY minted.
+ *
+ * Minted here rather than at submission, because the double-submit latch keys on it and the latch has
+ * to see one id across two concurrent requests. Deferring it made the latch a no-op on the very
+ * submission it exists to guard: express-session deserialises per request, so two concurrent POSTs each
+ * held a journey with no id, each minted a different one, and neither found the other's entry in the
+ * map. Minting on creation means the id is written to the store on the FIRST page view and every later
+ * request deserialises the same value.
+ */
 export function emptyJourney(): JourneyState {
-  return { answers: {}, visited: [] };
+  return { id: randomUUID(), answers: {}, visited: [] };
 }
 
 /**
- * This journey's id, minted on first use.
+ * This journey's id.
  *
  * Identity of the APPLICATION, not of the browser session. One session may legitimately file more
  * than one application — `/ajyourself` offers "I am a legal representative changing a client's
@@ -45,11 +54,29 @@ export function emptyJourney(): JourneyState {
  * double-submit latch on the session instead discarded the second application and showed the
  * applicant the first one's reference.
  *
- * Idempotent, so it can be called on any request. The caller must persist the session.
+ * `emptyJourney` sets it, so this normally only reads. It still mints, for a journey deserialised from
+ * a session that predates that — otherwise a deploy would leave in-flight applications unguarded.
  */
 export function ensureJourneyId(state: JourneyState): string {
   state.id ??= randomUUID();
   return state.id;
+}
+
+/**
+ * Has this journey been FILED at `deed-poll-api`?
+ *
+ * The REFERENCE, not the draft id: `applicationId` is written when the draft is created, which happens
+ * BEFORE submit and survives a submit the API refused, so that a retry can reuse the draft. Reading it
+ * as "submitted" told an applicant whose answers the API had rejected that their application had been
+ * sent, and offered them a fee page for it. Only a reference is the API's word that an application
+ * exists.
+ *
+ * Both are required so that "this has been filed" and "there is an application id to ask the API about"
+ * are the same question. The journey lock and every page of the payment leg branch on this one
+ * predicate; a state satisfying one half and not the other would redirect between them forever.
+ */
+export function isSubmitted(state: JourneyState): state is SubmittedJourney {
+  return state.reference !== undefined && state.applicationId !== undefined;
 }
 
 /**
@@ -201,7 +228,7 @@ export type AnswerValue = string | string[] | Record<string, string>;
 export type Answers = Record<string, AnswerValue>;
 
 export interface JourneyState {
-  /** Identity of this application, minted by `ensureJourneyId` at submission. */
+  /** Identity of this application, minted by `emptyJourney` when the journey starts. */
   id?: string;
   answers: Answers;
   /** URL paths in the order they were first reached, for back links and check-answers ordering. */
@@ -241,6 +268,9 @@ export interface JourneyState {
    */
   citizenship?: { section: string | null; provenance: Provenance };
 }
+
+/** A journey `isSubmitted` has accepted: both halves of "filed at the API" are present. */
+export type SubmittedJourney = JourneyState & { applicationId: string; reference: string };
 
 export interface JourneySession extends Session {
   [SESSION_KEY]?: JourneyState;

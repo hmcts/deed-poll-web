@@ -30,12 +30,13 @@ describe("payment failed page", () => {
     expect(model(render).referenceSentence).toBe("Your application reference is KBDP2026-000123.");
   });
 
-  it("should leave the reference sentence out rather than name one the applicant was never given", async () => {
-    const { req, res, render } = context({ answers: {}, visited: [], applicationId: "app-1" });
+  it("should send an applicant holding only a draft back to the summary, since every sentence here says the application was sent", async () => {
+    const { req, res, redirect, render } = context({ answers: {}, visited: [], applicationId: "app-1" });
 
     await GET(req, res, vi.fn());
 
-    expect(model(render).referenceSentence).toBeNull();
+    expect(redirect).toHaveBeenCalledWith("/check-answers");
+    expect(render).not.toHaveBeenCalled();
   });
 
   it("should send an applicant with nothing submitted back to the summary", async () => {

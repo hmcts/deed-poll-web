@@ -1,3 +1,4 @@
+import { emptyJourney } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { createJourneyPage } from "./journey-page.js";
@@ -136,6 +137,41 @@ describe("createJourneyPage", () => {
 
     expect(redirect).toHaveBeenCalledWith("/ajyourself");
   });
+
+  it("should not show a question once the application has been filed", async () => {
+    const { req, res, redirect, render } = context();
+    req.session = submittedSession();
+
+    await createJourneyPage("journeytype", COPY).GET(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith(302, "/payment-return");
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("should refuse to store an answer once the application has been filed, so the summary cannot claim an edit was sent", async () => {
+    const { req, res, redirect } = context();
+    req.session = submittedSession();
+    req.body = { answers: { journeytype_radios_1: "Minor" } };
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    // 303 so a reload cannot re-post the answer.
+    expect(redirect).toHaveBeenCalledWith(303, "/payment-return");
+    expect(req.session.deedPollJourney?.answers.journeytype_radios_1).toBe("Adult");
+  });
+
+  it("should keep the journey open while only a draft exists, so a refused submission can be corrected", async () => {
+    const { req, res, redirect } = context();
+    req.session = submittedSession();
+    // What a submit the API rejected leaves behind: a draft id and no reference.
+    delete req.session.deedPollJourney?.reference;
+    req.body = { answers: { journeytype_radios_1: "Minor" } };
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/parentsdetails");
+    expect(req.session.deedPollJourney?.answers.journeytype_radios_1).toBe("Minor");
+  });
 });
 
 function context(locals: Record<string, unknown> = {}) {
@@ -144,6 +180,13 @@ function context(locals: Record<string, unknown> = {}) {
   const req = { session: {}, body: {}, query: {} } as unknown as Request;
   const res = { render, redirect, locals } as unknown as Response;
   return { req, res, render, redirect };
+}
+
+/** A session whose application has been created AND submitted at the API. */
+function submittedSession(): Request["session"] {
+  return {
+    deedPollJourney: { ...emptyJourney(), answers: { journeytype_radios_1: "Adult" }, applicationId: "app-1", reference: "KBDP2026-000123" }
+  } as unknown as Request["session"];
 }
 
 /** The view model handed to Nunjucks by the most recent render. */

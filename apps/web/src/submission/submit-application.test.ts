@@ -1,11 +1,12 @@
-import { createApplication, submitApplication } from "@hmcts/deed-poll-api-client";
-import { applyAnswers, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
+import { createApplication, getApplication, submitApplication } from "@hmcts/deed-poll-api-client";
+import { applyAnswers, emptyJourney, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitJourney } from "./submit-application.js";
 
 vi.mock("@hmcts/deed-poll-api-client", () => ({
   createApplication: vi.fn(),
+  getApplication: vi.fn(),
   submitApplication: vi.fn()
 }));
 
@@ -58,10 +59,13 @@ describe("submitJourney", () => {
   });
 
   it("should create one application for a double-click, and report the same reference to both requests", async () => {
-    // Two CONCURRENT requests, each with its own deserialised copy of the session — which is what
+    // Two CONCURRENT requests, each with its own deserialised copy of ONE stored journey — which is what
     // express-session hands two requests that arrive together, and why a session flag cannot guard this.
-    const first = sessionWith(completeJourney());
-    const second = sessionWith({ ...completeJourney(), id: getJourney(first).id });
+    // Cloned rather than built twice, so the id is the one the store already held: the latch keys on it,
+    // and a journey that only mints an id at submission gives the two copies different keys and no guard.
+    const stored = completeJourney();
+    const first = sessionWith(structuredClone(stored));
+    const second = sessionWith(structuredClone(stored));
 
     const [a, b] = await Promise.all([submitJourney(first, CONFIG), submitJourney(second, CONFIG)]);
 
@@ -149,6 +153,34 @@ describe("submitJourney", () => {
     expect(submitApplication).toHaveBeenNthCalledWith(2, "app-1", CONFIG);
   });
 
+  it("should read the reference back when a retry is refused because the first submit had already committed", async () => {
+    // A submit whose RESPONSE was lost — a timeout after the API wrote. The retry is answered 409, and
+    // the application does have a reference; reporting a failure would strand the applicant on the
+    // summary with an application filed and no way to pay for it, since the payment leg gates on the
+    // reference.
+    vi.mocked(submitApplication).mockResolvedValue({ ok: false, error: { kind: "conflict", message: "already submitted" } });
+    vi.mocked(getApplication).mockResolvedValue({ ok: true, data: { ...application(), status: "submitted", reference: REFERENCE } });
+    const session = sessionWith({ ...completeJourney(), applicationId: "app-1" });
+
+    const outcome = await submitJourney(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "already-submitted", reference: REFERENCE });
+    expect(getJourney(session).reference).toBe(REFERENCE);
+    // Never a second submit: a reference is quoted in correspondence, so it cannot be reissued.
+    expect(submitApplication).toHaveBeenCalledTimes(1);
+  });
+
+  it("should report the conflict when the API has no reference to give, rather than inventing one", async () => {
+    vi.mocked(submitApplication).mockResolvedValue({ ok: false, error: { kind: "conflict", message: "already submitted" } });
+    vi.mocked(getApplication).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
+    const session = sessionWith({ ...completeJourney(), applicationId: "app-1" });
+
+    const outcome = await submitJourney(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "failed", error: { kind: "conflict", message: "already submitted" } });
+    expect(getJourney(session).reference).toBeUndefined();
+  });
+
   it("should create a fresh draft when an answer changed after the failed attempt", async () => {
     vi.mocked(submitApplication).mockResolvedValueOnce({ ok: false, error: { kind: "unavailable", message: "down" } });
     const session = sessionWith(completeJourney());
@@ -183,10 +215,16 @@ function sessionWith(state: JourneyState): Session {
   return { deedPollJourney: state } as unknown as Session;
 }
 
-/** The shortest complete adult own-name journey: an applicant holding a naturalisation certificate. */
+/**
+ * The shortest complete adult own-name journey: an applicant holding a naturalisation certificate.
+ *
+ * Built on `emptyJourney` so the id comes from where production gets it. Hard-coding one let the
+ * double-click test pass against a state no applicant is ever in — the journey id was minted at
+ * submission, so two concurrent requests really did latch on different keys.
+ */
 function completeJourney(): JourneyState {
   return {
-    id: "journey-1",
+    ...emptyJourney(),
     answers: {
       journeytype_radios_1: "Adult",
       ajyourself_radios_1: "Yes, I am changing my own name",

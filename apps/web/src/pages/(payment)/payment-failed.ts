@@ -13,10 +13,10 @@
  *
  * Nothing is asked of the API here. This page states no payment status of its own: it is reached because
  * `/payment-return` was told there is no payment, and a bookmark or a reload that lands here on an
- * application that has since been paid resolves itself — the API refuses to start a second payment for a
- * paid application, and `/pay` sends that conflict back to `/payment-return` to be answered properly.
+ * application that has since been paid resolves itself — `/pay` asks the API what the payment is doing
+ * before it offers to take one, so a paid applicant following "try again" is sent to their confirmation.
  */
-import { CHECK_ANSWERS_PATH, getJourney } from "@hmcts/deed-poll-journey";
+import { CHECK_ANSWERS_PATH, getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { FEE_PATH } from "../../payment/payment-paths.js";
@@ -47,7 +47,9 @@ export const GET: RequestHandler = async (req, res) => {
   const copy = localeCopy(COPY, res);
   const state = getJourney(req.session);
 
-  if (!state.applicationId) {
+  // A reference, not a draft id. Every sentence on this page asserts the application has been sent, so
+  // an unsubmitted or refused draft must never reach it.
+  if (!isSubmitted(state)) {
     res.redirect(CHECK_ANSWERS_PATH);
     return;
   }
@@ -56,9 +58,7 @@ export const GET: RequestHandler = async (req, res) => {
     title: copy.title,
     body: copy.body,
     sent: copy.sent,
-    // Absent when the application was submitted but the reference call failed: a sentence about a
-    // reference the applicant has not been given is worse than no sentence.
-    referenceSentence: state.reference ? copy.reference(state.reference) : null,
+    referenceSentence: copy.reference(state.reference),
     tryAgain: copy.tryAgain,
     tryAgainHref: FEE_PATH
   });

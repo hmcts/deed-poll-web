@@ -23,6 +23,7 @@ import {
   getPageData,
   heldUploads,
   isParts,
+  isSubmitted,
   type JourneyState,
   localisePage,
   MAX_UPLOAD_FILES,
@@ -34,6 +35,7 @@ import {
   submitPage
 } from "@hmcts/deed-poll-journey";
 import type { Request, RequestHandler, Response } from "express";
+import { PAYMENT_RETURN_PATH } from "../payment/payment-paths.js";
 import { assertMirroredCopy, type LocalisedCopy, localeCopy } from "./page-copy.js";
 
 /**
@@ -46,12 +48,16 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
   assertMirroredCopy(id, copy);
 
   const GET: RequestHandler = async (req, res) => {
+    if (lockedAfterSubmission(req, res, 302)) return;
+
     const localised = localiseFor(id, copy, res);
     noteChangeLink(req);
     render(res, id, getPageData(localised.page, req.session), extras(options, req, localised));
   };
 
   const POST: RequestHandler = async (req, res) => {
+    if (lockedAfterSubmission(req, res, 303)) return;
+
     const localised = localiseFor(id, copy, res);
 
     // A page whose POST is not just "validate and continue" — the upload page, where a request may
@@ -85,6 +91,29 @@ export function renderJourneyPage(res: Response, id: string, model: PageViewMode
 export function localiseFor<C extends PageCopy>(id: string, copy: JourneyPageCopy<C>, res: Response): LocalisedPage<C> {
   const resolved = localeCopy(copy, res);
   return { page: localisePage(pageForId(id), resolved), copy: resolved };
+}
+
+/**
+ * A filed application's answers are CLOSED — every journey page, the summary included.
+ *
+ * Without this the journey stayed open after submission: an applicant who pressed Back to the summary
+ * and followed a change link could correct a surname, see the corrected summary, press Submit and be
+ * redirected onward with no message, while `deed-poll-api` still held the name that was actually filed.
+ * Nothing anywhere told them, or a caseworker, that the deed poll enrolled did not match the answers on
+ * the screen. `submitJourney` refusing a second submission is not enough on its own, because the refusal
+ * happens after the edit has already been stored and rendered.
+ *
+ * `/payment-return` rather than a page of its own: it is the one place the outcome table is read, so a
+ * locked-out applicant lands on whichever of confirmation, retry or holding page their payment is
+ * actually at. `isSubmitted` requires an application id as well as a reference, which is what stops that
+ * dispatcher sending them straight back here.
+ */
+function lockedAfterSubmission(req: Request, res: Response, status: 302 | 303): boolean {
+  if (!isSubmitted(getJourney(req.session))) return false;
+
+  // 303 on a POST so the browser follows with a GET and cannot re-post the answer on a reload.
+  res.redirect(status, PAYMENT_RETURN_PATH);
+  return true;
 }
 
 /**

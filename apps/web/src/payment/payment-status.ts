@@ -30,7 +30,7 @@
  * the API's to state.
  */
 import { type ApiConfig, getPaymentStatus } from "@hmcts/deed-poll-api-client";
-import type { JourneyState } from "@hmcts/deed-poll-journey";
+import { isSubmitted, type JourneyState } from "@hmcts/deed-poll-journey";
 import { apiConfig } from "../api/deed-poll-api.js";
 
 /**
@@ -44,7 +44,10 @@ export const MAX_PAYMENT_CHECKS = 10;
 
 /** Ask the API what happened to this application's payment. */
 export async function paymentOutcome(state: JourneyState, config: ApiConfig = apiConfig()): Promise<PaymentOutcome> {
-  if (!state.applicationId) return "no-application";
+  // `isSubmitted`, not merely a draft id: a submit the API refused leaves its draft behind, and the API
+  // answers 404 for a payment on it — which reads as `not-paid` and routes to a page stating the
+  // application has been sent.
+  if (!isSubmitted(state)) return "no-application";
 
   const result = await getPaymentStatus(state.applicationId, config);
   if (!result.ok) return result.error.kind === "not-found" ? "not-paid" : "checking";
