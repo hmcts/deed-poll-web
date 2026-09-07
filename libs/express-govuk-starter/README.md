@@ -172,6 +172,7 @@ The following globals are available in all templates:
 | Global | Description |
 |--------|-------------|
 | `isProduction` | `true` when `NODE_ENV === "production"` |
+| `viteEnabled` | `true` when the Vite middleware is serving assets (`entries` asset options), which is what the layouts gate Vite's dev-client script on |
 | `index_js`, `index_css`, ... | Asset paths (hashed in production, source paths in dev) |
 | `pageUrl` | Current request path |
 | `serviceUrl` | Full service URL (protocol + host) |

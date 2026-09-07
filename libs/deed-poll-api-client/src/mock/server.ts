@@ -205,8 +205,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   /**
    * The next status this attempt reports, from the scenario's list, remembering it once it settles.
    *
-   * `created` and `pending` are not settled — the point of `payment-success`' `["pending", "success"]` is
-   * that a second poll moves on.
+   * `created` and `pending` are not settled — the point of `payment-success`' leading `pending`s is that
+   * a later poll moves on.
    */
   function nextStatus(payment: MockPayment): WirePaymentStatusValue {
     const statuses = MOCK_SCENARIOS[scenario].paymentStatuses;

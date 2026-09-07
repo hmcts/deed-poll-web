@@ -54,6 +54,19 @@ describe("POST /__mock/scenario", () => {
     expect(mock.scenario).toBe("happy-path");
   });
 
+  it("should reject an Object.prototype key rather than accepting it as a scenario", async () => {
+    // A guard written with `in` accepts "toString": the lookup then yields `undefined`, whose falsy
+    // `reachable` makes every contract endpoint answer 503 for the rest of the process.
+    const response = await fetch(`${mock.url}/__mock/scenario`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenario: "toString" })
+    });
+
+    expect(response.status).toBe(400);
+    expect(mock.scenario).toBe("happy-path");
+  });
+
   it("should stay reachable while the api-unavailable scenario is in force, so a test can switch back", async () => {
     mock.setScenario("api-unavailable");
 

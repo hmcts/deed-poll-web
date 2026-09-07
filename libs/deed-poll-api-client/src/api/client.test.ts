@@ -190,10 +190,12 @@ describe("getPaymentStatus", () => {
 
     const first = await getPaymentStatus(id, config);
     const second = await getPaymentStatus(id, config);
+    const third = await getPaymentStatus(id, config);
 
     expect(first.ok && first.data.status).toBe("pending");
     expect(first.ok && first.data.paidAt).toBe(null);
-    expect(second.ok && second.data.status).toBe("success");
+    expect(second.ok && second.data.status).toBe("pending");
+    expect(third.ok && third.data.status).toBe("success");
   });
 
   it("should report failure without paying when the payment fails", async () => {

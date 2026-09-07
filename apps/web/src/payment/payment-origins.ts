@@ -22,12 +22,26 @@ import { apiConfig } from "../api/deed-poll-api.js";
 const ORIGINS_ENV = "PAYMENT_REDIRECT_ORIGINS";
 
 export function paymentRedirectOrigins(): string[] {
-  const configured = (process.env[ORIGINS_ENV] ?? "")
+  const entries = (process.env[ORIGINS_ENV] ?? "")
     .split(",")
-    .map((entry) => originOf(entry.trim()))
-    .filter((origin): origin is string => origin !== undefined);
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "");
+  const configured = entries.map(originOf).filter((origin): origin is string => origin !== undefined);
+
+  // A scheme-less entry — `card.payments.service.gov.uk`, or a wildcard host — is not a URL, so it is
+  // dropped. Silence there is the whole failure this module exists to prevent: every entry dropped falls
+  // back to the API's origin below, and the CSP then names the wrong host with nothing to show for it but
+  // a console error in the applicant's browser. Say so, naming the entries, while the pod is still booting.
+  if (configured.length < entries.length) {
+    const rejected = entries.filter((entry) => originOf(entry) === undefined);
+    console.error(`${ORIGINS_ENV}: ignoring ${rejected.length} entry/entries that are not absolute URLs: ${rejected.join(", ")}`);
+  }
 
   if (configured.length > 0) return configured;
+
+  if (entries.length > 0) {
+    console.error(`${ORIGINS_ENV} is set but yielded no usable origin — falling back to the deed-poll-api origin, which will block the payment hand-over`);
+  }
 
   const fallback = originOf(apiConfig().baseUrl);
 
