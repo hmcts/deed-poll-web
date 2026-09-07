@@ -13,7 +13,7 @@
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { describe, expect, it } from "vitest";
-import { POST_LIMIT, POST_WINDOW_MINUTES, rateLimitPosts } from "./rate-limit.js";
+import { GET_LIMIT, POST_LIMIT, POST_WINDOW_MINUTES, rateLimitPageViews, rateLimitPosts } from "./rate-limit.js";
 
 const TEST_LIMIT = 2;
 
@@ -30,7 +30,7 @@ describe("rateLimitPosts", () => {
     });
   });
 
-  it("should not limit reading a page, however many times someone re-reads the question", async () => {
+  it("should not count reading a page against the post budget", async () => {
     await withServer(async (send) => {
       for (let attempt = 0; attempt < TEST_LIMIT + 3; attempt += 1) {
         expect((await send("GET")).status).toBe(200);
@@ -64,8 +64,39 @@ describe("rateLimitPosts", () => {
   });
 });
 
+describe("rateLimitPageViews", () => {
+  it("should cap page views, because each one can cost a session record", async () => {
+    // `csrf.ts` mints a token on the first sight of every session including a GET, so an unthrottled page
+    // view is an unauthenticated request that writes a `sess:*` key with a 24-minute TTL. Nothing bounded
+    // how many were live, and a full Redis makes express-session answer every applicant with a 500.
+    await withServer(async (send) => {
+      expect((await send("GET")).status).toBe(200);
+      expect((await send("GET")).status).toBe(200);
+
+      const refused = await send("GET");
+
+      expect(refused.status).toBe(429);
+      expect(refused.payload).toMatchObject({ view: "too-many-requests" });
+    }, rateLimitPageViews(TEST_LIMIT));
+  });
+
+  it("should not count a post against the page-view budget, which the post limit already covers", async () => {
+    await withServer(async (send) => {
+      for (let attempt = 0; attempt < TEST_LIMIT + 3; attempt += 1) {
+        expect((await send("POST")).status).toBe(200);
+      }
+    }, rateLimitPageViews(TEST_LIMIT));
+  });
+
+  it("should ship a ceiling far above anything a human does, since it is not a behavioural limit", () => {
+    // Roughly eighty walks through a 25-page journey from one address per window: an advice centre behind
+    // one NAT is never refused, and one address still cannot leave unbounded records in the store.
+    expect(GET_LIMIT).toBe(2000);
+  });
+});
+
 /** Run `body` against a server with a limiter of its own, and close it however the body ends. */
-async function withServer(body: (send: Send) => Promise<void>): Promise<void> {
+async function withServer(body: (send: Send) => Promise<void>, limiter = rateLimitPosts(TEST_LIMIT)): Promise<void> {
   const app = express();
 
   // Stands in for the view layer: the handler renders a template, and this reports which one with the
@@ -74,7 +105,7 @@ async function withServer(body: (send: Send) => Promise<void>): Promise<void> {
     res.render = ((view: string, model: Record<string, unknown>) => res.json({ view, ...model })) as typeof res.render;
     next();
   });
-  app.use(rateLimitPosts(TEST_LIMIT));
+  app.use(limiter);
   app.get("/", (_req, res) => void res.json({ allowed: true }));
   app.post("/", (_req, res) => void res.json({ allowed: true }));
 

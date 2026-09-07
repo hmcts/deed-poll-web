@@ -5,8 +5,13 @@
   A template with no page file beside it, so `simple-router` gives it no URL: the page is a RESPONSE to
   a refused request, and a URL of its own would be a page telling people their session had expired when
   it had not. It lives under `pages/` because that is the only directory the starter searches for views.
+
+  "Start again" POSTs to `/start-again` rather than linking to the first page. A link there is a dead end
+  for the one visitor who needs it most: a browser still holding a FILED application, whose every journey
+  page — the first one included — redirects to the payment outcome.
 #}
 {% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
 
 {% block backLink %}{% endblock %}
 
@@ -15,7 +20,9 @@
 
   <p class="govuk-body">{{ body }}</p>
   <p class="govuk-body">{{ action }}</p>
-  <p class="govuk-body">
-    <a href="{{ startPath }}" class="govuk-link">{{ linkText }}</a>
-  </p>
+
+  <form method="post" action="{{ startAgainPath }}" novalidate>
+    {% include "csrf-token.njk" %}
+    {{ govukButton({ text: linkText, preventDoubleClick: true }) }}
+  </form>
 {% endblock %}

@@ -5,9 +5,11 @@
   heading. The reference is assembled with `{% set %}` rather than by concatenating a string in the page
   file, so the value is autoescaped on its way into the panel's `html`.
 
-  No back link and no form: there is nothing to go back to and nothing left to submit.
+  No back link: there is nothing to go back to. The one form is "Make another application", which is a
+  POST because it destroys the session — see `/start-again`.
 #}
 {% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/panel/macro.njk" import govukPanel %}
 
 {% block page_content %}
@@ -32,4 +34,9 @@
   {% if contactSentence %}
     <p class="govuk-body">{{ contactSentence }}</p>
   {% endif %}
+
+  <form method="post" action="{{ startAgainPath }}" novalidate>
+    {% include "csrf-token.njk" %}
+    {{ govukButton({ text: anotherApplication, classes: "govuk-button--secondary", preventDoubleClick: true }) }}
+  </form>
 {% endblock %}

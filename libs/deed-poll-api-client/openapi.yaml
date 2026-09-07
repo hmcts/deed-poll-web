@@ -10,9 +10,10 @@
 #
 # Two things are deliberately absent, per docs/plans/01-walking-skeleton.md decision 4:
 #
-#   * No Fees & Pay concepts. `service_request`, `ccd_case_number`, fee codes sent by the caller,
-#     S2S tokens and GOV.UK Pay keys are the API's business. This app asks for a fee to display and
-#     a URL to redirect to, and asks again later what happened.
+#   * No Fees & Pay concepts. `service_request`, `ccd_case_number`, fee codes sent by the caller, and
+#     the Fees Register and GOV.UK Pay credentials are the API's business. This app asks for a fee to
+#     display and a URL to redirect to, and asks again later what happened. (The `ServiceAuthorization`
+#     token below is not one of these — it authenticates this app to the API, see `security` below.)
 #   * No payment callback. The API is the registered `call_back_url` and owns payment state; this app
 #     never receives a callback and must not assume the browser ever comes back (task 8).
 openapi: 3.0.3
@@ -28,6 +29,21 @@ info:
 servers:
   - url: http://localhost:3200
     description: The mock in src/mock, used by yarn dev and the e2e suite
+
+# Every operation here stores or returns an applicant's full name, previous name, postal address, date
+# and country of birth, allocates a legal reference, or starts a card payment. None of it may be
+# reachable without a credential.
+#
+# This is a DIFFERENT credential from the ones plan 01 decision 4 keeps out of this repo: those are the
+# Fees Register and GOV.UK Pay credentials that deed-poll-api uses on its own behalf. This one
+# authenticates deed-poll-web TO deed-poll-api, which decision 4 says nothing about — and without it
+# anything that can reach the API can read any applicant's personal data by id.
+#
+# Stated on the contract rather than left to deployment because it is the contract that gets agreed with
+# whoever implements the API, and adding it afterwards is a breaking change. The adapter cannot yet
+# supply the token — see the outstanding item in docs/external-dependencies.md.
+security:
+  - ServiceAuthorization: []
 
 paths:
   /applications:
@@ -223,16 +239,36 @@ paths:
           $ref: "#/components/responses/Unavailable"
 
 components:
+  securitySchemes:
+    ServiceAuthorization:
+      type: apiKey
+      in: header
+      name: ServiceAuthorization
+      description: |
+        The HMCTS service-to-service token, as every CFT service names it. The API must reject a request
+        without one with 401 and must not treat network position as authentication.
+
   parameters:
     ApplicationId:
       name: id
       in: path
       required: true
-      description: The application id the API returned when the draft was created
+      description: |
+        The application id the API returned when the draft was created.
+
+        MUST BE UNGUESSABLE — a UUIDv4 or equivalent, never a sequence. It is the only thing that
+        identifies an application, and `GET /applications/{id}` returns the applicant's full personal
+        data; a sequential id would make the whole store enumerable to any caller holding one token.
       schema:
         type: string
 
   responses:
+    Unauthorized:
+      description: No service token, or one this API does not accept
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     NotFound:
       description: No such application, or no payment started
       content:

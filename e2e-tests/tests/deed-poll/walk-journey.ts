@@ -102,7 +102,7 @@ const STEPS: readonly JourneyStep[] = [
     // JavaScript. The bytes are held in memory rather than read from a fixture on disk: nothing about
     // this test needs a real PDF, only a file the server's MIME allowlist accepts.
     fill: (page) =>
-      page.getByLabel("Upload your supporting documents").setInputFiles({
+      page.getByLabel("Upload a file", { exact: true }).setInputFiles({
         name: "proof-of-citizenship.pdf",
         mimeType: "application/pdf",
         buffer: Buffer.from("%PDF-1.4 mock supporting document")

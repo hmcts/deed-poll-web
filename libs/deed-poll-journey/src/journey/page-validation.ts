@@ -6,9 +6,11 @@
  * conformance harness asserts it: a page with required fields must NOT redirect on an empty POST,
  * it must re-render 200 with a `govuk-error-summary` whose entries link to the offending fields.
  *
- * Messages come from the page's localised copy (`FieldDefinition.errorMessage`), so they are in the
- * applicant's language. The derived fallbacks below exist so a half-written page fails visibly
- * rather than silently accepting anything; they are not fit for citizen-facing copy.
+ * Messages come from the page's localised copy — `FieldDefinition.errorMessage` for a missing answer
+ * and `FieldDefinition.errors` for every other rule — so they are in the applicant's language. The
+ * derived fallbacks below exist so a half-written page fails visibly rather than silently accepting
+ * anything; they are not fit for citizen-facing copy, and every rule a real page applies must have
+ * copy of its own.
  */
 import { z } from "zod";
 import { type Answers, type AnswerValue, isParts } from "./answer-store.js";
@@ -29,6 +31,22 @@ const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
  * A managed country list would remove the guesswork; that is the same open question as the
  * place-of-birth field (NAT-7), so the two should be solved together rather than here.
  */
+/**
+ * The English fallback for a date field whose copy carries no `errors.date`.
+ *
+ * Whole sentences that name no field, rather than a clause appended to the field's legend. The
+ * appended form read "What is your date of birth? must include a real day" on the one page in the
+ * service that collects a date, because a date input has no `label` — its question is the fieldset
+ * legend, and a legend on a GOV.UK question page is a question.
+ */
+const DERIVED_DATE_MESSAGES: Record<DateProblem, string> = {
+  day: "The date must include a real day",
+  month: "The date must include a real month",
+  year: "The date must include a real year",
+  invalid: "The date must be a real date",
+  future: "The date must be in the past"
+};
+
 const UK_COUNTRIES = new Set([
   "united kingdom",
   "uk",
@@ -215,20 +233,20 @@ function scalarSchema(field: FieldDefinition): z.ZodType {
   }
 
   if (field.maxLength !== undefined) {
-    schema = schema.max(field.maxLength, { error: `${subject(field)} must be ${field.maxLength} characters or fewer` });
+    schema = schema.max(field.maxLength, { error: field.errors?.tooLong ?? `Your answer must be ${field.maxLength} characters or fewer` });
   }
 
   if (field.type === "email") {
-    schema = schema.regex(EMAIL_SHAPE, { error: "Enter an email address in the correct format, like name@example.com" });
+    schema = schema.regex(EMAIL_SHAPE, { error: field.errors?.format ?? "Enter an email address in the correct format, like name@example.com" });
   }
 
   if (field.type === "number") {
     // `tel` is deliberately NOT numeric-validated — spec defect D1. The captured service applies a
     // numeric rule to a phone field, rejecting the leading "+", spaces and parentheses people type.
-    schema = schema.regex(DIGITS_ONLY, { error: `${subject(field)} must be a number` });
+    schema = schema.regex(DIGITS_ONLY, { error: field.errors?.format ?? "Your answer must be a number" });
     if (field.max !== undefined) {
       const max = field.max;
-      schema = schema.refine((value) => Number(value) <= max, { error: `${subject(field)} must be ${max} or lower` });
+      schema = schema.refine((value) => Number(value) <= max, { error: field.errors?.tooHigh ?? `Your answer must be ${max} or lower` });
     }
   }
 
@@ -249,6 +267,7 @@ function scalarSchema(field: FieldDefinition): z.ZodType {
  */
 function addressSchema(field: FieldDefinition): z.ZodType {
   const requiredParts = ADDRESS_PARTS.filter((part) => part.required);
+  const copy = field.errors?.address;
 
   return z.record(z.string(), z.string(), { error: missingMessage(field) }).check((ctx) => {
     const parts = ctx.value;
@@ -259,22 +278,24 @@ function addressSchema(field: FieldDefinition): z.ZodType {
       return;
     }
     if (missing.length > 0) {
-      ctx.issues.push({ code: "custom", input: parts, message: `Enter ${missing.map((part) => partName(field, part.key)).join(", ")}` });
+      const names = missing.map((part) => partName(field, part.key)).join(", ");
+      ctx.issues.push({ code: "custom", input: parts, message: copy ? copy.missingParts(names) : `Enter ${names}` });
       return;
     }
 
     const tooLong = ADDRESS_PARTS.find((part) => (parts[part.key] ?? "").length > part.maxLength);
     if (tooLong) {
+      const name = partName(field, tooLong.key);
       ctx.issues.push({
         code: "custom",
         input: parts,
-        message: `${capitalise(partName(field, tooLong.key))} must be ${tooLong.maxLength} characters or fewer`
+        message: copy ? copy.partTooLong(name, tooLong.maxLength) : `${capitalise(name)} must be ${tooLong.maxLength} characters or fewer`
       });
       return;
     }
 
     if (UK_COUNTRIES.has(parts.country.trim().toLowerCase()) && !UK_POSTCODE.test(parts.postcode)) {
-      ctx.issues.push({ code: "custom", input: parts, message: `Enter a full UK ${partName(field, "postcode")}` });
+      ctx.issues.push({ code: "custom", input: parts, message: copy?.postcode ?? `Enter a full UK ${partName(field, "postcode")}` });
     }
   });
 }
@@ -297,34 +318,34 @@ function dateSchema(field: FieldDefinition): z.ZodType {
 
     const problem = dateProblem(parts, field.mustBePast ?? true);
     if (problem) {
-      ctx.issues.push({ code: "custom", input: parts, message: `${subject(field)} ${problem}` });
+      ctx.issues.push({ code: "custom", input: parts, message: field.errors?.date?.[problem] ?? DERIVED_DATE_MESSAGES[problem] });
     }
   });
 }
 
-/** A message fragment describing what is wrong with a date, or null when it is usable. */
-function dateProblem(parts: Record<string, string>, mustBePast: boolean): string | null {
+/** Which of a date's rules was broken, or null when it is usable. */
+function dateProblem(parts: Record<string, string>, mustBePast: boolean): DateProblem | null {
   const raw = { day: parts.day ?? "", month: parts.month ?? "", year: parts.year ?? "" };
 
-  if (!/^\d{1,2}$/.test(raw.day)) return "must include a real day";
-  if (!/^\d{1,2}$/.test(raw.month)) return "must include a real month";
-  if (!/^\d{4}$/.test(raw.year)) return "must include a real year";
+  if (!/^\d{1,2}$/.test(raw.day)) return "day";
+  if (!/^\d{1,2}$/.test(raw.month)) return "month";
+  if (!/^\d{4}$/.test(raw.year)) return "year";
 
   const day = Number(raw.day);
   const month = Number(raw.month);
   const year = Number(raw.year);
 
-  if (month < 1 || month > 12) return "must include a real month";
-  if (day < 1 || day > 31) return "must include a real day";
+  if (month < 1 || month > 12) return "month";
+  if (day < 1 || day > 31) return "day";
 
   // Round-tripping through Date catches impossible calendar dates such as 31 February: the
   // constructor rolls them over, so the components come back changed.
   const date = new Date(year, month - 1, day);
   if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-    return "must be a real date";
+    return "invalid";
   }
 
-  if (mustBePast && date.getTime() > Date.now()) return "must be in the past";
+  if (mustBePast && date.getTime() > Date.now()) return "future";
 
   return null;
 }
@@ -334,7 +355,13 @@ function allowedValues(field: FieldDefinition): Set<string> | undefined {
   return new Set(field.options.map((option) => option.value));
 }
 
-/** What the field is called in a sentence, e.g. "Applicant's new surname". */
+/**
+ * What the field is called in a sentence, e.g. "Applicant's new surname".
+ *
+ * Only ever used for a MISSING answer, and only when the field's copy supplies no `errorMessage`.
+ * Everything else takes its message from `FieldDefinition.errors`: a legend is a question, and a
+ * question does not compose into a sentence.
+ */
 function subject(field: FieldDefinition): string {
   return field.label ?? field.legend ?? field.name;
 }
@@ -368,6 +395,9 @@ function lower(value: string): string {
 function capitalise(value: string): string {
   return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 }
+
+/** Which of a date's rules was broken. Keys the per-problem copy in `DateErrorCopy`. */
+type DateProblem = "day" | "month" | "year" | "invalid" | "future";
 
 /** One entry in the GOV.UK error summary. `href` anchors to the offending field. */
 export interface ErrorEntry {

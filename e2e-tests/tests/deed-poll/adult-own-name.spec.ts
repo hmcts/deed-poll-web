@@ -1,8 +1,9 @@
 /**
  * The adult own-name journey, end to end against the mock `deed-poll-api`.
  *
- * Two journeys, which is two tests, per `.claude/rules/e2e-testing.md`: a payment that succeeds and a
- * payment that fails and is then retried. The accessibility assertions are inside the walk rather than in
+ * Three journeys, which is three tests, per `.claude/rules/e2e-testing.md`: a payment that succeeds
+ * immediately, a payment that is still pending when the applicant comes back, and a payment that fails
+ * and is then retried. The accessibility assertions are inside the walk rather than in
  * a test of their own, which is what gets them onto the summary, the fee page and the confirmation —
  * pages no standalone accessibility test could reach, because they need answers in the session.
  *
@@ -40,6 +41,46 @@ test.describe("Adult own-name deed poll journey", () => {
     // page cannot reopen the answers to be edited into something the API was never told.
     await page.goto("/ajnewname");
     await expect(page).toHaveURL("/confirmation");
+
+    // …and there is a way OUT of that closure, or the browser is locked to one application until the idle
+    // timeout expires — no use to a representative filing for a second client, or to the next person on a
+    // shared machine.
+    await page.getByRole("button", { name: "Make another application", exact: true }).click();
+    await expect(page).toHaveURL("/journeytype");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Are you changing the name of an adult or a minor?");
+  });
+
+  test("should hold an applicant on the checking page while the payment is still pending", async ({ page }) => {
+    test.setTimeout(JOURNEY_TIMEOUT_MS);
+    // `pending` on the first status check, `success` on the second — the only way to reach the holding
+    // page. Before this test the fixture built for it was referenced nowhere, so the one page of the
+    // payment leg carrying a timed auto-refresh had never been rendered in a browser.
+    await useMockScenario("payment-success");
+
+    await walkToCheckAnswers(page);
+    await submitFromCheckAnswers(page);
+    await payAndReturn(page);
+
+    await expect(page).toHaveURL("/payment-pending");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("We are checking your payment");
+    await expect(page.getByText("This page will check again automatically.")).toBeVisible();
+
+    // The auto-refresh is aborted for the duration of the scan, which otherwise takes longer than the
+    // five seconds the page waits — the page would navigate out from under axe. Installed after arrival
+    // so it does not also block the arrival, which is the same URL.
+    await page.route("**/payment-return", (route) => route.abort());
+    await expect(page.locator('meta[http-equiv="refresh"]')).toHaveCount(1);
+    // `meta-refresh` is the one WCAG rule this service knowingly fails, and only here — see
+    // `docs/conformance.md`, and the reasoning in `pages/(payment)/payment-pending.ts`.
+    await expectNoAccessibilityViolations(page, "/payment-pending", ["meta-refresh"]);
+    await page.unroute("**/payment-return");
+
+    // The manual link, because the page must work with the refresh ignored or blocked — which is the
+    // whole basis on which the refresh is considered tolerable.
+    await page.getByRole("link", { name: "Check your payment again", exact: true }).click();
+
+    await expect(page).toHaveURL("/confirmation");
+    expect(await confirmedReference(page)).toMatch(REFERENCE_PATTERN);
   });
 
   test("should let an applicant whose payment failed pay again on the same application", async ({ page }) => {

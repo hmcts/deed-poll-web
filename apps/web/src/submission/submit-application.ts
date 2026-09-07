@@ -10,7 +10,7 @@
  * rejected or unreachable API is an ordinary journey state that the page renders as copy.
  */
 import { type ApiConfig, type ApiError, type ApplicationDraft, createApplication, submitApplication as submitAtApi } from "@hmcts/deed-poll-api-client";
-import { ensureJourneyId, getJourney, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
+import { ensureJourneyId, getJourney, onRouteAnswers, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { applicationReference } from "./application-reference.js";
@@ -45,7 +45,10 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
     return { status: "already-submitted", reference: record.reference };
   }
 
-  const draft: ApplicationDraft = { answers: state.answers, citizenship: state.citizenship ?? null };
+  // `onRouteAnswers`, not `state.answers`: the summary the applicant signed shows the route their
+  // answers imply, and an abandoned branch's answers are kept in the session on purpose. Sending the
+  // raw set filed personal data that appeared on no page they confirmed.
+  const draft: ApplicationDraft = { answers: onRouteAnswers(state), citizenship: state.citizenship ?? null };
 
   try {
     // A retry after a failed submit reuses the draft the API already holds rather than creating a

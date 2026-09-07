@@ -6,9 +6,16 @@
  * POST calls `deed-poll-api` twice, and the payment POST asks it to create a payment. A script pointed at
  * `/check-answers` costs this app very little and costs the API a great deal.
  *
- * GETs are deliberately NOT limited. They are cheap, they are what a page of the journey is, and a limit
- * on them is a limit on someone re-reading a question — a legitimate applicant behind a shared or
- * corporate NAT already shares an address with everybody else in the building.
+ * GETs are limited too, far more loosely, because a page view is NOT free: `csrf.ts` mints a token on the
+ * first sight of every session, including a GET, which makes `saveUninitialized: false` ineffective and
+ * writes a `sess:*` record with a 24-minute TTL for every visitor. An unthrottled GET is therefore an
+ * unauthenticated request that costs a server-side write, and nothing bounded how many were live: a
+ * script pointed at any path filled Redis, at which point `store.set` fails and express-session answers
+ * every applicant — including those mid-journey — with a 500.
+ *
+ * The two limits are separate rather than one number because they are protecting different things: the
+ * POST limit protects `deed-poll-api`, the GET limit protects the shared session store. Both counters are
+ * per pod (see the handler note), so the real ceiling is the limit times the replica count.
  */
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import rateLimit from "express-rate-limit";
@@ -25,7 +32,21 @@ import { assertMirroredCopy, localeCopy } from "../journey/page-copy.js";
 export const POST_LIMIT = 300;
 export const POST_WINDOW_MINUTES = 15;
 
-/** Methods that change nothing, and so are not counted. */
+/**
+ * 2,000 page views per quarter of an hour, per address.
+ *
+ * Deliberately far above anything a human does — the whole application is about 25 pages, so this is
+ * roughly eighty walkings-through of the journey from one address in fifteen minutes, which covers an
+ * advice centre, a library or a solicitor's office behind one NAT with room to spare. It is not a
+ * behavioural limit; it exists only to put a CEILING on how many session records one address can cause,
+ * which before this was unbounded.
+ *
+ * Static assets are not counted: `configureGovuk` is mounted before this middleware, so a page view is
+ * one request here however many files it pulls.
+ */
+export const GET_LIMIT = 2000;
+
+/** Methods that change nothing. Counted by `rateLimitPageViews`, not by `rateLimitPosts`. */
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 const en = {
@@ -41,12 +62,21 @@ const cy: typeof en = {
 };
 
 export function rateLimitPosts(limit = POST_LIMIT): RequestHandler {
+  return limiter(limit, (req) => SAFE_METHODS.has(req.method));
+}
+
+/** Cap the page views one address can cause, and so the session records it can leave in Redis. */
+export function rateLimitPageViews(limit = GET_LIMIT): RequestHandler {
+  return limiter(limit, (req) => !SAFE_METHODS.has(req.method));
+}
+
+function limiter(limit: number, skip: (req: Request) => boolean): RequestHandler {
   assertMirroredCopy("too-many-requests", { en, cy });
 
   return rateLimit({
     windowMs: POST_WINDOW_MINUTES * 60 * 1000,
     limit,
-    skip: (req: Request) => SAFE_METHODS.has(req.method),
+    skip,
     // `RateLimit-*` rather than the older `X-RateLimit-*`: the standard headers say the same thing and a
     // client that means well can back off politely.
     standardHeaders: true,

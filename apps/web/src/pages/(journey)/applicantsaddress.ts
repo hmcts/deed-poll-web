@@ -11,6 +11,15 @@ const en = {
       legendIsPageHeading: true,
       hint: "This must be the applicant's permanent address. This address will be used to send your documents to.",
       errorMessage: "Enter the applicant's address",
+      // Functions rather than strings because the missing parts and the offending part are only known
+      // per submission, and Welsh does not put the list where English does.
+      errors: {
+        address: {
+          missingParts: (parts: string) => `Enter ${parts}`,
+          partTooLong: (part: string, max: number) => `${part.charAt(0).toUpperCase()}${part.slice(1)} must be ${max} characters or fewer`,
+          postcode: "Enter a full UK postcode"
+        }
+      },
       partLabels: {
         address_line_one: "Address line 1",
         address_line_two: "Address line 2 (optional)",
@@ -31,6 +40,13 @@ const cy = {
       legendIsPageHeading: true,
       hint: "Rhaid i hwn fod yn gyfeiriad parhaol y ceisydd. Bydd y cyfeiriad hwn yn cael ei ddefnyddio i anfon eich dogfennau atoch.",
       errorMessage: "Nodwch gyfeiriad y ceisydd",
+      errors: {
+        address: {
+          missingParts: (parts: string) => `Nodwch ${parts}`,
+          partTooLong: (part: string, max: number) => `Rhaid i ${part} fod yn ${max} nod neu lai`,
+          postcode: "Nodwch god post llawn y DU"
+        }
+      },
       partLabels: {
         address_line_one: "Cyfeiriad llinell 1",
         address_line_two: "Cyfeiriad llinell 2 (dewisol)",

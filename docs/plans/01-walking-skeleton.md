@@ -204,6 +204,13 @@ the plan does not read as complete while in-scope work is outstanding. Measured 
 - [ ] **D7** adult supporting-documents copy is person-consistent. Passed in the prototype.
 - [ ] `yarn test:conformance:a11y` has never been run to completion — record the score.
 - [ ] Record the `/ajnationalityact` divergence in `test/conformance/map.js`.
+- [ ] **Nothing authenticates this app to `deed-poll-api`.** `openapi.yaml` now requires a
+      `ServiceAuthorization` header on every operation — the contract previously specified no security at
+      all on endpoints that store and return an applicant's full personal data — but the adapter does not
+      send one, because a real S2S token is minted per call rather than held as a static secret. Needs a
+      token provider in `libs/deed-poll-api-client` and an S2S microservice name for `deed-poll-web`
+      itself. Tracked in `docs/external-dependencies.md`; harmless while the only implementation is the
+      in-repo mock, and blocking before any deployed environment.
 
 Overall parity is 60/138 and improvements 12/29; the rest of both gaps belongs to the journeys plan 02
 builds, as this plan anticipated.
@@ -214,7 +221,9 @@ builds, as this plan anticipated.
 - Conformance: spec guard 13/13. Parity green for every page this plan implements; parity for pages
   belonging to other journeys is expected to remain red until plan 02.
 - `yarn lint`, `yarn build`, `yarn test` and `yarn test:e2e` all pass.
-- No database, no Prisma schema, no S2S credential and no GOV.UK Pay key anywhere in this repo.
+- No database, no Prisma schema, no Fees & Pay credential and no GOV.UK Pay key anywhere in this repo.
+  (The `ServiceAuthorization` token for calling `deed-poll-api` is a different credential — see the
+  remaining-work item above and decision 4 in `CLAUDE.md`.)
 - Every page has `en` and `cy` content objects with identical structure.
 
 ## Out of scope for this plan

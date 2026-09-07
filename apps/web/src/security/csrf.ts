@@ -15,7 +15,7 @@
  * per-handler version is a route that forgot, and a route that forgets is invisible.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
+import { START_AGAIN_PATH } from "@hmcts/deed-poll-journey";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { Session } from "express-session";
 import { assertMirroredCopy, localeCopy } from "../journey/page-copy.js";
@@ -79,8 +79,10 @@ export function csrfProtection(): RequestHandler {
     // 403 and a page, not a redirect: a redirect to the start would silently discard whatever the
     // applicant just filled in, and would tell an attacker's page nothing either way. The far more
     // common cause is an expired session or a form left open in a second tab, so the page says so.
+    // The token is already on `res.locals`, so the "Start again" form on this page carries a valid one
+    // even though the request that reached here did not.
     const copy = localeCopy({ en, cy }, res);
-    res.status(403).render("session-expired", { ...copy, startPath: JOURNEY_START_PATH });
+    res.status(403).render("session-expired", { ...copy, startAgainPath: START_AGAIN_PATH });
   };
 }
 

@@ -62,7 +62,9 @@ describe("csrfProtection", () => {
 
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(403);
-    expect(res.render).toHaveBeenCalledWith("session-expired", expect.objectContaining({ title: "The page has expired", startPath: "/journeytype" }));
+    // `startAgainPath`, not the first page: that page is closed to a browser still holding a filed
+    // application, so a link there would strand the one visitor who most needs to start over.
+    expect(res.render).toHaveBeenCalledWith("session-expired", expect.objectContaining({ title: "The page has expired", startAgainPath: "/start-again" }));
   });
 
   it("should refuse a token of the right shape but the wrong value", () => {

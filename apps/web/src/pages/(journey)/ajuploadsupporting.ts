@@ -22,8 +22,9 @@ const en = {
   title: "Upload your supporting documents",
   fields: {
     ajuploadsupporting_multiupload_1: {
-      label: "Upload your supporting documents",
-      legendIsPageHeading: true,
+      // Not the page heading: the h1 is the page title, rendered above the guidance and the file list.
+      // See the note in `ajuploadsupporting.njk`.
+      label: "Upload a file",
       hint: "Please upload a single file. You will be presented with an option to upload additional files",
       errorMessage: "Select a file to upload"
     }
@@ -50,8 +51,7 @@ const cy: typeof en = {
   title: "Uwchlwythwch eich dogfennau ategol",
   fields: {
     ajuploadsupporting_multiupload_1: {
-      label: "Uwchlwythwch eich dogfennau ategol",
-      legendIsPageHeading: true,
+      label: "Uwchlwytho ffeil",
       hint: "Uwchlwythwch un ffeil. Cyflwynir opsiwn i chi uwchlwytho ffeiliau ychwanegol",
       errorMessage: "Dewiswch ffeil i'w huwchlwytho"
     }
@@ -113,14 +113,14 @@ export const { GET, POST } = createJourneyPage(
           mimeType: offered.file.mimetype,
           size: offered.file.size
         });
-        res.redirect(303, page.path);
+        res.redirect(303, backToThisPage(page, state));
         return true;
       }
 
       const remove = req.body?.remove;
       if (typeof remove === "string" && remove !== "") {
         removeUpload(state, FIELD, remove);
-        res.redirect(303, page.path);
+        res.redirect(303, backToThisPage(page, state));
         return true;
       }
 
@@ -135,6 +135,19 @@ export const { GET, POST } = createJourneyPage(
     }
   }
 );
+
+/**
+ * Where an attach or a remove redirects back to — this page, keeping any pending change marker.
+ *
+ * This is the only page in the service whose POST redirects to ITSELF, and the marker has to be
+ * re-stated on the way: the following GET runs `noteChangeLink`, which clears the pending return
+ * target whenever the query string does not carry `change`. Without this, an applicant who reached the
+ * page from a check-answers change link, attached a file and pressed Continue was marched forward
+ * through the rest of the tail instead of being returned to the summary, and lost the back link to it.
+ */
+function backToThisPage(page: PageDefinition, state: JourneyState): string {
+  return state.returnTo ? `${page.path}?change=1` : page.path;
+}
 
 /**
  * The file this request offers, or why it could not be read at all.

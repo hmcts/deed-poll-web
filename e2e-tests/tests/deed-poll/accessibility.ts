@@ -18,8 +18,12 @@ const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
  * `label` names the page in the failure message: the URL alone is not always enough, because the upload
  * page is visited twice — once empty and once with a file attached — and only one of the two renderings
  * may be at fault.
+ *
+ * `except` switches off named rules for one page. Every use is a KNOWN DIVERGENCE and must be recorded in
+ * `docs/conformance.md` with the reason — the point of the parameter is that a deliberate exception is
+ * visible at the call site and counted, rather than achieved by not visiting the page.
  */
-export async function expectNoAccessibilityViolations(page: Page, label: string): Promise<void> {
+export async function expectNoAccessibilityViolations(page: Page, label: string, except: string[] = []): Promise<void> {
   const results = await new AxeBuilder({ page })
     .options({
       runOnly: { type: "tag", values: WCAG_TAGS },
@@ -32,7 +36,7 @@ export async function expectNoAccessibilityViolations(page: Page, label: string)
        * improvement on the original rather than a regression being held at bay — which is also why it
        * is asserted on the rebuild and not on the fixtures.
        */
-      rules: { "target-size": { enabled: true } }
+      rules: { "target-size": { enabled: true }, ...Object.fromEntries(except.map((rule) => [rule, { enabled: false }])) }
     })
     .analyze();
 

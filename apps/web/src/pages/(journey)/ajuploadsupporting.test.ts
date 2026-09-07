@@ -21,7 +21,9 @@ describe("ajuploadsupporting page", () => {
 
     const view = model(render);
     expect(view.remainingText).toBe("You can add 10 more files (maximum 7MB per file)");
-    expect(view.fields[0]).toMatchObject({ type: "multiupload", label: "Upload your supporting documents" });
+    // The label is NOT the page heading: the h1 is the page title, above the guidance and the file list.
+    // As the legend it landed after three `<h2>`s, because the base template renders it inside the form.
+    expect(view.fields[0]).toMatchObject({ type: "multiupload", label: "Upload a file", legendIsPageHeading: false });
   });
 
   it("should offer an accept list rather than accepting anything", async () => {
@@ -147,6 +149,28 @@ describe("ajuploadsupporting page", () => {
     await POST(req, res, vi.fn());
 
     expect(redirect).toHaveBeenLastCalledWith("/ajconsent");
+  });
+
+  it("should keep the change marker on the redirect, so a summary change link still returns to the summary", async () => {
+    const { req, res, redirect } = context();
+    // Arrived from `/check-answers?change=1`: the GET recorded the pending return target.
+    req.query = { change: "1" };
+    await GET(req, res, vi.fn());
+
+    withFile(req, PDF);
+    await POST(req, res, vi.fn());
+
+    // Without the marker the FOLLOWING get clears `returnTo`, and Continue marched the applicant through
+    // the rest of the tail instead of back to the summary. This is the only page whose POST redirects to
+    // itself, so it is the only page that has to re-state it.
+    expect(redirect).toHaveBeenLastCalledWith(303, "/ajuploadsupporting?change=1");
+
+    const held = uploads(req) ?? [];
+    req.files = [];
+    req.body = { remove: held[0].id };
+    await POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenLastCalledWith(303, "/ajuploadsupporting?change=1");
   });
 
   it("should render Welsh copy when the locale is cy", async () => {

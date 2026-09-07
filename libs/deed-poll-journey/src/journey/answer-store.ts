@@ -32,6 +32,22 @@ export function getJourney(session: Session): JourneyState {
 }
 
 /**
+ * Forget the journey on this session, so the next page view starts a new application.
+ *
+ * Needed because a filed application CLOSES every journey page — `createJourneyPage` redirects to
+ * `/payment-return` once `isSubmitted` holds — and without a way to clear it the browser was locked to
+ * one application until the idle timeout expired. That contradicted this module's own reason for keying
+ * the double-submit latch on the journey rather than the session: "one session may legitimately file
+ * more than one application". It also left a shared or library machine unusable for the next person.
+ *
+ * Clearing the journey is not on its own enough to be safe — the session id that held a filed
+ * application's reference should not be reused — so the route that calls this destroys the session too.
+ */
+export function clearJourney(session: Session): void {
+  delete (session as JourneySession)[SESSION_KEY];
+}
+
+/**
  * A fresh journey, with its identity ALREADY minted.
  *
  * Minted here rather than at submission, because the double-submit latch keys on it and the latch has

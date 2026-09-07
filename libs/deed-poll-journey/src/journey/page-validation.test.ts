@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PageDefinition } from "./page-definition.js";
-import { withDerivedFields } from "./page-definition.js";
+import { localisePage, withDerivedFields } from "./page-definition.js";
 import { validatePage } from "./page-validation.js";
 
 const page = (fields: PageDefinition["fields"]): PageDefinition =>
@@ -96,12 +96,31 @@ describe("validatePage", () => {
     expect(validatePage(definition, { documents_checkboxes_1: ["Birth certificate", "Driving licence"] }).valid).toBe(false);
   });
 
-  it("should bound a free-text answer by the default for its type", () => {
-    const definition = page([{ name: "ajnewname_text_1", type: "text", required: true, label: "Applicant's new forenames" }]);
+  it("should bound a free-text answer by the default for its type, using the field's own copy", () => {
+    const definition = page([
+      {
+        name: "ajnewname_text_1",
+        type: "text",
+        required: true,
+        label: "Applicant's new forenames",
+        errors: { tooLong: "Applicant's new forenames must be 100 characters or fewer" }
+      }
+    ]);
 
     const result = validatePage(definition, { ajnewname_text_1: "a".repeat(101) });
 
     expect(result.errors).toEqual([{ text: "Applicant's new forenames must be 100 characters or fewer", href: "#ajnewname_text_1" }]);
+  });
+
+  it("should fall back to a message naming no field when a bounded field carries no copy for the rule", () => {
+    const definition = page([{ name: "ajnewname_text_1", type: "text", required: true, label: "Applicant's new forenames" }]);
+
+    const result = validatePage(definition, { ajnewname_text_1: "a".repeat(101) });
+
+    // Deliberately subject-free. The message used to be assembled as `${label ?? legend} ${clause}`,
+    // which on a page whose field has only a legend produced "What is your date of birth? must include
+    // a real day" — and in Welsh, that question with an English clause bolted on.
+    expect(result.errors).toEqual([{ text: "Your answer must be 100 characters or fewer", href: "#ajnewname_text_1" }]);
   });
 
   it("should check an email address for a plausible shape", () => {
@@ -120,7 +139,16 @@ describe("validatePage", () => {
   });
 
   it("should reject a number field containing anything but digits, including internal whitespace", () => {
-    const definition = page([{ name: "minorsdateofbirthandstatus_number_1", type: "number", required: true, label: "Age of the minor", max: 17 }]);
+    const definition = page([
+      {
+        name: "minorsdateofbirthandstatus_number_1",
+        type: "number",
+        required: true,
+        label: "Age of the minor",
+        max: 17,
+        errors: { format: "Age of the minor must be a number", tooHigh: "Age of the minor must be 17 or lower" }
+      }
+    ]);
 
     expect(validatePage(definition, { minorsdateofbirthandstatus_number_1: "16" }).valid).toBe(true);
     expect(validatePage(definition, { minorsdateofbirthandstatus_number_1: "1 6" }).errors).toEqual([
@@ -190,7 +218,27 @@ describe("validatePage", () => {
       expect(validatePage(addressPage, { applicantsaddress_address_1: overseas }).valid).toBe(true);
     });
 
-    const dobPage = page([{ name: "dateofbirth_date_1", type: "date", required: true, legend: "Date of birth", errorMessage: "Enter the date of birth" }]);
+    // A date field has no `label` — its question is the fieldset legend — so every message beyond
+    // "you have not answered this" has to come from `errors.date`. The fixture carries the same shape
+    // the real `/dateofbirth` copy does, in both languages.
+    const dobPage = page([
+      {
+        name: "dateofbirth_date_1",
+        type: "date",
+        required: true,
+        legend: "What is your date of birth?",
+        errorMessage: "Enter the date of birth",
+        errors: {
+          date: {
+            day: "Date of birth must include a real day",
+            month: "Date of birth must include a real month",
+            year: "Date of birth must include a real year",
+            invalid: "Date of birth must be a real date",
+            future: "Date of birth must be in the past"
+          }
+        }
+      }
+    ]);
 
     it("should accept a real date in the past", () => {
       expect(validatePage(dobPage, { dateofbirth_date_1: { day: "3", month: "6", year: "1980" } }).valid).toBe(true);
@@ -213,6 +261,44 @@ describe("validatePage", () => {
       ]);
       expect(validatePage(dobPage, { dateofbirth_date_1: { day: "1", month: "1", year: "3000" } }).errors).toEqual([
         { text: "Date of birth must be in the past", href: anchor }
+      ]);
+    });
+
+    it("should report a date problem in Welsh when the page's Welsh copy has been merged in", () => {
+      const welsh = localisePage(page([{ name: "dateofbirth_date_1", type: "date", required: true }]), {
+        title: "Beth yw eich dyddiad geni?",
+        fields: {
+          dateofbirth_date_1: {
+            legend: "Beth yw eich dyddiad geni?",
+            errorMessage: "Nodwch eich dyddiad geni",
+            errors: {
+              date: {
+                day: "Rhaid i'r dyddiad geni gynnwys diwrnod dilys",
+                month: "Rhaid i'r dyddiad geni gynnwys mis dilys",
+                year: "Rhaid i'r dyddiad geni gynnwys blwyddyn ddilys",
+                invalid: "Rhaid i'r dyddiad geni fod yn ddyddiad dilys",
+                future: "Rhaid i'r dyddiad geni fod yn y gorffennol"
+              }
+            }
+          }
+        }
+      });
+
+      // The regression this guards: every rule but presence used to produce a hard-coded English string,
+      // so a Welsh applicant who mistyped a day read "Beth yw eich dyddiad geni? must include a real day".
+      expect(validatePage(welsh, { dateofbirth_date_1: { day: "99", month: "6", year: "1980" } }).errors).toEqual([
+        { text: "Rhaid i'r dyddiad geni gynnwys diwrnod dilys", href: "#dateofbirth_date_1-day" }
+      ]);
+      expect(validatePage(welsh, { dateofbirth_date_1: { day: "1", month: "1", year: "3000" } }).errors).toEqual([
+        { text: "Rhaid i'r dyddiad geni fod yn y gorffennol", href: "#dateofbirth_date_1-day" }
+      ]);
+    });
+
+    it("should fall back to a sentence naming no field when a date field carries no copy for its rules", () => {
+      const bare = page([{ name: "dateofbirth_date_1", type: "date", required: true, legend: "What is your date of birth?" }]);
+
+      expect(validatePage(bare, { dateofbirth_date_1: { day: "99", month: "6", year: "1980" } }).errors).toEqual([
+        { text: "The date must include a real day", href: "#dateofbirth_date_1-day" }
       ]);
     });
 

@@ -34,6 +34,48 @@ const VIEW_PATHS = [
  */
 const OWN_HEADING = new Set(["ajnewname", "ajoldname", "ajuploadsupporting", "ajuploadsupportinginfo", "citizenshipsection", "cannot-use-this-service"]);
 
+/**
+ * Template locals a page's `view` option supplies beyond its fields.
+ *
+ * Placeholder wording — this file asserts structure, and the page tests assert the copy. What matters is
+ * that every local the template reads is PRESENT, so a section that only renders when its copy exists is
+ * rendered here too.
+ */
+const EXTRAS: Record<string, Record<string, unknown>> = {
+  ajuploadsupporting: {
+    quality: "Quality",
+    formatsHeading: "Document formats",
+    formats: "Formats",
+    namingHeading: "How to name documents",
+    naming: "Naming",
+    filesHeading: "Files you have added",
+    files: [],
+    remaining: 7,
+    remainingText: "You can add 7 more files",
+    uploadButton: "Upload file",
+    removeButton: "Remove"
+  },
+  ajuploadsupportinginfo: {
+    intro: "Intro",
+    documents: ["A document"],
+    translationsHeading: "Translations",
+    translations: "Translations copy",
+    privacy: "Privacy"
+  },
+  citizenshipsection: {
+    summary: "Summary",
+    isUndetermined: false,
+    detailsSummary: "How we worked this out",
+    detailsIntro: "Details intro",
+    basis: ["A reason"]
+  },
+  "cannot-use-this-service": {
+    body: ["A paragraph"],
+    whatNext: "What you can do next",
+    whatNextOptions: ["An option"]
+  }
+};
+
 const env = nunjucks.configure(VIEW_PATHS, { autoescape: true });
 
 describe("journey templates", () => {
@@ -52,7 +94,14 @@ describe("journey templates", () => {
     "britishcitizen",
     "ajconsent",
     "submittersemailaddress",
-    "contacttelephonenumber"
+    "contacttelephonenumber",
+    // The journey pages that render a heading of their own. Absent from this list,
+    // `ajuploadsupporting` shipped its h1 after three h2s and nothing noticed — including
+    // `OWN_HEADING` below, which claimed a page-title heading the page did not have.
+    "ajuploadsupportinginfo",
+    "ajuploadsupporting",
+    "citizenshipsection",
+    "cannot-use-this-service"
   ];
 
   for (const id of ids) {
@@ -75,6 +124,18 @@ describe("journey templates", () => {
         // prevent, and none is a page with no heading at all.
         expect(count(html, /<h1[\s>]/gi)).toBe(1);
         expect(/<h1[^>]*>\s*The page title\s*</.test(html), "title as h1").toBe(OWN_HEADING.has(id));
+      });
+
+      it("should render its h1 before any h2", () => {
+        // `ajuploadsupporting` made its file input's legend the h1, which the base template renders
+        // INSIDE the form — so the page's own three `<h2>` sections came first and a heading-navigation
+        // user met "Document formats" before learning what the page asked for. Not caught by the e2e axe
+        // gate: `heading-order` and `page-has-heading-one` are best-practice rules, and the suite runs
+        // only the WCAG tags.
+        const firstH1 = html.search(/<h1[\s>]/i);
+        const firstH2 = html.search(/<h2[\s>]/i);
+
+        if (firstH2 !== -1) expect(firstH1, `h1 at ${firstH1}, first h2 at ${firstH2}`).toBeLessThan(firstH2);
       });
     });
   }
@@ -117,7 +178,8 @@ function model(id: string): Record<string, unknown> {
       items: field.options?.map((option) => ({ value: option.value, text: option.value, checked: false })),
       parts: partsFor(field.type, field.name),
       accept: undefined
-    }))
+    })),
+    ...EXTRAS[id]
   };
 }
 

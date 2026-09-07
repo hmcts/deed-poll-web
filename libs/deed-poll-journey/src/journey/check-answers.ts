@@ -11,7 +11,7 @@
  * field come in as `SummaryCopy` from the page file's `en`/`cy` objects, so the summary reads in the
  * applicant's language without the structure being written twice.
  */
-import type { AnswerValue, JourneyState } from "./answer-store.js";
+import type { Answers, AnswerValue, JourneyState } from "./answer-store.js";
 import { CHECK_ANSWERS_PATH, JOURNEY_START_PATH } from "./journey-paths.js";
 import { ADDRESS_PARTS, type FieldDefinition, type PageDefinition } from "./page-definition.js";
 import { PAGES } from "./page-registry.js";
@@ -38,6 +38,32 @@ export function answerGroups(state: JourneyState, copy: SummaryCopy): AnswerGrou
   }
 
   return groups;
+}
+
+/**
+ * The answers the route actually asked for — exactly what `answerGroups` put on the summary.
+ *
+ * What gets SUBMITTED, rather than `state.answers` wholesale. Answers are deliberately kept when a
+ * branch is abandoned, so the two differ: an applicant who answers "No" to `/naturalisation`, gives a
+ * country and date of birth, then follows a change link and answers "Yes" leaves that country and date
+ * in the session with no row on the summary. Sending them anyway meant the applicant signed a
+ * declaration that "the details you are providing are correct" over a summary that omitted personal
+ * data being filed, and a caseworker saw a date of birth the applicant had withdrawn.
+ *
+ * Derived from the same route walk as the summary rather than from a second rule, so the two cannot
+ * drift: whatever the applicant confirmed is what leaves this service.
+ */
+export function onRouteAnswers(state: JourneyState): Answers {
+  const answers: Answers = {};
+
+  for (const page of journeyRoute(state).pages) {
+    for (const field of page.fields) {
+      const value = state.answers[field.name];
+      if (value !== undefined) answers[field.name] = value;
+    }
+  }
+
+  return answers;
 }
 
 /**

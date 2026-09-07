@@ -11,7 +11,11 @@ const en = {
       label: "Email address",
       legendIsPageHeading: true,
       hint: "Enter the email address you would like all correspondence regarding this application sent to.",
-      errorMessage: "Enter the email address correspondence should be sent to"
+      errorMessage: "Enter the email address correspondence should be sent to",
+      errors: {
+        format: "Enter an email address in the correct format, like name@example.com",
+        tooLong: "Email address must be 256 characters or fewer"
+      }
     }
   }
 };
@@ -23,7 +27,11 @@ const cy: typeof en = {
       label: "Cyfeiriad e-bost",
       legendIsPageHeading: true,
       hint: "Nodwch y cyfeiriad e-bost yr hoffech i'r holl ohebiaeth ynghylch y cais hwn gael ei anfon ato.",
-      errorMessage: "Nodwch y cyfeiriad e-bost y dylid anfon gohebiaeth ato"
+      errorMessage: "Nodwch y cyfeiriad e-bost y dylid anfon gohebiaeth ato",
+      errors: {
+        format: "Nodwch gyfeiriad e-bost yn y fformat cywir, fel enw@enghraifft.com",
+        tooLong: "Rhaid i'r cyfeiriad e-bost fod yn 256 nod neu lai"
+      }
     }
   }
 };

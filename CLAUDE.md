@@ -23,7 +23,9 @@ measured.
    call — a rejected or unreachable API is an ordinary journey state a page renders as copy.
 3. **The citizen is anonymous.** No login.
 4. **`deed-poll-api` owns Fees & Pay.** This app redirects to `next_url` and asks the API for status on
-   return. No S2S credentials, no GOV.UK Pay keys, no fee code or amount anywhere in this repo.
+   return. No Fees & Pay or GOV.UK Pay credentials, no fee code or amount anywhere in this repo. This
+   says nothing about authenticating this app **to** `deed-poll-api`, which `openapi.yaml` requires and
+   `docs/external-dependencies.md` tracks as outstanding — a different credential, and not optional.
 5. **Journey pages are data plus copy**, not hand-written controllers — see
    [`.claude/rules/frontend.md`](.claude/rules/frontend.md), "Journey Pages".
 

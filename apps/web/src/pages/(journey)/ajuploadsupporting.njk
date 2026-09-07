@@ -4,12 +4,19 @@
 
   The remove controls are separate forms ABOVE the upload form, because HTML forbids nesting forms and a
   remove link cannot be a GET — following a link must not change what the service holds.
+
+  The page title is the h1, as on every page that is more than one question: the file input's label
+  cannot be, because the guidance, the format list and the file list all belong above the form, and a
+  legend-as-heading put the h1 after three h2s. A screen-reader user navigating by heading met "Document
+  formats" before learning what the page asked for.
 #}
 {% extends "journey-question.njk" %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 
 {% block page_heading %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
   <p class="govuk-body">{{ quality }}</p>
 
   <h2 class="govuk-heading-m">{{ formatsHeading }}</h2>

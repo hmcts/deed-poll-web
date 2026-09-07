@@ -208,8 +208,17 @@ Declared rather than hidden; `report.js` prints these on every run.
   capture stops at check-answers. `/pay`, `/payment-return`, `/payment-pending`, `/payment-failed` and
   `/confirmation` are therefore designed against the GOV.UK Pay integration pattern rather than ported,
   they earn no parity rows, and nothing in the conformance suites exercises them. They are measured by their own
-  page tests and by the e2e specs (plan 01 task 10), which walk a successful payment and a failed one
-  against the mock API.
+  page tests and by the e2e specs (plan 01 task 10), which walk a payment that succeeds immediately, one
+  still pending when the applicant returns, and one that fails and is retried — all against the mock API.
+- **One WCAG rule, on one page.** `/payment-pending` carries a `<meta http-equiv="refresh">`, which
+  axe-core's `meta-refresh` rule fails as WCAG 2.2.1. It is the only exclusion in the e2e accessibility
+  gate (`expectNoAccessibilityViolations(page, "/payment-pending", ["meta-refresh"])`) and the only rule
+  this service knowingly fails. The reasoning is in `apps/web/src/pages/(payment)/payment-pending.ts`:
+  nothing here is a time limit on the applicant's own input, the wait is capped at `MAX_PAYMENT_CHECKS`
+  after which the refresh stops, and the manual "Check your payment again" link means the page works with
+  the refresh blocked or ignored — the e2e spec exercises that link rather than the refresh. **Confirm this
+  with an accessibility auditor before assessment**; the alternative is dropping the auto-refresh and
+  leaving only the link, which costs nothing but convenience.
 - Error-state copy for every field.
 - The save-for-later resume flow.
 - Server-side rejection of a disallowed upload MIME type — `report.js` still lists this, but it is

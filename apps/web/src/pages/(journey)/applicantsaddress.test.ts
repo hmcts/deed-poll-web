@@ -125,6 +125,24 @@ describe("applicantsaddress page", () => {
     expect(model(render).errors).toEqual([{ text: "Enter the applicant's address", href: "#applicantsaddress_address_1-address_line_one" }]);
   });
 
+  it("should name the missing parts, and refuse a UK address with no UK postcode, in Welsh", async () => {
+    const partial = context({ locale: "cy" });
+    partial.req.body = { answers: { applicantsaddress_address_1: { address_line_one: "1 Stryd Enghraifft", country: "Cymru" } } };
+
+    await POST(partial.req, partial.res, vi.fn());
+
+    // The regression: these two messages were hard-coded English, so a Welsh applicant read
+    // "Enter tref neu ddinas, cod post" and "Enter a full UK cod post".
+    expect(model(partial.render).errors).toEqual([{ text: "Nodwch tref neu ddinas, cod post", href: "#applicantsaddress_address_1-address_line_one" }]);
+
+    const badPostcode = context({ locale: "cy" });
+    badPostcode.req.body = { answers: { applicantsaddress_address_1: { ...COMPLETE.answers.applicantsaddress_address_1, country: "Cymru", postcode: "XXX" } } };
+
+    await POST(badPostcode.req, badPostcode.res, vi.fn());
+
+    expect(model(badPostcode.render).errors).toEqual([{ text: "Nodwch god post llawn y DU", href: "#applicantsaddress_address_1-address_line_one" }]);
+  });
+
   it("should replay each part into its own input when the page is re-rendered with errors", async () => {
     const { req, res, render } = context();
     req.body = { answers: { applicantsaddress_address_1: { address_line_one: "1 Example Street", postcode: "AA1 1AA" } } };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyJourney, type JourneyState } from "./answer-store.js";
-import { answerGroups, CITIZENSHIP_SECTION_ROW, journeyStatus, type SummaryCopy, submissionBlocker } from "./check-answers.js";
+import { answerGroups, CITIZENSHIP_SECTION_ROW, journeyStatus, onRouteAnswers, type SummaryCopy, submissionBlocker } from "./check-answers.js";
 
 /**
  * Copy stands in for a page file's `en` object. Deliberately terse: what is under test is which rows
@@ -223,6 +223,37 @@ function rowFor(state: JourneyState, label: string) {
  * A complete adult own-name journey, taking the shortest citizenship route: an applicant holding a
  * certificate of naturalisation is not asked where or when they were born.
  */
+describe("onRouteAnswers", () => {
+  it("should drop an abandoned branch's answers, so nothing is submitted that the summary did not show", () => {
+    const state = ownNameJourney();
+    // The applicant answered "No" to `/naturalisation` first, gave a country and a date of birth, then
+    // followed a change link and answered "Yes" — which routes straight past both questions. The answers
+    // stay in the session on purpose, so switching back does not lose them.
+    state.answers.placeofbirth_select_1 = "Russia";
+    state.answers.dateofbirth_date_1 = { day: "3", month: "6", year: "1990" };
+
+    const submitted = onRouteAnswers(state);
+
+    expect(submitted.placeofbirth_select_1).toBeUndefined();
+    expect(submitted.dateofbirth_date_1).toBeUndefined();
+    expect(submitted.naturalisation_radios_1).toBe("Yes");
+  });
+
+  it("should carry exactly the fields the summary put rows against", () => {
+    const state = ownNameJourney();
+    state.answers.placeofbirth_select_1 = "Russia";
+
+    const rows = answerGroups(state, COPY).flatMap((group) => group.rows.map((row) => row.key.text));
+    const submitted = Object.keys(onRouteAnswers(state)).map((field) => COPY.rows[field]);
+
+    // The derived citizenship row is not an answer, so it has no field to project — everything else must
+    // match, or the applicant is confirming one set of details and filing another.
+    expect(submitted.sort()).toEqual(
+      rows.filter((row) => row !== COPY.rows[CITIZENSHIP_SECTION_ROW] && row !== COPY.rows.ajuploadsupporting_multiupload_1).sort()
+    );
+  });
+});
+
 function ownNameJourney(): JourneyState {
   return {
     answers: {

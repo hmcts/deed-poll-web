@@ -11,7 +11,8 @@ const en = {
       label: "Contact number",
       legendIsPageHeading: true,
       hint: "Enter the contact number of the person submitting this application. We may contact you regarding the application.",
-      errorMessage: "Enter a contact telephone number"
+      errorMessage: "Enter a contact telephone number",
+      errors: { tooLong: "Contact number must be 30 characters or fewer" }
     }
   }
 };
@@ -23,7 +24,8 @@ const cy: typeof en = {
       label: "Rhif cyswllt",
       legendIsPageHeading: true,
       hint: "Nodwch rif cyswllt y person sy'n cyflwyno'r cais hwn. Efallai y byddwn yn cysylltu â chi ynghylch y cais.",
-      errorMessage: "Nodwch rif ffôn cyswllt"
+      errorMessage: "Nodwch rif ffôn cyswllt",
+      errors: { tooLong: "Rhaid i'r rhif cyswllt fod yn 30 nod neu lai" }
     }
   }
 };

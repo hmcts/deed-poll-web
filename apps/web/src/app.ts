@@ -11,7 +11,7 @@ import { createClient } from "redis";
 import { paymentRedirectOrigins } from "./payment/payment-origins.js";
 import { csrfProtection } from "./security/csrf.js";
 import { parseMultipart } from "./security/parse-multipart.js";
-import { rateLimitPosts } from "./security/rate-limit.js";
+import { rateLimitPageViews, rateLimitPosts } from "./security/rate-limit.js";
 import { sessionSettings } from "./security/session.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -72,18 +72,22 @@ export async function createApp(): Promise<Express> {
 
   // Everything that guards a state-changing request, mounted here for one reason each:
   //
-  //   - after `configureGovuk`, so a refusal can be rendered as a page in the applicant's language;
+  //   - after `configureGovuk`, so a refusal can be rendered as a page in the applicant's language, and
+  //     so the page-view limit counts page views rather than the stylesheet and scripts each one pulls;
   //   - before `configureCookieManager`, which registers a POST route of its own that must be covered;
   //   - rate limit before the multipart parser and the CSRF check, so a flood of uploads is turned away
   //     before 7MB per request is buffered into memory and before a token is compared. Not before EVERY
   //     body parser: `express.urlencoded` is mounted at the top of this function, so a refused ordinary
   //     form post has already had its body read — which is cheap, and bounded by that parser's own limit;
+  //   - the page-view limit before `csrfProtection`, because that is what makes a GET expensive: it mints
+  //     a token on the session, and so writes a Redis record, for every visitor;
   //   - multipart parsing before the CSRF check, because the token is a field of that body.
   //
   // The one thing mounted earlier that answers a POST is `healthcheck`, which matches on path and ignores
   // the method. It is left outside the gate on purpose: it changes nothing, and a Kubernetes probe must
-  // not depend on a session.
+  // not depend on a session — nor be counted against the limit of whatever address the probe comes from.
   app.use(rateLimitPosts());
+  app.use(rateLimitPageViews());
   app.use(parseMultipart());
   app.use(csrfProtection());
 

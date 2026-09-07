@@ -13,6 +13,18 @@ const en = {
       legendIsPageHeading: true,
       hint: "For example, 27 3 1982",
       errorMessage: "Enter your date of birth",
+      // Whole sentences per problem, because the message cannot be assembled from the legend: the
+      // legend is the question ("What is your date of birth?"), and appending a clause to a question
+      // reads as one. GOV.UK's dates pattern names the thing, not the question.
+      errors: {
+        date: {
+          day: "Date of birth must include a real day",
+          month: "Date of birth must include a real month",
+          year: "Date of birth must include a real year",
+          invalid: "Date of birth must be a real date",
+          future: "Date of birth must be in the past"
+        }
+      },
       partLabels: { day: "Day", month: "Month", year: "Year" }
     }
   }
@@ -26,6 +38,15 @@ const cy = {
       legendIsPageHeading: true,
       hint: "Er enghraifft, 27 3 1982",
       errorMessage: "Nodwch eich dyddiad geni",
+      errors: {
+        date: {
+          day: "Rhaid i'r dyddiad geni gynnwys diwrnod dilys",
+          month: "Rhaid i'r dyddiad geni gynnwys mis dilys",
+          year: "Rhaid i'r dyddiad geni gynnwys blwyddyn ddilys",
+          invalid: "Rhaid i'r dyddiad geni fod yn ddyddiad dilys",
+          future: "Rhaid i'r dyddiad geni fod yn y gorffennol"
+        }
+      },
       partLabels: { day: "Diwrnod", month: "Mis", year: "Blwyddyn" }
     }
   }

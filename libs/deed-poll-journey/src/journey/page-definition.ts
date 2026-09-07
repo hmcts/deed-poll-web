@@ -218,6 +218,11 @@ export interface FieldDefinition {
   /** Message shown when the field is missing or unusable. Supplied by `localisePage`. */
   errorMessage?: string;
   /**
+   * Messages for the rules beyond presence — length, format, a date that is not a real date.
+   * Supplied by `localisePage`, so they are in the applicant's language.
+   */
+  errors?: FieldErrorCopy;
+  /**
    * Labels for a composite's parts, keyed by part key (`postcode`, `day`). Supplied by
    * `localisePage` — they label the inputs and name the parts in error messages.
    */
@@ -256,10 +261,58 @@ export interface FieldCopy {
   /** Text of a `select`'s empty leading option. */
   defaultOption?: string;
   errorMessage?: string;
+  /** Messages for the rules beyond presence. */
+  errors?: FieldErrorCopy;
   /** Option text and hints, keyed by the option's submitted value. */
   options?: Record<string, { text?: string; hint?: string }>;
   /** Labels for a composite's parts, keyed by part key (`postcode`, `day`). */
   partLabels?: Record<string, string>;
+}
+
+/**
+ * Everything a field's validation says beyond "you have not answered this".
+ *
+ * Written per field in the page's `en`/`cy` copy rather than assembled in the validator, because the
+ * assembled form cannot be translated and cannot be made to read as a sentence. Composing
+ * `` `${legend} ${problem}` `` produced "What is your date of birth? must include a real day" in
+ * English and the same English clause bolted onto a Welsh question in Welsh. Every field that carries
+ * a rule beyond presence must carry the copy for it; the derived fallbacks in `page-validation.ts`
+ * exist so a half-written page fails visibly rather than silently accepting anything.
+ */
+export interface FieldErrorCopy {
+  /** Longer than `maxLength`. */
+  tooLong?: string;
+  /** The wrong shape — an email that is not an email, a `number` field that is not digits. */
+  format?: string;
+  /** Above the field's numeric `max`. */
+  tooHigh?: string;
+  /** What is wrong with a `date`, per problem. */
+  date?: DateErrorCopy;
+  /** What is wrong with an `address`. */
+  address?: AddressErrorCopy;
+}
+
+/** One message per thing that can be wrong with a date. */
+export interface DateErrorCopy {
+  day: string;
+  month: string;
+  year: string;
+  /** A day, month and year that are each plausible but do not name a real calendar date. */
+  invalid: string;
+  /** A date that must be in the past but is not. */
+  future: string;
+}
+
+export interface AddressErrorCopy {
+  /**
+   * Some, but not all, of the required parts left blank. Receives the missing parts' names, already
+   * joined — a function because Welsh does not put the list where English does.
+   */
+  missingParts: (parts: string) => string;
+  /** One part over its length. Receives the part's name and its limit. */
+  partTooLong: (part: string, max: number) => string;
+  /** A UK address whose postcode is not a UK postcode. */
+  postcode: string;
 }
 
 export interface PageCopy {

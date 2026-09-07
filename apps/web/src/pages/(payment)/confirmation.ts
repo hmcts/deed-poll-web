@@ -19,7 +19,7 @@
  * that was never paid for. Nothing about paid-ness is written to the session, so there is no local state
  * for a second visit to trust — see `../../payment/payment-status.ts`.
  */
-import { getAnswer, getJourney } from "@hmcts/deed-poll-journey";
+import { getAnswer, getJourney, START_AGAIN_PATH } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
@@ -40,6 +40,12 @@ const en = {
   checking: "We will check your application.",
   contact: (email: string) => `If we need any more information, we will contact you at ${email}.`,
   /**
+   * The only way out of a finished application. Every journey page is closed once one is filed, so
+   * without this the browser is locked to it until the idle timeout expires — which is no use to a
+   * representative filing for a second client, or to the next person on a shared machine.
+   */
+  anotherApplication: "Make another application",
+  /**
    * Shown in place of the reference, in the rare case where the application is paid but no reference can
    * be read back — better than a panel with an empty number in it, or a fabricated one.
    */
@@ -54,6 +60,7 @@ const cy: typeof en = {
   whatNext: "Beth sy'n digwydd nesaf",
   checking: "Byddwn yn gwirio eich cais.",
   contact: (email: string) => `Os bydd angen mwy o wybodaeth arnom, byddwn yn cysylltu â chi ar ${email}.`,
+  anotherApplication: "Gwneud cais arall",
   missingReference: "Ni allwn ddangos eich cyfeirnod ar hyn o bryd. Mae eich cais a'ch taliad wedi'u derbyn er hynny."
 };
 
@@ -88,6 +95,8 @@ export const GET: RequestHandler = async (req, res) => {
     checking: copy.checking,
     // Absent on a journey that somehow reached payment without the tail's email question, rather than a
     // sentence trailing off into an empty address.
-    contactSentence: email ? copy.contact(email) : null
+    contactSentence: email ? copy.contact(email) : null,
+    anotherApplication: copy.anotherApplication,
+    startAgainPath: START_AGAIN_PATH
   });
 };

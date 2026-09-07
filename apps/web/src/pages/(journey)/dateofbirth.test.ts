@@ -88,6 +88,26 @@ describe("dateofbirth page", () => {
     expect(model(render).fields[0].parts?.map((part) => part.value)).toEqual(["31", "2", "1990"]);
   });
 
+  it("should say what is wrong with an unusable date, in a sentence rather than the question repeated", async () => {
+    const { req, res, render } = context();
+    req.body = { answers: { [FIELD]: { day: "99", month: "6", year: "1990" } } };
+
+    await POST(req, res, vi.fn());
+
+    // Not "What is your date of birth? must include a real day", which is what assembling the message
+    // from the fieldset legend produced — a date input has no label, so the legend was all there was.
+    expect(model(render).errors).toEqual([{ text: "Date of birth must include a real day", href: `#${FIELD}-day` }]);
+  });
+
+  it("should say what is wrong with an unusable date in Welsh when the locale is cy", async () => {
+    const { req, res, render } = context({ locale: "cy" });
+    req.body = { answers: { [FIELD]: { day: "1", month: "1", year: "3000" } } };
+
+    await POST(req, res, vi.fn());
+
+    expect(model(render).errors).toEqual([{ text: "Rhaid i'r dyddiad geni fod yn y gorffennol", href: `#${FIELD}-day` }]);
+  });
+
   it("should render Welsh part labels when the locale is cy", async () => {
     const { req, res, render } = context({ locale: "cy" });
 
