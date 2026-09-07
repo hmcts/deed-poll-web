@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { FIELD_BOUNDS, fieldByName, fieldNames, localisePage, type PageDefinition, withDerivedFields } from "./page-definition.js";
+import { FIELD_BOUNDS, fieldByName, fieldNames, localisePage, narrowComposites, type PageDefinition, withDerivedFields } from "./page-definition.js";
+
+const addressPage: PageDefinition = {
+  id: "applicantsaddress",
+  path: "/applicantsaddress",
+  backLink: "/ajoldname",
+  next: () => "/ajcurrentstatus",
+  fields: [{ name: "applicantsaddress_address_1", type: "address", required: true }]
+};
+
+const datePage: PageDefinition = {
+  id: "dateofbirth",
+  path: "/dateofbirth",
+  backLink: "/placeofbirth",
+  next: () => "/citizenshipsection",
+  fields: [{ name: "dateofbirth_date_1", type: "date", required: true }]
+};
 
 const namePage: PageDefinition = {
   id: "ajnewname",
@@ -78,6 +94,45 @@ describe("localisePage", () => {
     expect(() => localisePage(journeyTypePage, { title: "Anything", fields: { journeytype_radios_2: { legend: "Stale" } } })).toThrow(
       'Page "journeytype" has no field "journeytype_radios_2"'
     );
+  });
+});
+
+describe("narrowComposites", () => {
+  it("should drop a part the page does not render, which nothing else bounds the length of", () => {
+    const narrowed = narrowComposites(addressPage, {
+      applicantsaddress_address_1: {
+        address_line_one: "1 Example Street",
+        city: "Exampleton",
+        postcode: "AA1 1AA",
+        country: "United Kingdom",
+        evil: "x".repeat(5000)
+      }
+    });
+
+    expect(narrowed.applicantsaddress_address_1).toEqual({
+      address_line_one: "1 Example Street",
+      city: "Exampleton",
+      postcode: "AA1 1AA",
+      country: "United Kingdom"
+    });
+  });
+
+  it("should drop an unknown part of a date composite too", () => {
+    const narrowed = narrowComposites(datePage, { dateofbirth_date_1: { day: "3", month: "6", year: "1990", hour: "13" } });
+
+    expect(narrowed.dateofbirth_date_1).toEqual({ day: "3", month: "6", year: "1990" });
+  });
+
+  it("should remove a composite made entirely of parts the page does not render", () => {
+    const narrowed = narrowComposites(datePage, { dateofbirth_date_1: { nonsense: "1" } });
+
+    expect(narrowed.dateofbirth_date_1).toBeUndefined();
+  });
+
+  it("should leave scalars, lists and unanswered composites exactly as they are", () => {
+    const answers = { journeytype_radios_1: "Adult", documents_checkboxes_1: ["Passport"] };
+
+    expect(narrowComposites(addressPage, answers)).toEqual(answers);
   });
 });
 

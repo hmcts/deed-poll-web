@@ -41,8 +41,11 @@ export function sessionSettings(secret: string, isProduction = process.env.NODE_
     // renaming the cookie without changing that list would make it an undeclared one.
     name: "connect.sid",
     resave: false,
-    // No session, and no cookie, until there is something to remember. A citizen reading the start
-    // page has nothing stored about them.
+    // Nothing is stored for a session no middleware has written to. In practice `csrf.ts` mints a token
+    // on the FIRST request of every visit, including a GET — it has to, because that is what puts the
+    // token on the page that will later submit it — so a record and a cookie do exist from the first page
+    // view. What this setting still buys is that the record holds only that token until an answer is
+    // given: no journey state, and so no personal data, for a visitor who reads the start page and leaves.
     saveUninitialized: false,
     rolling: true,
     cookie: {

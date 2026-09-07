@@ -1,17 +1,6 @@
 import type { Session } from "express-session";
 import { describe, expect, it } from "vitest";
-import {
-  applyAnswers,
-  clearJourney,
-  emptyJourney,
-  ensureJourneyId,
-  getAnswer,
-  getAnswers,
-  getJourney,
-  getParts,
-  markVisited,
-  readPostedAnswers
-} from "./answer-store.js";
+import { applyAnswers, emptyJourney, ensureJourneyId, getAnswer, getJourney, markVisited, readPostedAnswers } from "./answer-store.js";
 
 const fakeSession = (): Session => ({}) as unknown as Session;
 
@@ -31,15 +20,6 @@ describe("getJourney", () => {
     getJourney(session).answers.ajnewname_text_1 = "Ada";
 
     expect(getJourney(session).answers).toEqual({ ajnewname_text_1: "Ada" });
-  });
-
-  it("should start a fresh journey after the journey is cleared", () => {
-    const session = fakeSession();
-    getJourney(session).answers.ajnewname_text_1 = "Ada";
-
-    clearJourney(session);
-
-    expect(getJourney(session).answers).toEqual({});
   });
 });
 
@@ -136,6 +116,25 @@ describe("applyAnswers", () => {
 
     expect(state.answers).toEqual({ journeytype_radios_1: "Adult" });
   });
+
+  it("should drop an unsubmitted draft's id, because it no longer matches the answers", () => {
+    const state = emptyJourney();
+    state.applicationId = "app-1";
+
+    applyAnswers(state, { ajnewname_text_1: "Alexander" }, ["ajnewname_text_1"]);
+
+    expect(state.applicationId).toBeUndefined();
+  });
+
+  it("should keep a SUBMITTED application's id, which the fee and the payment belong to", () => {
+    const state = emptyJourney();
+    state.applicationId = "app-1";
+    state.reference = "KBDP2026-000123";
+
+    applyAnswers(state, { ajnewname_text_1: "Alexander" }, ["ajnewname_text_1"]);
+
+    expect(state.applicationId).toBe("app-1");
+  });
 });
 
 describe("markVisited", () => {
@@ -150,25 +149,23 @@ describe("markVisited", () => {
   });
 });
 
-describe("reading answers", () => {
-  it("should return an empty string, list or object rather than undefined for an unanswered field", () => {
-    const state = emptyJourney();
-
-    expect(getAnswer(state, "missing")).toBe("");
-    expect(getAnswers(state, "missing")).toEqual([]);
-    expect(getParts(state, "missing")).toEqual({});
+describe("getAnswer", () => {
+  it("should return an empty string rather than undefined for an unanswered field", () => {
+    expect(getAnswer(emptyJourney(), "missing")).toBe("");
   });
 
-  it("should read a scalar, a list and a composite in the shape each caller expects", () => {
+  it("should read a scalar, and the first value of a field answered more than once", () => {
     const state = emptyJourney();
-    state.answers = {
-      journeytype_radios_1: "Adult",
-      documents_checkboxes_1: ["Birth certificate", "Passport"],
-      applicantsaddress_address_1: { postcode: "LS1 1AA" }
-    };
+    state.answers = { journeytype_radios_1: "Adult", documents_checkboxes_1: ["Birth certificate", "Passport"] };
 
     expect(getAnswer(state, "journeytype_radios_1")).toBe("Adult");
-    expect(getAnswers(state, "documents_checkboxes_1")).toEqual(["Birth certificate", "Passport"]);
-    expect(getParts(state, "applicantsaddress_address_1")).toEqual({ postcode: "LS1 1AA" });
+    expect(getAnswer(state, "documents_checkboxes_1")).toBe("Birth certificate");
+  });
+
+  it("should return an empty string for a composite, which has no single value to read", () => {
+    const state = emptyJourney();
+    state.answers = { applicantsaddress_address_1: { postcode: "LS1 1AA" } };
+
+    expect(getAnswer(state, "applicantsaddress_address_1")).toBe("");
   });
 });

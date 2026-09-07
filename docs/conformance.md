@@ -64,15 +64,9 @@ the web app on, so no override is needed for local runs against this repo.
 If the target is not running, `report.js` exits 2 and says so rather than reporting 0/138 — an
 absent server and a catastrophically broken build must not look the same.
 
-In this dev container the installed `@playwright/test` expects a newer chromium than the image
-ships, so the a11y suite needs an explicit browser path:
-
-```bash
-CHROMIUM_PATH=/.jbdevcontainer/ms-playwright/chromium-1217/chrome-linux/chrome \
-  yarn test:conformance:a11y
-```
-
-Omit it once `npx playwright install` has run.
+`CHROMIUM_PATH` overrides the browser executable if `@playwright/test` cannot find one — needed only when
+the installed version expects a chromium the image does not ship. It is not needed once
+`npx playwright install` has run, which is the normal case in this container.
 
 ## Fixture mode is how you test the harness
 

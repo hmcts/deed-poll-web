@@ -6,7 +6,8 @@
  */
 import type { Session } from "express-session";
 import { type Answers, applyAnswers, getJourney, type JourneyState, markVisited, readPostedAnswers, takeReturnTo } from "./answer-store.js";
-import { fieldNames, type PageDefinition } from "./page-definition.js";
+import { refreshCitizenshipRecord } from "./citizenship-derivation.js";
+import { fieldNames, narrowComposites, type PageDefinition } from "./page-definition.js";
 import { type ErrorEntry, type ErrorMessage, validatePage } from "./page-validation.js";
 import { heldUploadCounts } from "./uploads.js";
 
@@ -38,7 +39,8 @@ export function getPageData(page: PageDefinition, session: Session): PageViewMod
 export function submitPage(page: PageDefinition, session: Session, body: Record<string, unknown> | undefined): SubmitResult {
   const state = getJourney(session);
   const names = fieldNames(page);
-  const posted = readPostedAnswers(body, names);
+  // Narrowed before anything reads it, so the value that is validated is the value that is stored.
+  const posted = narrowComposites(page, readPostedAnswers(body, names));
 
   // Validate against what the submission WILL store: every other page's answers, plus this page's
   // fields taken only from the POST. Merging over the stored answers instead would let a cleared
@@ -65,6 +67,11 @@ export function submitPage(page: PageDefinition, session: Session, body: Record<
 
   applyAnswers(state, posted, names);
   markVisited(state, page.path);
+
+  // Done here because this is the ONE place answers change: a citizenship question edited through a
+  // check-answers change link returns straight to the summary, so nothing else would notice that the
+  // recorded section no longer follows from the answers it names.
+  refreshCitizenshipRecord(state);
 
   // An applicant who arrived from a check-answers change link goes back to the summary rather than
   // forward, which is what makes a change a change rather than a restart. Consumed here, so it applies

@@ -1,21 +1,6 @@
-{% extends "layouts/default.njk" %}
-{% from "govuk/components/button/macro.njk" import govukButton %}
-{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
-{% import "journey-fields.njk" as journey %}
+{# More than one question on the page, so the page title is the h1 and each field keeps its own label. #}
+{% extends "journey-question.njk" %}
 
-{% block error_summary %}
-  {% if errors.length %}
-    {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors }) }}
-  {% endif %}
-{% endblock %}
-
-{% block page_content %}
+{% block page_heading %}
   <h1 class="govuk-heading-l">{{ title }}</h1>
-
-  <form method="post" novalidate>
-    {% include "csrf-token.njk" %}
-    {{ journey.journeyFields(fields) }}
-
-    {{ govukButton({ text: continue, preventDoubleClick: true }) }}
-  </form>
 {% endblock %}

@@ -13,11 +13,7 @@ describe("ajnationality", () => {
   });
 
   it("should offer the three citizenship categories the spec records, verbatim", () => {
-    expect(OPTIONS.map((option) => option.value)).toEqual([
-      "British citizen",
-      "British dependent territories citizen",
-      "Commonwealth citizen"
-    ]);
+    expect(OPTIONS.map((option) => option.value)).toEqual(["British citizen", "British dependent territories citizen", "Commonwealth citizen"]);
   });
 
   it("should accept every offered category", () => {

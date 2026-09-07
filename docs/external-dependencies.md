@@ -84,6 +84,24 @@ into production config.
 `src/api/contract.test.ts` fails if `openapi.yaml` and the adapter disagree, so the contract cannot
 drift from the code that consumes it while both are maintained here.
 
+## Environment variables this app reads
+
+None of these are set in `apps/web/helm/values.yaml` or mapped in
+`apps/web/config/custom-environment-variables.json` today except where noted, and every default below is
+a **local development** default. A deployed pod with none of them set talks to `http://localhost:3200`
+for the API and derives its payment return URL from a caller-supplied `Host` header.
+
+| Variable | Required where | Default | What it decides |
+|---|---|---|---|
+| `DEED_POLL_API_URL` | Every deployed environment | `http://localhost:3200` — the local mock | Base URL of `deed-poll-api`. Read in `apps/web/src/api/deed-poll-api.ts` |
+| `DEED_POLL_API_TIMEOUT_MS` | Optional | The adapter's own default | Per-call timeout. An unset or unparseable value falls back rather than becoming `NaN` |
+| `WEB_PUBLIC_URL` | Every deployed environment | Derived from `X-Forwarded-*` | Origin the card page returns the applicant to. See `apps/web/src/payment/return-url.ts` for why deriving it is tolerable but not preferred |
+| `PAYMENT_REDIRECT_ORIGINS` | Every deployed environment | The API's own origin | Origins the CSP names in `form-action`. See item 12 above — without it the browser silently refuses the hand-over from `POST /pay` |
+| `SESSION_SECRET` | **Production, or the app refuses to boot** | A secret published in this repo | Signs the session cookie. `apps/web/src/security/session.ts` throws at boot on a published placeholder |
+| `GTM_CONTAINER_ID` | Any environment that wants analytics | Empty, so both GTM snippets stay off | Mapped in `custom-environment-variables.json`. `production.json` sets `gtm.enabled: true`, so this is the only thing standing between a deployed environment and loading GTM |
+| `REDIS_URL` | Every deployed environment | `redis://localhost:6379` | Session store |
+| `DEED_POLL_API_MOCK_PORT`, `DEED_POLL_API_MOCK_SCENARIO` | Dev and test only | `3200`, the happy path | The mock server. Never set in a deployed environment |
+
 ## Platform and deployment
 
 Not needed until plan 04, but the sister repo's list is the template and the lead times were the

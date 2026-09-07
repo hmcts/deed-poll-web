@@ -118,15 +118,15 @@ export const WIRE_SCHEMAS = {
 } as const;
 
 /**
- * Schemas whose only property is a `$ref` to a shared enum, and the enum they point at.
+ * Names the spec declares as a shared enum rather than as an object schema.
  *
- * `status` on the payment schemas is `$ref: PaymentStatusValue` rather than an inline `enum`, so the
- * drift test cannot read its members from the property itself. Naming the indirection here keeps the
- * test honest about it instead of quietly skipping the comparison.
+ * `status` on the payment schemas is `$ref: PaymentStatusValue` rather than an inline `enum`, so such a
+ * name has no entry in `WIRE_SCHEMAS` — there is no object shape to compare. Listed here so the drift
+ * test's "the spec and the code describe the same schemas" check accounts for it explicitly rather than
+ * being loosened to ignore whatever it cannot find. The MEMBERS are still compared: every property that
+ * `$ref`s this name is checked against the spec's own enum list.
  */
-export const WIRE_ENUM_REFS: Record<string, z.ZodEnum<any>> = {
-  PaymentStatusValue: paymentStatusValueSchema
-};
+export const WIRE_ENUM_SCHEMAS: readonly string[] = ["PaymentStatusValue"];
 
 export type WireCitizenship = z.infer<typeof citizenshipSchema>;
 export type WireApplicationDraft = z.infer<typeof applicationDraftSchema>;

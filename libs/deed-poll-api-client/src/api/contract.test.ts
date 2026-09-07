@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import type { z } from "zod";
-import { REFERENCE_PATTERN, WIRE_ENUM_REFS, WIRE_SCHEMAS } from "./wire.js";
+import { REFERENCE_PATTERN, WIRE_ENUM_SCHEMAS, WIRE_SCHEMAS } from "./wire.js";
 
 const SPEC_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../openapi.yaml");
 const spec = parse(readFileSync(SPEC_PATH, "utf8")) as OpenApiSpec;
@@ -37,7 +37,7 @@ const IMPLEMENTED_OPERATIONS = [
 describe("openapi.yaml and the wire schemas", () => {
   it("should describe exactly the schemas the adapter parses with", () => {
     const inSpec = Object.keys(spec.components.schemas).sort();
-    const inCode = [...Object.keys(WIRE_SCHEMAS), ...Object.keys(WIRE_ENUM_REFS)].sort();
+    const inCode = [...Object.keys(WIRE_SCHEMAS), ...WIRE_ENUM_SCHEMAS].sort();
 
     expect(inCode).toEqual(inSpec);
   });

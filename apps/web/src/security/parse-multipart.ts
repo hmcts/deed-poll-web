@@ -46,9 +46,25 @@ export function parseMultipart(): RequestHandler {
   };
 }
 
+/**
+ * Multer's error code as a rejection the page can render.
+ *
+ * Mapped code by code rather than defaulting to `too-large`. `LIMIT_FIELD_VALUE`, `LIMIT_PART_COUNT`,
+ * `MISSING_FIELD_NAME` and `INVALID_FIELD_NAME` are all reachable, and reporting any of them as "the file
+ * must be smaller than 7MB" sends the applicant away to shrink a file whose size was never the problem.
+ */
 function rejectionFor(error: unknown): UploadRejection | undefined {
   if (!(error instanceof multer.MulterError)) return undefined;
-  return error.code === "LIMIT_FILE_COUNT" ? "too-many-files" : "too-large";
+
+  switch (error.code) {
+    case "LIMIT_FILE_SIZE":
+      return "too-large";
+    case "LIMIT_FILE_COUNT":
+    case "LIMIT_UNEXPECTED_FILE":
+      return "too-many-files";
+    default:
+      return "unreadable";
+  }
 }
 
 declare global {

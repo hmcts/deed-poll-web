@@ -135,16 +135,21 @@
         {% endcall %}
       </div>
 
-    {% elif field.type in ["text", "email", "tel"] %}
+    {% elif field.type in ["text", "email", "tel", "number"] %}
       {# `tel` carries no numeric validation, here or on the server — a phone number people type
-         contains "+", spaces and brackets (spec defect D1).
+         contains "+", spaces and brackets (spec defect D1). `number` does, and is rendered as a text
+         input with a numeric keypad hint per the GOV.UK guidance, NOT as `type="number"`, whose
+         spinner and scroll-wheel behaviour makes a typed value easy to change by accident. It must be
+         listed here: while it was not, a `number` field validated on the server and rendered no control
+         at all, so the page rejected an empty answer to a question it had not asked.
 
          On a page asking one question the label IS the h1, so the question is not announced twice. A
          page with several inputs leaves `legendIsPageHeading` unset and renders its own heading. #}
       {{ govukInput({
         id: field.name,
         name: field.inputName,
-        type: field.type,
+        type: "text" if field.type == "number" else field.type,
+        inputmode: "numeric" if field.type == "number",
         value: field.value,
         classes: field.classes,
         autocomplete: field.autocomplete,

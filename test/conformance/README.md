@@ -50,12 +50,12 @@ npm run test:conformance:proto    # Express prototype on :3000
 HARNESS_BASE_URL=http://host:port npm run test:conformance   # anything else
 
 # Accessibility (browser). Manages its own fixture server.
-CHROMIUM_PATH=/.jbdevcontainer/ms-playwright/chromium-1217/chrome-linux/chrome \
-  npm run test:conformance:a11y
+npm run test:conformance:a11y
 ```
 
-`CHROMIUM_PATH` is only needed in this dev container, where the installed `@playwright/test`
-expects a newer browser build than the image provides. Omit it if `npx playwright install` has run.
+`CHROMIUM_PATH` overrides the browser executable, and is only needed when the installed
+`@playwright/test` expects a chromium build the image does not provide. Not needed once
+`npx playwright install` has run.
 
 ## Fixture mode is the harness's own test
 

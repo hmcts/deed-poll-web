@@ -1,9 +1,10 @@
 {#
   The shape of a journey question page: error summary, then a form of fields, then Continue.
 
-  A base template rather than the markup repeated per page. Six of the citizenship pages differ only
-  in their copy, which lives in the page file's `en`/`cy` objects, so a template per page would be six
-  identical files and six places to fix an accessibility defect.
+  A base template rather than the markup repeated per page. Most pages differ only in their copy, which
+  lives in the page file's `en`/`cy` objects, so a template per page would be a dozen identical files and
+  a dozen places to fix an accessibility defect. Every journey page extends this — a `.njk` that repeats
+  the markup instead is the defect this file exists to prevent, not a variation on it.
 
   The heading is the field's legend or label, not a separate `<h1>`, on a page with a single question —
   duplicating it would announce the question twice to a screen reader. A page with more than one
@@ -25,7 +26,6 @@
 
   <form method="post" novalidate {% if hasUpload %}enctype="multipart/form-data"{% endif %}>
     {% include "csrf-token.njk" %}
-    {% block before_fields %}{% endblock %}
 
     {{ journey.journeyFields(fields) }}
 
@@ -33,6 +33,4 @@
 
     {{ govukButton({ text: continue, preventDoubleClick: true }) }}
   </form>
-
-  {% block after_form %}{% endblock %}
 {% endblock %}

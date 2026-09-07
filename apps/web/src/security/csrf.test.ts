@@ -79,6 +79,21 @@ describe("csrfProtection", () => {
     expect(res.status).toHaveBeenCalledWith(403);
   });
 
+  it("should refuse a non-ASCII token of the right character count rather than throwing", () => {
+    const session = {} as Session;
+    const issued = tokenFor(session);
+    // One multibyte character, so the STRING length matches the issued token while the UTF-8 byte
+    // length does not. A length check on the strings passed this to `timingSafeEqual`, which throws on
+    // unequal buffers — a 500 error page, from any client that asked for one.
+    const forged = `${"a".repeat(issued.length - 1)}é`;
+    const { req, res, next } = request("POST", { session, body: { [CSRF_FIELD]: forged } });
+
+    csrfProtection()(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(403);
+  });
+
   it("should refuse a token posted twice, which arrives as an array rather than a string", () => {
     const session = {} as Session;
     const issued = tokenFor(session);

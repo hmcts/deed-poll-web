@@ -74,7 +74,10 @@ export async function createApp(): Promise<Express> {
   //
   //   - after `configureGovuk`, so a refusal can be rendered as a page in the applicant's language;
   //   - before `configureCookieManager`, which registers a POST route of its own that must be covered;
-  //   - rate limit first, so a flood is turned away before a body is buffered or a token compared;
+  //   - rate limit before the multipart parser and the CSRF check, so a flood of uploads is turned away
+  //     before 7MB per request is buffered into memory and before a token is compared. Not before EVERY
+  //     body parser: `express.urlencoded` is mounted at the top of this function, so a refused ordinary
+  //     form post has already had its body read — which is cheap, and bounded by that parser's own limit;
   //   - multipart parsing before the CSRF check, because the token is a field of that body.
   //
   // The one thing mounted earlier that answers a POST is `healthcheck`, which matches on path and ignores

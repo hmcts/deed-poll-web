@@ -113,10 +113,20 @@ function submittedToken(req: Request): string | undefined {
  * `timingSafeEqual` throws on unequal lengths, which would itself be a length oracle, so the lengths
  * are checked first — and because both values are the same fixed-size encoding, an unequal length is
  * already a mismatch rather than a near miss.
+ *
+ * The lengths compared are the BUFFERS', not the strings'. `String.length` counts UTF-16 code units
+ * while `Buffer.from` encodes UTF-8, so a submitted token of the right character count carrying one
+ * multibyte character passed a string-length check and then threw `ERR_CRYPTO_TIMING_SAFE_EQUAL_LENGTH`
+ * inside the middleware — a 500 "there is a problem" page, from any client that asked for one, instead
+ * of the localised 403 this module exists to render.
  */
 function matches(expected: string, submitted: string | undefined): boolean {
-  if (!submitted || submitted.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(submitted), Buffer.from(expected));
+  if (!submitted) return false;
+
+  const offered = Buffer.from(submitted);
+  const wanted = Buffer.from(expected);
+
+  return offered.length === wanted.length && timingSafeEqual(offered, wanted);
 }
 
 /** The session, with the token this module keeps on it. */

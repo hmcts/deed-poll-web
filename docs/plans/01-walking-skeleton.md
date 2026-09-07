@@ -179,6 +179,32 @@ point at a page that is not built yet.
 - [x] If a fix belongs in a `@hmcts-cft/*` template lib rather than here, record it in `docs/upstream-fixes.md` for upstreaming to `hmcts/expressjs-monorepo-template` rather than patching the lib locally — this repo gets re-scaffolded and local fixes are lost — four lib changes and three gaps recorded, including a behavioural bug found while removing inline styles: the cookie banner's confirmation message could **never** appear, because the cookie manager reveals it with `element.hidden = false` and an inline `display: none` beats the `hidden` attribute. The session lib's defaults (no `sameSite`, four hours, and a fallback secret published in the template's own source) are recorded with no local change, because every one of them is reachable through `sessionOptions` — what needs fixing upstream is the default, not this app
 - [x] Mark completed
 
+## Remaining before this plan closes
+
+Every task above is done, but the success criteria below are **not all met**. The gap is recorded here so
+the plan does not read as complete while in-scope work is outstanding. Measured 2026-09-05
+(`.business_context/PROGRESS.md`), re-checked at code review 2026-09-07.
+
+- [ ] **Supporting documents are validated and then discarded.** Task 5 says the bytes are held "until
+      task 6 forwards them to `POST /applications/{id}/documents`", and task 6 built `uploadDocument` and
+      the mock's route — but nothing calls it, so a submitted application reaches the API with no record
+      of the documents, not even filenames. This is not a small wiring fix: `HeldFile` is metadata only
+      (a session is not a store for ten 7MB buffers), so the bytes have to be forwarded **as each file
+      arrives**, which needs an application id before there is a submitted application. Either create the
+      draft when the first document is uploaded, or add a standalone upload endpoint to the contract. A
+      contract decision, so it needs its own task rather than an in-review fix.
+- [ ] `/check-answers` — one parity test failing, the only in-scope parity failure.
+- [ ] **NAT-5** provenance recorded from the fixed vocabulary. Passed in the prototype; server state
+      rather than copy. No read-only case-state endpoint exposes the provenance yet.
+- [ ] **D3** Act sections in a defensible order. Passed in the prototype.
+- [ ] **D5** nationality offers a route for "none of these". Passed in the prototype.
+- [ ] **D7** adult supporting-documents copy is person-consistent. Passed in the prototype.
+- [ ] `yarn test:conformance:a11y` has never been run to completion — record the score.
+- [ ] Record the `/ajnationalityact` divergence in `test/conformance/map.js`.
+
+Overall parity is 60/138 and improvements 12/29; the rest of both gaps belongs to the journeys plan 02
+builds, as this plan anticipated.
+
 ## Success criteria
 
 - The adult own-name journey runs end to end against the mock API, including payment and a payment retry.

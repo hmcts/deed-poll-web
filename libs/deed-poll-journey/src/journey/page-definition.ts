@@ -66,6 +66,39 @@ export function fieldNames(page: PageDefinition): readonly string[] {
   return page.fields.map((field) => field.name);
 }
 
+/**
+ * Drop the parts of a composite answer that the page does not render.
+ *
+ * A composite arrives as whatever object the body parser built out of `answers[field][part]`, so a
+ * crafted request can name a part that does not exist. An unknown key had no entry in `ADDRESS_PARTS` or
+ * `DATE_PARTS`, so nothing bounded its length: it validated, was stored on the journey, appeared on the
+ * summary via `Object.values`, and was forwarded to `deed-poll-api` at submission. That is the same hole
+ * `FIELD_BOUNDS` closes for scalar fields, and it is closed here rather than in the validator so the
+ * value that is STORED is the value that was checked.
+ *
+ * Silently dropped rather than reported as an error: these are keys no applicant can have typed, so
+ * there is no mistake to explain and no field to point an error summary at.
+ */
+export function narrowComposites(page: PageDefinition, answers: Answers): Answers {
+  const narrowed: Answers = { ...answers };
+
+  for (const field of page.fields) {
+    const keys = field.type === "address" ? ADDRESS_PARTS : field.type === "date" ? DATE_PARTS : undefined;
+    const value = narrowed[field.name];
+    if (!keys || typeof value !== "object" || value === null || Array.isArray(value)) continue;
+
+    const parts: Record<string, string> = {};
+    for (const { key } of keys) {
+      if (value[key] !== undefined) parts[key] = value[key];
+    }
+
+    if (Object.keys(parts).length === 0) delete narrowed[field.name];
+    else narrowed[field.name] = parts;
+  }
+
+  return narrowed;
+}
+
 /** One field of a page, by name. Throws rather than returning undefined so a typo fails loudly. */
 export function fieldByName(page: PageDefinition, name: string): FieldDefinition {
   const field = page.fields.find((candidate) => candidate.name === name);

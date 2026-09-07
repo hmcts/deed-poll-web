@@ -89,6 +89,20 @@ describe("parseMultipart", () => {
 
     expect(result.rejection).toBe("too-many-files");
   });
+
+  it("should not report a body it could not read for some other reason as a size problem", async () => {
+    // A part with no name at all, which multer refuses with `MISSING_FIELD_NAME`. Reported as
+    // `too-large`, this sent the applicant off to shrink a file whose size was never the problem.
+    const body = ["--boundary\r\nContent-Disposition: form-data\r\n\r\nvalue\r\n", "--boundary--\r\n"].join("");
+    const response = await fetch(baseUrl, {
+      method: "POST",
+      headers: { "content-type": "multipart/form-data; boundary=boundary" },
+      body
+    });
+    const result = (await response.json()) as ParsedRequest;
+
+    expect(result.rejection).toBe("unreadable");
+  });
 });
 
 async function post(body: FormData | URLSearchParams): Promise<ParsedRequest> {

@@ -179,9 +179,9 @@ describe("validatePage", () => {
       const anchor = "#applicantsaddress_address_1-address_line_one";
 
       expect(validatePage(addressPage, { applicantsaddress_address_1: { ...complete, postcode: "LS1" } }).errors).toEqual([{ text: message, href: anchor }]);
-      expect(
-        validatePage(addressPage, { applicantsaddress_address_1: { ...complete, postcode: "LS1", country: "Cymru" } }).errors
-      ).toEqual([{ text: message, href: anchor }]);
+      expect(validatePage(addressPage, { applicantsaddress_address_1: { ...complete, postcode: "LS1", country: "Cymru" } }).errors).toEqual([
+        { text: message, href: anchor }
+      ]);
     });
 
     it("should leave an overseas postcode alone, so a permanent address abroad can still be given", () => {

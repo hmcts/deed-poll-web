@@ -101,11 +101,13 @@ export interface OfferedFile {
  * A file the service holds for a field.
  *
  * Metadata only, and deliberately so: this app has no store (`docs/plans/01-walking-skeleton.md`
- * decision 1) and a session is not one — a 7MB buffer per file, ten files, in Redis, is not a
- * session. The bytes are forwarded to `deed-poll-api`'s `POST /applications/{id}/documents` as each
- * file arrives, which plan 01 task 6 builds; until that adapter exists the bytes are read for
- * validation and discarded, so the list an applicant sees is real but the documents are not yet
- * persisted anywhere.
+ * decision 1) and a session is not one — a 7MB buffer per file, ten files, in Redis, is not a session.
+ *
+ * **THE BYTES ARE CURRENTLY DISCARDED.** They are read for validation and dropped, so the list an
+ * applicant sees is real and the documents reach nobody. The adapter's `uploadDocument` and the API's
+ * `POST /applications/{id}/documents` exist but have no caller: forwarding has to happen as each file
+ * arrives, which needs an application id before there is a submitted application to attach one to. See
+ * "Remaining before this plan closes" in `docs/plans/01-walking-skeleton.md`.
  */
 export interface HeldFile {
   /** Opaque id, so a remove link identifies a file without putting its name in a URL. */
@@ -115,4 +117,10 @@ export interface HeldFile {
   size: number;
 }
 
-export type UploadRejection = "too-many-files" | "too-large" | "disallowed-type" | "empty";
+/**
+ * `unreadable` is not produced by `checkUpload` — it is what the body parser reports when the multipart
+ * body itself could not be read, for a reason that is neither a size nor a count. Named so those causes
+ * are not reported as a size problem, which sends the applicant off to shrink a file that was never too
+ * big. See `apps/web/src/security/parse-multipart.ts`.
+ */
+export type UploadRejection = "too-many-files" | "too-large" | "disallowed-type" | "empty" | "unreadable";

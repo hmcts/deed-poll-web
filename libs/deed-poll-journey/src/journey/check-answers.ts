@@ -190,7 +190,11 @@ function formatValue(field: FieldDefinition, value: AnswerValue | undefined, cop
     // Joined with commas rather than rendered as the captured page's `<br>`-separated lines. Multi-line
     // would mean the summary carrying `html` instead of `text`, and the parts of an address are the
     // applicant's own free text — a comma is not worth an HTML-injection surface inside a lib.
-    if (field.type === "address") return orderedParts(value, ADDRESS_PARTS.map((part) => part.key)).join(", ");
+    if (field.type === "address")
+      return orderedParts(
+        value,
+        ADDRESS_PARTS.map((part) => part.key)
+      ).join(", ");
     if (field.type === "date") return formatDate(value, copy);
 
     return Object.values(value).join(", ");

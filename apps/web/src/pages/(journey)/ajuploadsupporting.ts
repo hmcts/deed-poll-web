@@ -41,7 +41,8 @@ const en = {
     "too-large": "The file must be smaller than 7MB",
     "disallowed-type": "The file must be a PDF, JPG, PNG or Word document",
     "too-many-files": "You cannot add any more files. Remove one to add another.",
-    empty: "Select a file to upload"
+    empty: "Select a file to upload",
+    unreadable: "There was a problem with the file you chose. Try uploading it again."
   }
 };
 
@@ -69,7 +70,8 @@ const cy: typeof en = {
     "too-large": "Rhaid i'r ffeil fod yn llai na 7MB",
     "disallowed-type": "Rhaid i'r ffeil fod yn ddogfen PDF, JPG, PNG neu Word",
     "too-many-files": "Ni allwch ychwanegu mwy o ffeiliau. Dilëwch un i ychwanegu un arall.",
-    empty: "Dewiswch ffeil i'w huwchlwytho"
+    empty: "Dewiswch ffeil i'w huwchlwytho",
+    unreadable: "Roedd problem gyda'r ffeil a ddewisoch. Ceisiwch ei huwchlwytho eto."
   }
 };
 
@@ -102,8 +104,9 @@ export const { GET, POST } = createJourneyPage(
           return true;
         }
 
-        // Metadata only. The bytes are forwarded to `deed-poll-api` in plan 01 task 6 — this app has
-        // no store, and a session holding ten 7MB buffers is not one. See `HeldFile` in the lib.
+        // Metadata only, and the bytes are DISCARDED here rather than forwarded — nothing calls the
+        // adapter's `uploadDocument` yet. This app has no store, and a session holding ten 7MB buffers is
+        // not one. See `HeldFile` in the lib, and the outstanding item in plan 01.
         addUpload(state, FIELD, {
           id: randomUUID(),
           name: offered.file.originalname,

@@ -7,7 +7,7 @@
     "url": "redis://localhost:6379"
   },
   "gtm": {
-    "containerId": "GTM-XXXXXX",
+    "containerId": "",
     "enabled": false
   },
   "dynatrace": {

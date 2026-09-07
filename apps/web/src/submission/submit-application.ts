@@ -47,17 +47,22 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
   const draft: ApplicationDraft = { answers: state.answers, citizenship: state.citizenship ?? null };
 
   try {
-    const created = await createApplication(draft, config);
-    if (!created.ok) return { status: "failed", error: created.error };
-    // Kept even if the submit call fails: it identifies the draft the API now holds, so a retry submits
-    // that one instead of creating a second.
-    state.applicationId = created.data.id;
+    // A retry after a failed submit reuses the draft the API already holds rather than creating a
+    // second one, which would leave the first orphaned in the API's store forever. Safe because
+    // `applyAnswers` drops an unsubmitted draft's id the moment an answer changes, so the id that
+    // survives here always names a draft carrying the answers this session still holds.
+    if (!state.applicationId) {
+      const created = await createApplication(draft, config);
+      if (!created.ok) return { status: "failed", error: created.error };
+      state.applicationId = created.data.id;
+    }
+    const applicationId = state.applicationId;
 
-    const submitted = await submitAtApi(created.data.id, config);
+    const submitted = await submitAtApi(applicationId, config);
     if (!submitted.ok) return { status: "failed", error: submitted.error };
 
     state.reference = submitted.data.reference;
-    decision.claim.settle({ applicationId: created.data.id, reference: submitted.data.reference });
+    decision.claim.settle({ applicationId, reference: submitted.data.reference });
     return { status: "submitted", reference: submitted.data.reference };
   } finally {
     // `fail()` after `settle()` is a no-op — the entry is already gone — so this releases the latch on

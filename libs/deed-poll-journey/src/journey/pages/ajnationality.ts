@@ -22,11 +22,7 @@ export const ajnationality: PageDefinition = {
       name: "ajnationality_radios_1",
       type: "radios",
       required: true,
-      options: [
-        { value: "British citizen" },
-        { value: "British dependent territories citizen" },
-        { value: "Commonwealth citizen" }
-      ]
+      options: [{ value: "British citizen" }, { value: "British dependent territories citizen" }, { value: "Commonwealth citizen" }]
     }
   ],
   // The captured next page is `/ajnationalityact`, which asks the applicant to pick a section of the

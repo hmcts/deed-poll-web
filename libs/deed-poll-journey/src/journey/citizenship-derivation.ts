@@ -25,7 +25,7 @@
  * applicant's language. The prototype returned HTML strings from the service, which put
  * citizen-facing English inside a lib.
  */
-import type { Answers } from "./answer-store.js";
+import type { Answers, JourneyState } from "./answer-store.js";
 import { categoriseCountry, type CountryCategory } from "./countries.js";
 
 /** "I don't know" — the answer that must never block an applicant (NAT-6, NAT-8). */
@@ -62,8 +62,7 @@ export function deriveCitizenshipSection(answers: Answers): DerivedSection {
   }
 
   const isSectionOneCandidate =
-    (category === "uk" && dateOfBirth >= ACT_COMMENCEMENT) ||
-    ((category === "territory" || category === "commonwealth") && dateOfBirth >= TERRITORY_THRESHOLD);
+    (category === "uk" && dateOfBirth >= ACT_COMMENCEMENT) || ((category === "territory" || category === "commonwealth") && dateOfBirth >= TERRITORY_THRESHOLD);
 
   if (isSectionOneCandidate) {
     const parentStatus = single(answers, "parentstatusatbirth_radios_1");
@@ -106,7 +105,44 @@ export function deriveCitizenshipSection(answers: Answers): DerivedSection {
     };
   }
 
-  return { section: null, provenance: "undetermined", category, basis: [{ code: "born-elsewhere", place }] };
+  // Nothing applied. WHY nothing applied is not one fact but three, and `/citizenshipsection` renders
+  // the reason as the "how we worked this out" explanation (NAT-3), so a single catch-all code puts a
+  // wrong explanation under a correct answer: `born-elsewhere` told an applicant born in England that
+  // England "is not the UK, a British overseas territory or a Commonwealth country". Only a genuine
+  // `elsewhere` birth reaches that sentence; a UK birth reaches this point because the limb for its
+  // date answered "No", and which limb was asked is decided by the same two thresholds as above.
+  if (category === "elsewhere") {
+    return { section: null, provenance: "undetermined", category, basis: [{ code: "born-elsewhere", place }] };
+  }
+
+  const failedLimb: DerivationReason = dateOfBirth >= ACT_COMMENCEMENT ? { code: "parent-was-not-british" } : { code: "is-not-british-citizen" };
+
+  return { section: null, provenance: "undetermined", category, basis: [failedLimb] };
+}
+
+/**
+ * Bring an already-recorded section back into line with the answers it was derived from.
+ *
+ * The record is written when `/citizenshipsection` is SHOWN, because being shown it and continuing is
+ * the moment a derived answer becomes part of the application (NAT-2). A check-answers change link
+ * returns to the summary WITHOUT passing through that page, so an applicant who goes back and says they
+ * do hold a naturalisation certificate — or changes England to Jamaica — otherwise leaves the previous
+ * section on the summary and in the submitted application, labelled `derived`. A record that says how it
+ * was arrived at while disagreeing with the answers it names is worse than no record (NAT-5).
+ *
+ * Does NOT create a record where there is none: an application whose section nobody has been shown must
+ * stay blocked at `/citizenshipsection` rather than acquiring a section silently.
+ */
+export function refreshCitizenshipRecord(state: JourneyState): void {
+  const recorded = state.citizenship;
+  if (!recorded) return;
+
+  // An applicant's own assertion is not a derivation and must not be overwritten by one — that is the
+  // whole point of the provenance vocabulary. Unreached until the NAT-4 challenge route (plan 03).
+  if (recorded.provenance === "applicant-asserted") return;
+
+  const derived = deriveCitizenshipSection(state.answers);
+  state.citizenship = { section: derived.section, provenance: derived.provenance };
 }
 
 /**
@@ -121,10 +157,7 @@ export function isSectionOneCandidate(answers: Answers): boolean {
   if (!date) return false;
   const category = categoriseCountry(single(answers, "placeofbirth_select_1"));
 
-  return (
-    (category === "uk" && date >= ACT_COMMENCEMENT) ||
-    ((category === "territory" || category === "commonwealth") && date >= TERRITORY_THRESHOLD)
-  );
+  return (category === "uk" && date >= ACT_COMMENCEMENT) || ((category === "territory" || category === "commonwealth") && date >= TERRITORY_THRESHOLD);
 }
 
 /** Would this place and date make the applicant a section 11(1) candidate? */
@@ -190,7 +223,9 @@ export type DerivationReason =
       code:
         | "naturalisation"
         | "parent-was-british"
+        | "parent-was-not-british"
         | "is-british-citizen"
+        | "is-not-british-citizen"
         | "no-date-of-birth"
         | "parent-status-unknown"
         | "british-citizen-unknown";

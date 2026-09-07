@@ -1,5 +1,5 @@
 import { createApplication, submitApplication } from "@hmcts/deed-poll-api-client";
-import { getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
+import { applyAnswers, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitJourney } from "./submit-application.js";
@@ -134,6 +134,36 @@ describe("submitJourney", () => {
     const outcome = await submitJourney(session, CONFIG);
 
     expect(outcome).toEqual({ status: "submitted", reference: REFERENCE });
+  });
+
+  it("should submit the draft the API already holds on a retry, not create a second one", async () => {
+    vi.mocked(submitApplication).mockResolvedValueOnce({ ok: false, error: { kind: "unavailable", message: "down" } });
+    const session = sessionWith(completeJourney());
+    await submitJourney(session, CONFIG);
+
+    await submitJourney(session, CONFIG);
+
+    // One draft, submitted twice. Creating a second would leave the first an orphan in the API's store
+    // that nothing will ever submit or reap.
+    expect(createApplication).toHaveBeenCalledTimes(1);
+    expect(submitApplication).toHaveBeenNthCalledWith(2, "app-1", CONFIG);
+  });
+
+  it("should create a fresh draft when an answer changed after the failed attempt", async () => {
+    vi.mocked(submitApplication).mockResolvedValueOnce({ ok: false, error: { kind: "unavailable", message: "down" } });
+    const session = sessionWith(completeJourney());
+    await submitJourney(session, CONFIG);
+
+    // What a check-answers change link does — and what makes reusing the draft above safe: the id of a
+    // draft that no longer matches the answers must not survive to be submitted.
+    applyAnswers(getJourney(session), { ajnewname_text_1: "Alexander" }, ["ajnewname_text_1"]);
+    await submitJourney(session, CONFIG);
+
+    expect(createApplication).toHaveBeenCalledTimes(2);
+    expect(createApplication).toHaveBeenLastCalledWith(
+      expect.objectContaining({ answers: expect.objectContaining({ ajnewname_text_1: "Alexander" }) }),
+      CONFIG
+    );
   });
 });
 

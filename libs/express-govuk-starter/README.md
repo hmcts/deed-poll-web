@@ -93,7 +93,23 @@ Returns Helmet middleware configured for GOV.UK services with CSP directives for
 
 Options:
 - `enableGoogleTagManager` — include GTM script/connect sources (default: `true`)
-- `isDevelopment` — allow Vite HMR websocket connections (default: `NODE_ENV !== "production"`)
+- `formActionSources` — extra origins a form may navigate to, beyond `'self'`. Needed when handing the
+  browser to a payment or identity provider from a POST: browsers enforce `form-action` against **every
+  hop** of a form navigation's redirect chain, including a server-chosen `303`, and refuse it invisibly —
+  the console names the form's own action rather than the refused redirect
+- `isDevelopment` — relaxes `style-src` to allow `'unsafe-inline'`, and allows the Vite HMR websocket
+  (default: `NODE_ENV !== "production"`). Pass **"is the Vite middleware serving assets"**, not
+  "`NODE_ENV` is not production", so a `dev:nowatch` run and its browser tests exercise the same strict
+  CSP a deployed environment gets
+
+Outside development `style-src` is `'self'` alone, with **no `'unsafe-inline'`**: a consumer with `style`
+attributes on its own templates loses them silently. Use GOV.UK classes, or the `hidden` attribute in
+place of `style="display: none"`.
+
+Both Google Tag Manager snippets require `gtm.enabled` **and** `gtm.containerId` in the `config` object
+passed to `configureGovuk`'s `nunjucksGlobals`. Neither alone is enough — `production.json` in the
+template turns `enabled` on for every deployed environment, so a placeholder container id left in
+`default.json` would be loaded in production.
 
 ### `configureCookieManager(app, options)`
 

@@ -31,11 +31,6 @@ export function getJourney(session: Session): JourneyState {
   return created;
 }
 
-/** Discard the journey. Used after submission, so a reference cannot be re-submitted or re-read. */
-export function clearJourney(session: Session): void {
-  delete (session as JourneySession)[SESSION_KEY];
-}
-
 /** A fresh journey with no identity — `ensureJourneyId` mints one when one is first needed. */
 export function emptyJourney(): JourneyState {
   return { answers: {}, visited: [] };
@@ -69,28 +64,9 @@ export function getAnswer(state: JourneyState | undefined, field: string): strin
   return value;
 }
 
-/** Read a multi-value answer (checkboxes). Always an array. */
-export function getAnswers(state: JourneyState | undefined, field: string): string[] {
-  const value = state?.answers[field];
-  if (value === undefined) return [];
-  if (Array.isArray(value)) return value;
-  if (typeof value === "object") return Object.values(value);
-  return [value];
-}
-
-/** Read a composite answer's parts (address, date). Always an object. */
-export function getParts(state: JourneyState | undefined, field: string): Record<string, string> {
-  const value = state?.answers[field];
-  return isParts(value) ? value : {};
-}
-
 /** Is this value a composite parts object rather than a scalar or a list? */
 export function isParts(value: unknown): value is Record<string, string> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function setAnswer(state: JourneyState, field: string, value: AnswerValue): void {
-  state.answers[field] = value;
 }
 
 /**
@@ -155,6 +131,12 @@ export function applyAnswers(state: JourneyState, posted: Answers, fields: reado
       state.answers[field] = value;
     }
   }
+
+  // A draft the API holds but has not been asked to submit no longer describes this application, so its
+  // id is dropped and the next submission creates a fresh draft. Only ever an UNSUBMITTED draft: once
+  // there is a reference, the id names the submitted application the fee and the payment belong to, and
+  // dropping it would leave an applicant with a reference and nothing to pay for.
+  if (state.reference === undefined) delete state.applicationId;
 }
 
 /**
