@@ -3,8 +3,9 @@
  *
  * A double-click on Submit created TWO applications with two references in the prototype. Reproduced
  * over HTTP by issuing two CONCURRENT POSTs carrying the one CSRF token the page rendered — exactly
- * what a browser sends on a double-click. Sending them SEQUENTIALLY hides it, because the token rotates
- * per response; that looks like protection and is not, it only serialises the requests.
+ * what a browser sends on a double-click. Sending them SEQUENTIALLY hides it, because the second POST
+ * reads a session the first one has already saved a reference to; that looks like protection and is
+ * not, it only means the requests never overlapped.
  *
  * ## Per JOURNEY, not per session
  *
@@ -33,8 +34,29 @@
  * idempotency key on `POST /applications` — recorded in `docs/external-dependencies.md`.
  */
 
-/** Journey id → the submission running for it now. Entries are deleted the moment they settle. */
+/**
+ * Journey id → the submission running for it, or the one that has just finished.
+ *
+ * A failed submission's entry is deleted the moment it fails, so a genuine retry works. A SUCCEEDED
+ * one is held — see `SETTLED_HOLD_MS`.
+ */
 const IN_FLIGHT = new Map<string, Promise<SubmissionRecord | null>>();
+
+/**
+ * How long a succeeded submission stays in the map after the API answered.
+ *
+ * Releasing the latch the instant the API answers reopens the race it exists to close. `settle` runs
+ * while the reference is still only on the in-memory session object: it does not reach Redis until
+ * `regenerateSession` saves it, a round trip later. A duplicate POST arriving in that window loads the
+ * session as it stood BEFORE the submission — no reference, no application id — finds no latch, and
+ * files a SECOND application with a second reference.
+ *
+ * Holding the settled record bridges that gap: the duplicate is refused and `awaitSubmission` hands it
+ * the reference that already exists, which is the same path the losing half of a double-click takes.
+ * Seconds rather than minutes because `state.reference` takes over as the guard the moment the session
+ * is durable, and this is only ever a bridge to that.
+ */
+const SETTLED_HOLD_MS = 30_000;
 
 /**
  * Claim the right to submit this journey, atomically with respect to the event loop.
@@ -43,8 +65,9 @@ const IN_FLIGHT = new Map<string, Promise<SubmissionRecord | null>>();
  * moment a caller awaited anything between asking and writing.
  */
 export function claimSubmission(journeyId: string): SubmitDecision {
-  // A submission is running right now — the double-click. The loser must not be shown an error:
-  // nothing has gone wrong for the applicant, and the winner is about to produce a reference.
+  // A submission is running right now, or finished within the hold — the double-click, and the
+  // duplicate that arrives just after it. The loser must not be shown an error: nothing has gone wrong
+  // for the applicant, and the winner has produced or is about to produce a reference.
   if (IN_FLIGHT.has(journeyId)) return { proceed: false };
 
   let publish: (record: SubmissionRecord | null) => void = () => {};
@@ -55,19 +78,34 @@ export function claimSubmission(journeyId: string): SubmitDecision {
     })
   );
 
-  const finish = (record: SubmissionRecord | null): void => {
-    // Resolve before deleting: a waiter holds the promise itself, so removing the entry cannot strand it.
-    publish(record);
-    IN_FLIGHT.delete(journeyId);
-  };
+  // `settle` and `fail` are both called on a success — `submitJourney` releases in a `finally` — so
+  // whichever runs first decides, and the second is a no-op. Without this, the `finally` would drop the
+  // held record and publish a null over the reference the winner just produced.
+  let done = false;
 
   return {
     proceed: true,
     claim: {
-      settle: (record: SubmissionRecord) => finish(record),
+      settle: (record: SubmissionRecord) => {
+        if (done) return;
+        done = true;
+
+        // Resolve before scheduling the removal: a waiter holds the promise itself, so the entry going
+        // away cannot strand it. `unref` so a pending hold never keeps the process alive — that would
+        // hang a test run and delay a pod's shutdown by the length of the hold.
+        publish(record);
+        setTimeout(() => IN_FLIGHT.delete(journeyId), SETTLED_HOLD_MS).unref();
+      },
       // Releasing on failure matters as much as latching: without it one API outage would lock the
-      // applicant out of their own application for the life of the session.
-      fail: () => finish(null)
+      // applicant out of their own application for the life of the session. Released immediately rather
+      // than held, because there is no reference for a later request to find and a retry must work now.
+      fail: () => {
+        if (done) return;
+        done = true;
+
+        publish(null);
+        IN_FLIGHT.delete(journeyId);
+      }
     }
   };
 }

@@ -142,6 +142,9 @@ which means every service fills them differently or not at all, and both belong 
   `apps/web/src/security/csrf.ts` is a ~90-line session-backed synchroniser token that would drop into the
   starter unchanged; the one thing it needs from the app is a body parser mounted before it, which is why
   `apps/web/src/security/parse-multipart.ts` exists.
-- **Rate limiting.** No limiter, and no guidance. `apps/web/src/security/rate-limit.ts` limits unsafe
-  methods only, renders a bilingual page rather than the library's plain-text sentence, and documents that
-  the in-memory store is per-pod.
+- **Rate limiting.** No limiter, and no guidance. `apps/web/src/security/rate-limit.ts` carries two
+  limits — a tight one on unsafe methods, and a loose one on page views — renders a bilingual page rather
+  than the library's plain-text sentence, and documents that the in-memory store is per-pod. The page-view
+  limit is the part worth upstreaming the reasoning for, not just the code: a session-backed CSRF token is
+  minted on the first GET, so `saveUninitialized: false` does not stop an anonymous visitor from costing a
+  session record, and any template service with a session and no login has that ceiling unbounded.

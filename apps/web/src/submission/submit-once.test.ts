@@ -31,6 +31,17 @@ describe("claimSubmission", () => {
     expect(await waiting).toEqual(RECORD);
   });
 
+  it("should refuse a duplicate that arrives after the submission succeeded but before the session is saved", async () => {
+    const decision = claimSubmission("just-settled");
+    if (!decision.proceed) throw new Error("expected the first request to win the claim");
+    decision.claim.settle(RECORD);
+
+    // The reference is on the session OBJECT at this point and not yet in Redis, so a duplicate reads a
+    // session that has no reference. Releasing the latch here filed a second application.
+    expect(claimSubmission("just-settled").proceed).toBe(false);
+    expect(await awaitSubmission("just-settled")).toEqual(RECORD);
+  });
+
   it("should let a genuine retry claim again once a failed submission releases the latch", () => {
     const decision = claimSubmission("retry");
     if (!decision.proceed) throw new Error("expected the first request to win the claim");

@@ -48,6 +48,13 @@ export const ALLOWED_UPLOAD_MIME_TYPES: readonly string[] = [
  * A reason code rather than a message: the page's `en`/`cy` copy renders it, so a refusal reads in
  * the applicant's language and names the file. Order matters — the count is checked first, because
  * an eleventh file is refused whatever it contains.
+ *
+ * **`mimeType` is the client's word for it**, not the file's: it comes from the multipart part's own
+ * `Content-Type` header, so a crafted request declaring `application/pdf` for arbitrary bytes passes
+ * this. That is not a hole while the bytes are discarded — nothing stores or serves them — but it is
+ * one the moment they are forwarded, and the fix belongs there: whatever calls `uploadDocument` has to
+ * check the CONTENT (magic bytes, and the filename extension), not just what was declared. Recorded in
+ * `docs/plans/01-walking-skeleton.md` under the documents item so the forwarding task inherits it.
  */
 export function checkUpload(file: OfferedFile, heldCount: number): UploadRejection | null {
   if (heldCount >= MAX_UPLOAD_FILES) return "too-many-files";
