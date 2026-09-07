@@ -10,23 +10,50 @@ is further along and is the precedent for anything not decided here.
 **Plan 01's task phase is complete. Its review phases are not.** All 11 tasks are implemented and
 committed; `lint`, `build` and `test` all pass. Nothing has been pushed.
 
-## Pick up here, in this order
+## Pick up here
 
-1. **Run the a11y suite.** The one conformance signal never measured. Target is 26/26 at WCAG 2.2 AA.
-   `yarn test:conformance:a11y` — but first see the `CHROMIUM_PATH` trap below, because
-   `docs/conformance.md` documents a path that does not exist in this container.
-2. **Record the `/ajnationalityact` divergence in `test/conformance/map.js`.** Five parity tests fail
-   there and *should* fail: parity asserts the page offers the statutory sections as radios, and
-   improvement NAT-1 requires the opposite because the derived-citizenship redesign supersedes it. Both
-   cannot pass. `map.js` exists to record intentional divergence — until it does, five permanent
-   failures look like unfinished work.
-3. **Close the four in-scope improvement criteria** listed under "Known gaps" below. NAT-5 first: it
-   passed in the prototype, it is server state rather than copy, and Task 5 explicitly asked for it.
-4. **Resume plan 01's review phases** — `ralphex -r docs/plans/01-walking-skeleton.md`. Read the OOM
-   trap first; this is the phase that was killed. **Run it from your own terminal, not from inside a
-   Claude session**, and raise Docker Desktop's memory before starting.
-5. **Then write plan 02** (breadth: minor, legal-rep and on-behalf journeys). Deliberately not written
-   yet — plan 01 was meant to teach us how ralphex behaves on this repo first, and it has.
+**Plan 01 is complete — task phase, review phases and all five items of the previous list.** The only
+thing left in it is writing plan 02.
+
+1. ~~**Run the a11y suite.**~~ **Done 2026-09-07: 14 passed, 1 skipped, zero WCAG 2.2 AA violations.**
+   The 11 remaining are 404s on pages the three deferred journeys own, so **26/26 was never reachable in
+   plan 01** — the same shape as parity, and the old target was optimistic about scope rather than about
+   accessibility. Every page this plan built is clean. The `CHROMIUM_PATH` note below was also wrong
+   about *where* the stale path was; corrected.
+2. ~~**Record the `/ajnationalityact` divergence.**~~ **Done.** `map.js` now resolves it to `null` with
+   the reason, so it reports as a documented non-port instead of five silent failures. Note the premise
+   was slightly off: the page is not "built differently", it is **not served at all**, which
+   `page-registry.ts` already said and `map.js` did not. NAT-1 forbids asking an applicant to pick an Act
+   section unaided, so serving it would fail the criterion.
+3. ~~**Close the four in-scope improvement criteria.**~~ **Done — all four.** See
+   ["What closing the four took"](#what-closing-the-four-took) below; NAT-5 was not what it looked like.
+4. ~~**Resume plan 01's review phases.**~~ **Done 2026-09-07**, 3h33m, six internal rounds plus an
+   external pass, seven commits. **It did not OOM** — stopping the api dashboard and the Gradle daemon
+   first freed 4GB, and 13.9GB was enough.
+5. **Write plan 02** — breadth: the minor, legal-representative and on-behalf journeys. The only
+   outstanding item. Everything failing in parity and improvements now belongs to it.
+
+### What closing the four took
+
+- **D3** turned out to be *caused* by fixing item 2: `load()` refuses a documented non-port, so the test
+  never reached its own branch saying a derived section resolves D3 by construction. It checks `isPorted`
+  first now.
+- **D5** was recorded in the code as deferred to plan 03. That does not survive it having **passed in the
+  prototype** — leaving it out makes the rebuild worse than the thing it replaces. `/ajnationality` now
+  offers "None of these", routed to `/cannot-use-this-service`, the same outcome an out-of-scope place of
+  birth already reached.
+- **D7** was one list item that opened in the third person and closed in the second, in one sentence.
+- **NAT-5 was not a missing feature.** Provenance was already recorded — but from a vocabulary containing
+  `undetermined`, which is not one of the five agreed terms. `minor-journey-nationality-redesign.md` fixes
+  them as `derived | derived-confirmed | applicant-asserted | caseworker-determined | awaiting-caseworker`.
+  Renamed to `awaiting-caseworker` and the type widened to the full list, in four places that each carried
+  their own copy of it: the `Provenance` type, the zod wire schema, the client type and **`openapi.yaml`**.
+  A caseworker service reads these strings, so a term outside the vocabulary is unreadable to it.
+- Measuring NAT-5 at all needed **`GET /__conformance/case`**, since provenance is server state no page
+  renders. It 404s when `NODE_ENV=production`, and returns only the citizenship record and nationality
+  subject — never `state.answers`, which is applicant PII. It never writes: where no record exists it
+  reports what the current answers would derive, with `recorded: false`, because creating the record is
+  `/citizenshipsection`'s job (NAT-2) and moving it would let an application acquire a section nobody saw.
 
 ## Where the code is
 
@@ -45,13 +72,15 @@ API contract and its mock in `libs/deed-poll-api-client`; the journey engine in
 
 ## Conformance, measured 2026-09-05 against the running app
 
+**Re-measured 2026-09-07** against the running build. Previous figures in brackets.
+
 | Suite | Score | Reading |
 |---|---|---|
 | SPEC GUARD | **13/13** | Spec parsers healthy; the port of the harness is sound |
-| PARITY | **60/138** | Expected. See below — the gap is the deferred journeys |
-| INTEGRITY | **30/30** | Full pass. The strongest signal here |
-| IMPROVEMENTS | **12/29** | 11 of 17 failures are minor-journey, so deferred |
-| A11Y | not run | Item 1 above |
+| PARITY | **64/136** (60/138) | Expected. The gap is the deferred journeys; `/ajnationalityact` is now a documented non-port rather than five failures |
+| INTEGRITY | **29/29, 0 failures** (30/30) | Full pass. The strongest signal here |
+| IMPROVEMENTS | **19/29** (12/29) | The four in-scope criteria are closed. All 10 remaining are minor-journey or the two inherited from the prototype |
+| A11Y | **14 passed, 1 skipped, 0 violations** (not run) | Zero WCAG 2.2 AA violations on every page plan 01 built. The 11 not passing are 404s belonging to the deferred journeys, not accessibility faults |
 
 **Parity 43% is not a shortfall against plan 01.** All 78 failures grouped by page: 58 minor journey,
 6 `/legalrepresentative`, 4 `/consentlettertolodgeonbehalfofanadult`, 4 routing edges into those
@@ -117,10 +146,21 @@ would mean it faithfully cloned all twelve known defects. See `docs/conformance.
 - **`init.sh` also seds your documentation.** It rewrote `hmcts/expressjs-monorepo-template` inside
   `docs/plans/01-walking-skeleton.md`, in one place inverting an instruction to upstream template fixes.
   Run it before writing docs, or diff them afterwards.
-- **`docs/conformance.md` documents a `CHROMIUM_PATH` that does not exist here** —
-  `/.jbdevcontainer/ms-playwright/chromium-1217/...`, inherited from the prototype's JetBrains container.
-  This container has `chromium-1228` and `chromium-1234` under `~/.cache/ms-playwright/` and needs no
-  override. **Still unfixed** — correct it when doing item 1.
+- ~~**`docs/conformance.md` documents a `CHROMIUM_PATH` that does not exist here.**~~ **Fixed 2026-09-07,
+  and it was not in `docs/conformance.md`** — that file is correct and always was. The stale
+  `chromium-1217` / `/.jbdevcontainer` reference was a comment in `playwright.conformance.config.ts`,
+  inherited from the prototype's JetBrains container. This container has `chromium-1228` and
+  `chromium-1234` under `~/.cache/ms-playwright/` and needs no override. Worth noting how the note went
+  wrong: it named the file someone would reasonably look in, not the file the string was in.
+- **The a11y suite defaults to fixture mode**, `:3100`, which measures the *captured* service. To measure
+  this build, set `HARNESS_BASE_URL=http://localhost:3000` — otherwise you get the baseline and think you
+  measured the rebuild.
+- **Do not run `yarn dev:up` or `dev:nowatch` from the repo root here.** Both run `docker compose up -d`,
+  and this repo's compose collides with the sister repo's on 5432 and 6379. Start the two processes
+  directly instead: `yarn mock:api`, then `yarn workspace @hmcts/web run dev:nowatch`. Redis is already
+  served by `deed-poll-admin`'s compose, which is what `apps/web/config/default.json` expects.
+- **`dev:nowatch` does not watch.** After changing anything the app serves, rebuild and restart it or you
+  will measure the previous build and conclude your fix did nothing.
 - **Redis comes from the sister repo.** `deed-poll-admin`'s compose already serves Redis on
   `localhost:6379`, which is exactly what `apps/web/config/default.json` wants, so `docker compose up`
   is unnecessary here — and this repo's own compose would collide on 5432 and 6379.

@@ -8,7 +8,12 @@ const en = {
   title: "Supporting documents for an adult",
   intro: "Upload the applicant's supporting documents on the next page. Ensure the following documents are uploaded (if applicable):",
   documents: [
-    "evidence that the applicant is a British, Commonwealth or British dependent territories citizen. This could be a copy of your birth certificate, an in date and valid passport or your certificate of naturalisation (driving licences will not be accepted)",
+    // D7: the captured wording opens in the third person ("the applicant is") and finishes in the
+    // second ("your birth certificate", "your certificate of naturalisation"), in one sentence. Made
+    // consistently third person to match every other item on this page and the intro above, rather than
+    // the other way round: this page is reached by the person filling the form in on someone's behalf as
+    // well as by the applicant themselves, so "the applicant" is the reading that is never wrong.
+    "evidence that the applicant is a British, Commonwealth or British dependent territories citizen. This could be a copy of the applicant's birth certificate, an in date and valid passport or the applicant's certificate of naturalisation (driving licences will not be accepted)",
     "signed consent letter from the applicant's spouse/partner (if married or in a civil partnership)",
     "a copy of the applicant's marriage or civil partnership certificate (if married or in a civil partnership)",
     "adoption documents (if adopted)",
@@ -26,7 +31,10 @@ const cy: typeof en = {
   title: "Dogfennau ategol ar gyfer oedolyn",
   intro: "Uwchlwythwch ddogfennau ategol y ceisydd ar y dudalen nesaf. Sicrhewch fod y dogfennau canlynol yn cael eu huwchlwytho (os yw'n berthnasol):",
   documents: [
-    "tystiolaeth bod y ceisydd yn ddinesydd Prydeinig, y Gymanwlad neu diriogaethau dibynnol Prydain. Gallai hyn fod yn gopi o'ch tystysgrif geni, pasbort dilys sydd mewn dyddiad, neu eich tystysgrif brodori (ni fydd trwyddedau gyrru yn cael eu derbyn)",
+    // D7, matching the English above: "o'ch" and "eich" (second person) become "y ceisydd" (third),
+    // so the sentence does not change person halfway through. Machine-drafted, like the rest of this
+    // repo's `cy`; Welsh review is tracked separately.
+    "tystiolaeth bod y ceisydd yn ddinesydd Prydeinig, y Gymanwlad neu diriogaethau dibynnol Prydain. Gallai hyn fod yn gopi o dystysgrif geni'r ceisydd, pasbort dilys sydd mewn dyddiad, neu dystysgrif brodori'r ceisydd (ni fydd trwyddedau gyrru yn cael eu derbyn)",
     "llythyr caniatâd wedi'i lofnodi gan briod/partner y ceisydd (os yw'n briod neu mewn partneriaeth sifil)",
     "copi o dystysgrif priodas neu bartneriaeth sifil y ceisydd (os yw'n briod neu mewn partneriaeth sifil)",
     "dogfennau mabwysiadu (os cafodd ei fabwysiadu)",

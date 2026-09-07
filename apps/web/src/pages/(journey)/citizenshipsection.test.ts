@@ -51,7 +51,7 @@ describe("citizenshipsection page", () => {
     expect(view.section).toBeNull();
     expect(view.isUndetermined).toBe(true);
     expect(view.continueAnyway).toContain("can still continue");
-    expect(journey(req).citizenship?.provenance).toBe("undetermined");
+    expect(journey(req).citizenship?.provenance).toBe("awaiting-caseworker");
   });
 
   it("should let an undetermined application continue to the supporting documents", async () => {

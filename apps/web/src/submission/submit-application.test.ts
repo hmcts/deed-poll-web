@@ -101,7 +101,7 @@ describe("submitJourney", () => {
 
   it("should submit an undetermined section, which is recorded rather than missing (NAT-6)", async () => {
     const state = completeJourney();
-    state.citizenship = { section: null, provenance: "undetermined" };
+    state.citizenship = { section: null, provenance: "awaiting-caseworker" };
 
     const outcome = await submitJourney(sessionWith(state), CONFIG);
 

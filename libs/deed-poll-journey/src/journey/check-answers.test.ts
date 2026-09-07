@@ -92,7 +92,7 @@ describe("submissionBlocker", () => {
 
   it("should allow an undetermined section through, because it is recorded rather than missing (NAT-6)", () => {
     const state = ownNameJourney();
-    state.citizenship = { section: null, provenance: "undetermined" };
+    state.citizenship = { section: null, provenance: "awaiting-caseworker" };
 
     expect(submissionBlocker(state)).toBeNull();
   });
@@ -203,7 +203,7 @@ describe("answerGroups", () => {
 
   it("should say an undetermined section will be checked rather than showing an empty row", () => {
     const state = ownNameJourney();
-    state.citizenship = { section: null, provenance: "undetermined" };
+    state.citizenship = { section: null, provenance: "awaiting-caseworker" };
 
     expect(rowFor(state, "Act section")?.value.text).toBe("To be checked by a caseworker");
   });

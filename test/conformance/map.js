@@ -23,19 +23,47 @@ const { parsePages } = require('./spec/parse-journey-map');
  * §4.1 establishes that minor-specific copy cannot live on shared `aj*` page objects.
  */
 const REDESIGN_DIVERGENCES = {
-  // Adult path keeps /ajnationality; the minor path gets its own forked page.
-  // The parity suite checks the adult route; MIN-1 checks the minor fork exists.
+  // NOT SERVED, by design. An earlier version of this entry mapped the slug to itself and said it was
+  // "retained for the adult path but its content changes substantially". That was wrong about the URL:
+  // nationality-act-screen-redesign.md §4 is "derive, don't ask", and NAT-1 requires that *no*
+  // applicant-facing screen asks the user to select a British Nationality Act section unaided. This
+  // page is precisely that screen, so a rebuild that serves it fails NAT-1 by serving it.
+  //
+  // The section is instead derived from /placeofbirth, /dateofbirth, /parentstatusatbirth,
+  // /britishcitizen and /naturalisation, and shown to the applicant on /citizenshipsection (NAT-2)
+  // with the "how we worked this out" explanation (NAT-3). Those five pages are built and pass parity.
+  //
+  // So the five parity assertions against this slug — which check it offers the statutory sections as
+  // radios — cannot pass and must not. They are recorded here rather than left failing, because a
+  // permanent red that means "correct" is indistinguishable from one that means "unfinished".
   '/ajnationalityact': {
-    to: '/ajnationalityact',
+    to: null,
     note:
-      'Retained for the adult path but its content changes substantially (NAT-1..NAT-8). ' +
-      'The minor path must NOT reach this page — see MIN-1, MIN-2.',
+      'Superseded by the derived-citizenship redesign. NAT-1 forbids asking the applicant to select ' +
+      'an Act section unaided, so this screen is not served at all; the derived section is displayed ' +
+      'on /citizenshipsection. The minor path must not reach it either — see MIN-1, MIN-2.',
   },
 };
 
 function identityMap() {
   const map = {};
   for (const page of parsePages()) map[page.slug] = page.slug;
+
+  // Documented divergences are part of the base map, not an opt-in override: a build that has to be
+  // told about its own redesign before it measures correctly is a build whose default reading is wrong.
+  for (const [slug, divergence] of Object.entries(REDESIGN_DIVERGENCES)) {
+    if (!(slug in map)) {
+      // Same reasoning as the HARNESS_MAP check below. A divergence naming a slug the spec does not
+      // have is a typo, and silently ignoring it would leave the real slug on identity and the
+      // divergence unmeasured.
+      throw new Error(
+        `REDESIGN_DIVERGENCES names "${slug}", which is not a slug in journey-map.md §3. ` +
+          'Fix the typo, or add the page to the spec first.',
+      );
+    }
+    map[slug] = divergence.to;
+  }
+
   return map;
 }
 

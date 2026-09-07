@@ -25,9 +25,13 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     headless: true,
-    // This dev container ships chromium-1217 while the installed @playwright/test expects a
-    // newer build, so the bundled resolver looks for a browser that isn't there. Honour an
-    // explicit override when provided rather than requiring `npx playwright install`.
+    // An optional escape hatch, not something this container needs: it has chromium-1228 and
+    // chromium-1234 under ~/.cache/ms-playwright and the bundled resolver finds them.
+    //
+    // The comment here used to name chromium-1217 and a /.jbdevcontainer path, inherited from the
+    // prototype's JetBrains container. Neither exists here, and following it would have had someone
+    // set an override to a browser that is not on disk. Kept because the override is still the right
+    // answer wherever the installed @playwright/test expects a build the image does not ship.
     ...(process.env.CHROMIUM_PATH
       ? { launchOptions: { executablePath: process.env.CHROMIUM_PATH } }
       : {}),

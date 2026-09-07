@@ -31,7 +31,7 @@ const answerValueSchema = z.union([z.string(), z.array(z.string()), z.record(z.s
 
 const citizenshipSchema = z.object({
   section: z.string().nullable(),
-  provenance: z.enum(["derived", "applicant-asserted", "undetermined"])
+  provenance: z.enum(["derived", "derived-confirmed", "applicant-asserted", "caseworker-determined", "awaiting-caseworker"])
 });
 
 const applicationDraftSchema = z.object({

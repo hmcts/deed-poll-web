@@ -1,9 +1,12 @@
 import { createJourneyPage } from "../../journey/journey-page.js";
 
-// Copy is transcribed verbatim from `.business_context/MoJ_forms/journey-map.md` §6. The captured page
-// offers no hints on the options and no "none of these" escape route — spec defect D5, left as the
-// spec records it here and fixed in plan 03. The derived questions that follow do give an applicant
-// born outside every recognised category an explicit outcome.
+// Copy for the three citizenship categories is transcribed verbatim from
+// `.business_context/MoJ_forms/journey-map.md` §6.
+//
+// The fourth option is not in the captured page: it is the fix for spec defect D5, which the captured
+// service leaves an applicant in none of the three categories stuck on. The option text is ours, so it
+// says what happens next rather than only what the applicant is not — someone who has just been told
+// none of the categories fit them should not have to guess whether that ends the application.
 const en = {
   title: "Applicant's nationality",
   fields: {
@@ -14,7 +17,8 @@ const en = {
       options: {
         "British citizen": { text: "British citizen" },
         "British dependent territories citizen": { text: "British dependent territories citizen" },
-        "Commonwealth citizen": { text: "Commonwealth citizen" }
+        "Commonwealth citizen": { text: "Commonwealth citizen" },
+        "None of these": { text: "None of these" }
       }
     }
   }
@@ -30,7 +34,9 @@ const cy = {
       options: {
         "British citizen": { text: "Dinesydd Prydeinig" },
         "British dependent territories citizen": { text: "Dinesydd tiriogaethau dibynnol Prydain" },
-        "Commonwealth citizen": { text: "Dinesydd y Gymanwlad" }
+        "Commonwealth citizen": { text: "Dinesydd y Gymanwlad" },
+        // Machine-drafted, like the rest of this repo's `cy`. Welsh review is tracked separately.
+        "None of these": { text: "Dim un o'r rhain" }
       }
     }
   }

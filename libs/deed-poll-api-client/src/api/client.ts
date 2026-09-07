@@ -283,7 +283,7 @@ export type ApplicationAnswers = Record<string, string | string[] | Record<strin
 
 export interface Citizenship {
   section: string | null;
-  provenance: "derived" | "applicant-asserted" | "undetermined";
+  provenance: "derived" | "derived-confirmed" | "applicant-asserted" | "caseworker-determined" | "awaiting-caseworker";
 }
 
 export interface ApplicationDraft {

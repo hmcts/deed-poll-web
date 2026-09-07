@@ -325,7 +325,7 @@ components:
           description: Null when the answers do not determine a section — "I don't know" is a valid answer
         provenance:
           type: string
-          enum: [derived, applicant-asserted, undetermined]
+          enum: [derived, derived-confirmed, applicant-asserted, caseworker-determined, awaiting-caseworker]
 
     Application:
       type: object

@@ -103,6 +103,17 @@ describe(`Improvements: defects fixed (${BASE_URL})`, () => {
 
   it('D3: Act sections are in a defensible order', async () => {
     need('D3');
+
+    // The strongest possible fix for this defect is not serving the list at all, which is what NAT-1
+    // requires and what map.js records for this slug. Checked before load(), because load() refuses a
+    // documented non-port -- correctly, for the defects that need a page to inspect, but this is the
+    // one where its absence *is* the fix. Same reasoning as the length-zero branch below, one step
+    // earlier: a list that does not exist cannot be in a bad order.
+    if (!isPorted('/ajnationalityact')) {
+      manual('D3', 'derived instead of asked; confirm /citizenshipsection presents the section well');
+      return;
+    }
+
     const res = await load('/ajnationalityact');
     const opts = optionsFor(res.$, 'ajnationalityact_radios_1')
       .map(o => o.value || o.label)

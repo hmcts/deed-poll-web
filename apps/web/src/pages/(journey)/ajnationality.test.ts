@@ -15,7 +15,7 @@ describe("ajnationality page", () => {
     expect(view.fields[0]).toMatchObject({ legend: LEGEND, legendIsPageHeading: true });
   });
 
-  it("should offer the three categories, labelled as the spec records them", async () => {
+  it("should offer the three categories the spec records, plus the D5 escape route", async () => {
     const { req, res, render } = context();
 
     await GET(req, res, vi.fn());
@@ -23,8 +23,20 @@ describe("ajnationality page", () => {
     expect(model(render).fields[0].items?.map((item) => item.text)).toEqual([
       "British citizen",
       "British dependent territories citizen",
-      "Commonwealth citizen"
+      "Commonwealth citizen",
+      // The captured page stops at three, which is the defect: an applicant who is none of them cannot
+      // answer it truthfully. Pinned here so the option cannot be dropped as "not in the spec".
+      "None of these"
     ]);
+  });
+
+  it("should send an applicant in none of the categories to an explicit outcome (D5)", async () => {
+    const { req, res, redirect } = context();
+    req.body = { answers: { ajnationality_radios_1: "None of these" } };
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/cannot-use-this-service");
   });
 
   it("should back-link to the marital-status page", async () => {

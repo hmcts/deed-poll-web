@@ -58,7 +58,7 @@ export function deriveCitizenshipSection(answers: Answers): DerivedSection {
 
   const dateOfBirth = parseDateParts(answers.minorsdateofbirthandstatus_date_1 ?? answers.dateofbirth_date_1);
   if (!dateOfBirth) {
-    return { section: null, provenance: "undetermined", category, basis: [{ code: "no-date-of-birth" }] };
+    return { section: null, provenance: "awaiting-caseworker", category, basis: [{ code: "no-date-of-birth" }] };
   }
 
   const isSectionOneCandidate =
@@ -75,7 +75,7 @@ export function deriveCitizenshipSection(answers: Answers): DerivedSection {
       };
     }
     if (parentStatus === DONT_KNOW) {
-      return { section: null, provenance: "undetermined", category, basis: [{ code: "parent-status-unknown" }] };
+      return { section: null, provenance: "awaiting-caseworker", category, basis: [{ code: "parent-status-unknown" }] };
     }
     // "No" falls through: an applicant who fails the section 1(1) parental test may still meet
     // another limb, so the remaining checks below still run.
@@ -92,7 +92,7 @@ export function deriveCitizenshipSection(answers: Answers): DerivedSection {
       };
     }
     if (isBritishCitizen === DONT_KNOW) {
-      return { section: null, provenance: "undetermined", category, basis: [{ code: "british-citizen-unknown" }] };
+      return { section: null, provenance: "awaiting-caseworker", category, basis: [{ code: "british-citizen-unknown" }] };
     }
   }
 
@@ -112,12 +112,12 @@ export function deriveCitizenshipSection(answers: Answers): DerivedSection {
   // `elsewhere` birth reaches that sentence; a UK birth reaches this point because the limb for its
   // date answered "No", and which limb was asked is decided by the same two thresholds as above.
   if (category === "elsewhere") {
-    return { section: null, provenance: "undetermined", category, basis: [{ code: "born-elsewhere", place }] };
+    return { section: null, provenance: "awaiting-caseworker", category, basis: [{ code: "born-elsewhere", place }] };
   }
 
   const failedLimb: DerivationReason = dateOfBirth >= ACT_COMMENCEMENT ? { code: "parent-was-not-british" } : { code: "is-not-british-citizen" };
 
-  return { section: null, provenance: "undetermined", category, basis: [failedLimb] };
+  return { section: null, provenance: "awaiting-caseworker", category, basis: [failedLimb] };
 }
 
 /**
@@ -197,16 +197,34 @@ function single(answers: Answers, field: string): string | undefined {
 }
 
 /**
- * Where a recorded section came from. The fixed vocabulary agreed for NAT-5.
+ * Where a recorded section came from. The fixed vocabulary agreed for NAT-5, which
+ * `minor-journey-nationality-redesign.md` §"nationalitySectionProvenance" states in full — this type
+ * must be exactly that list and nothing else, because a caseworker service on the other side reads
+ * these strings.
  *
  * - `derived` — the service worked it out from the applicant's factual answers.
+ * - `derived-confirmed` — derived, and the applicant then confirmed it. Declared, not yet produced:
+ *   the confirmation step is plan 03's.
  * - `applicant-asserted` — the applicant supplied the section themselves. Reserved for the NAT-4
  *   challenge route ("this doesn't look right"), which is plan 03; nothing produces it yet, and it
  *   is declared here so the stored vocabulary does not change when that route arrives.
- * - `undetermined` — no section could be worked out. It must NOT block submission (NAT-6); a
+ * - `caseworker-determined` — a caseworker decided it. Never produced by this service; declared
+ *   because the field is shared with the caseworker side, which does produce it.
+ * - `awaiting-caseworker` — no section could be worked out. It must NOT block submission (NAT-6); a
  *   caseworker reviews the citizenship evidence instead.
+ *
+ * **This list previously carried `undetermined` in place of `awaiting-caseworker`**, which is what
+ * NAT-5 was failing on: a term outside the agreed vocabulary is unreadable to whatever consumes it,
+ * and `conformance-harness-plan.md` is explicit that an undetermined section is recorded as "an
+ * explicit `awaiting-caseworker` marker ... never blank". Renamed rather than aliased, because two
+ * spellings of one state is the ambiguity the fixed vocabulary exists to prevent.
  */
-export type Provenance = "derived" | "applicant-asserted" | "undetermined";
+export type Provenance =
+  | "derived"
+  | "derived-confirmed"
+  | "applicant-asserted"
+  | "caseworker-determined"
+  | "awaiting-caseworker";
 
 /**
  * One fact the derivation rests on, as a code the page's copy renders.

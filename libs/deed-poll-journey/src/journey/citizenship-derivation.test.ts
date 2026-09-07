@@ -32,7 +32,7 @@ describe("deriveCitizenshipSection", () => {
   it("should be undetermined without a date of birth, rather than guessing a section", () => {
     const result = deriveCitizenshipSection({ placeofbirth_select_1: "England" });
 
-    expect(result).toMatchObject({ section: null, provenance: "undetermined" });
+    expect(result).toMatchObject({ section: null, provenance: "awaiting-caseworker" });
     expect(result.basis.map((reason) => reason.code)).toEqual(["no-date-of-birth"]);
   });
 
@@ -46,7 +46,7 @@ describe("deriveCitizenshipSection", () => {
   it('should be undetermined, not blocked, when the applicant answers "I don\'t know" about a parent', () => {
     const result = deriveCitizenshipSection({ placeofbirth_select_1: "England", dateofbirth_date_1: IN_1990, parentstatusatbirth_radios_1: DONT_KNOW });
 
-    expect(result).toMatchObject({ section: null, provenance: "undetermined" });
+    expect(result).toMatchObject({ section: null, provenance: "awaiting-caseworker" });
     expect(result.basis.map((reason) => reason.code)).toEqual(["parent-status-unknown"]);
   });
 
@@ -60,7 +60,7 @@ describe("deriveCitizenshipSection", () => {
   it("should be undetermined when the applicant does not know whether they are a British citizen", () => {
     const result = deriveCitizenshipSection({ placeofbirth_select_1: "Scotland", dateofbirth_date_1: IN_1975, britishcitizen_radios_1: DONT_KNOW });
 
-    expect(result).toMatchObject({ section: null, provenance: "undetermined" });
+    expect(result).toMatchObject({ section: null, provenance: "awaiting-caseworker" });
     expect(result.basis.map((reason) => reason.code)).toEqual(["british-citizen-unknown"]);
   });
 
@@ -81,7 +81,7 @@ describe("deriveCitizenshipSection", () => {
   it('should name the parental answer, not the country, when a UK-born applicant answers "No"', () => {
     const result = deriveCitizenshipSection({ placeofbirth_select_1: "England", dateofbirth_date_1: IN_1990, parentstatusatbirth_radios_1: "No" });
 
-    expect(result).toMatchObject({ section: null, provenance: "undetermined", category: "uk" });
+    expect(result).toMatchObject({ section: null, provenance: "awaiting-caseworker", category: "uk" });
     // NOT `born-elsewhere`: that reason's copy reads "You were born in England, which is not the UK, a
     // British overseas territory or a Commonwealth country", which is a wrong explanation of a correct
     // answer on the one page whose job is explaining how the answer was reached (NAT-3).
@@ -91,7 +91,7 @@ describe("deriveCitizenshipSection", () => {
   it('should name the citizenship answer when a pre-Act UK-born applicant answers "No"', () => {
     const result = deriveCitizenshipSection({ placeofbirth_select_1: "Scotland", dateofbirth_date_1: IN_1975, britishcitizen_radios_1: "No" });
 
-    expect(result).toMatchObject({ section: null, provenance: "undetermined", category: "uk" });
+    expect(result).toMatchObject({ section: null, provenance: "awaiting-caseworker", category: "uk" });
     expect(result.basis.map((reason) => reason.code)).toEqual(["is-not-british-citizen"]);
   });
 
@@ -131,7 +131,7 @@ describe("deriveCitizenshipSection", () => {
     ];
 
     for (const answered of cases) {
-      expect(["derived", "applicant-asserted", "undetermined"]).toContain(deriveCitizenshipSection(answered).provenance);
+      expect(["derived", "derived-confirmed", "applicant-asserted", "caseworker-determined", "awaiting-caseworker"]).toContain(deriveCitizenshipSection(answered).provenance);
     }
   });
 });
@@ -157,7 +157,7 @@ describe("refreshCitizenshipRecord", () => {
 
     refreshCitizenshipRecord(state);
 
-    expect(state.citizenship).toEqual({ section: null, provenance: "undetermined" });
+    expect(state.citizenship).toEqual({ section: null, provenance: "awaiting-caseworker" });
   });
 
   it("should not create a record for an application whose section nobody has been shown (NAT-2)", () => {
