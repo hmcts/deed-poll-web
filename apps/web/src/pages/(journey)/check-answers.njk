@@ -1,0 +1,49 @@
+{#
+  The GOV.UK check-answers pattern: the answers as summary lists, then the declaration and Submit.
+
+  Not built on `journey-question.njk`, because this page has no fields and its form is not a question —
+  it is the send action. Groups carry an optional `<h2>`, matching the captured summary's own
+  inconsistent grouping (most pages contribute rows under no heading at all).
+
+  Submit is rendered only when every question has been answered. An incomplete journey gets a link to
+  the question still owed instead: a button that cannot work is worse than no button.
+#}
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block error_summary %}
+  {% if errors.length %}
+    {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors }) }}
+  {% endif %}
+{% endblock %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  {% for group in groups %}
+    {% if group.heading %}
+      <h2 class="govuk-heading-m">{{ group.heading }}</h2>
+    {% endif %}
+
+    {{ govukSummaryList({ rows: group.rows }) }}
+  {% endfor %}
+
+  {% if complete %}
+    <h2 class="govuk-heading-m">{{ sendHeading }}</h2>
+    <p class="govuk-body">{{ sendBody }}</p>
+
+    <form method="post" novalidate>
+      {% include "csrf-token.njk" %}
+      {{ govukButton({ text: submitButton, attributes: { id: submitButtonId }, preventDoubleClick: true }) }}
+    </form>
+  {% else %}
+    {% set unanswered %}
+      {{ incomplete }} <a class="govuk-link" href="{{ nextPage }}">{{ incompleteLink }}</a>.
+    {% endset %}
+
+    {{ govukInsetText({ html: unanswered }) }}
+  {% endif %}
+{% endblock %}

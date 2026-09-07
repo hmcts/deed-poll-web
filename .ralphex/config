@@ -1,0 +1,12 @@
+# ralphex configuration for this repo. Overrides ~/.config/ralphex/config.
+# Reference: https://github.com/umputun/ralphex#configuration
+
+# Phase 3 external review runs through the GitHub Copilot CLI rather than codex, because we
+# have no Codex licence. See .ralphex/copilot-review.sh for the contract it implements.
+external_review_tool = custom
+custom_review_script = .ralphex/copilot-review.sh
+
+# Terminate the external review loop after 3 consecutive rounds with no commits and no
+# working-tree changes. Without this, a reviewer and Claude that cannot agree on a finding
+# will iterate to the maximum and burn tokens achieving nothing.
+review_patience = 3

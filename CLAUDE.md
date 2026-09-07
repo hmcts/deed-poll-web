@@ -1,5 +1,34 @@
 # HMCTS Monorepo AI Development Guide
 
+## What this service is
+
+The public-facing **"Change your name by deed poll"** service, rebuilt on the HMCTS Express monorepo
+template against a reverse-engineered spec of the live MoJ Forms service
+(`.business_context/MoJ_forms/`). See [`docs/plans/01-walking-skeleton.md`](docs/plans/01-walking-skeleton.md)
+for the decisions that shape it and [`docs/conformance.md`](docs/conformance.md) for how the rebuild is
+measured.
+
+## Architecture decisions — implement these, do not revisit
+
+1. **This service holds no database and no Prisma schema.** Journey answers live in the session
+   (`libs/deed-poll-journey`) until submission. All persistence, fee resolution and payment state belong
+   to `deed-poll-api`. The **Database Operations** commands and the Prisma sections further down this
+   file apply only to the template's leftover `onboarding` example and the `apps/postgres` runner; do not
+   add Prisma models for deed-poll data.
+2. **`deed-poll-api` does not exist yet.** The contract is defined here in
+   `libs/deed-poll-api-client/openapi.yaml` and consumed through **one** adapter,
+   `libs/deed-poll-api-client/src/api/client.ts`. Nothing above the adapter may know the API exists:
+   `wire.ts` (the snake_case wire shape) and `src/mock/` are deliberately not exported from the package
+   index. The adapter returns `ApiResult<T>`, a discriminated union, and **never throws** on a failed
+   call — a rejected or unreachable API is an ordinary journey state a page renders as copy.
+3. **The citizen is anonymous.** No login.
+4. **`deed-poll-api` owns Fees & Pay.** This app redirects to `next_url` and asks the API for status on
+   return. No Fees & Pay or GOV.UK Pay credentials, no fee code or amount anywhere in this repo. This
+   says nothing about authenticating this app **to** `deed-poll-api`, which `openapi.yaml` requires and
+   `docs/external-dependencies.md` tracks as outstanding — a different credential, and not optional.
+5. **Journey pages are data plus copy**, not hand-written controllers — see
+   [`.claude/rules/frontend.md`](.claude/rules/frontend.md), "Journey Pages".
+
 ## Core Development Commands
 
 ```bash
@@ -10,6 +39,19 @@ yarn dev                        # Start all services concurrently
 yarn test                       # Run all tests across workspaces
 yarn test:e2e                   # Playwright E2E tests
 yarn test:coverage              # Generate coverage report
+
+# Conformance — measures this rebuild against the captured spec. NOT part of `yarn test`, and most
+# suites start red by design. Never quote a blended score; see docs/conformance.md
+yarn test:conformance           # Full report (needs the app running)
+yarn test:conformance:spec      # Spec parsers vs .business_context/MoJ_forms — must be 13/13, no app needed
+yarn test:conformance:parity    # Does the rebuild match the captured pages?
+yarn test:conformance:improvements  # Are the recorded defects fixed?
+yarn test:conformance:integrity # Server-side rules a crafted request cannot get past
+yarn test:conformance:a11y      # Axe over the captured page list
+yarn fixtures                   # Serve the captured pages on :3100
+
+# The deed-poll-api mock (also started by `yarn dev`)
+yarn mock:api                   # In-memory implementation of libs/deed-poll-api-client/openapi.yaml, :3200
 
 # Code Quality
 yarn lint:fix                    # Run Biome linter
@@ -26,22 +68,31 @@ yarn db:drop                    # Drop all tables and reset the database
 ## Project Structure
 
 ```
-expressjs-monorepo-template/
+deed-poll-web/
 ├── apps/                       # Deployable applications
-│   ├── api/                    # REST API server (Express 5.x)
+│   ├── api/                    # REST API server (Express 5.x) — template example, not deed-poll
 │   ├── crons/                  # Cron jobs
-│   ├── postgres/               # Migration runner + Prisma S
-│   └── web/                    # Web frontend (Express 5.x + Nunjucks)
+│   ├── postgres/               # Migration runner + Prisma Studio — template example
+│   └── web/                    # The deed-poll service (Express 5.x + Nunjucks)
+│       └── src/
+│           ├── api/            # deed-poll-api configuration (base URL, timeout)
+│           ├── journey/        # Express glue for journey pages — createJourneyPage, page copy
+│           ├── payment/        # Fee, payment hand-over, status and destination
+│           ├── security/       # CSRF, session, rate limit, multipart parsing
+│           ├── submission/     # Create + submit the application, double-submit latch
+│           └── pages/          # Routes (simple-router). (journey)/ (payment)/ (errors)/ (components)/
 ├── libs/                       # Modular packages (explicitly registered)
+│   ├── deed-poll-journey/      # The journey engine: page definitions, validation, branching, summary
+│   ├── deed-poll-api-client/   # openapi.yaml, the ONE adapter, and the in-memory mock
 │   ├── cloud-native-platform/  # Cloud Native Platform features
 │   ├── express-govuk-starter/  # GOV.UK Frontend integration
-│   ├── postgres-prisma/        # Database client (Prisma)
-│   ├── simple-router/          # Simple Router features
-│   └── [your-module]/          # Your feature modules
-│       └── src/
-│           └── [domain]/       # Reusable functions consumed by apps
+│   ├── postgres-prisma/        # Database client (Prisma) — template example, unused by deed-poll
+│   └── simple-router/          # Simple Router features
 ├── e2e-tests/                  # End-to-end tests (Playwright)
-├── docs/                       # Documentation and ADRs
+├── test/conformance/           # Conformance harness (node:test). DO NOT MOVE — it resolves
+│                               # .business_context/MoJ_forms relative to the repo root
+├── .business_context/          # The reverse-engineered spec of the live service. DO NOT MOVE
+├── docs/                       # Documentation, plans and ADRs
 ├── helm/                       # Helm charts for Kubernetes deployment
 └── package.json                # Root configuration
 ```

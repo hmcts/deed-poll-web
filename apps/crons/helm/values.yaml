@@ -5,12 +5,12 @@ global:
 job:
   releaseNameOverride: "{{ .Release.Name }}-crons"
   disableActiveClusterCheck: true
-  image: hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-crons:latest
-  aadIdentityName: dtsse
+  image: hmctsprod.azurecr.io/deed-poll/deed-poll-web-crons:latest
+  aadIdentityName: deed-poll
   environment:
     SCRIPT_NAME: 'example'
   keyVaults:
-    dtsse:
+    deed-poll:
       secrets:
         - name: ExpressJsAppInsightsConnectionString
           alias: APPLICATION_INSIGHTS_CONNECTION_STRING

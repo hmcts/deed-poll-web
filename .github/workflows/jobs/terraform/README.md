@@ -74,9 +74,9 @@ The job is typically called from `stage.infrastructure.yml` which handles change
 | Storage Account | `mgmtstatestore{storage-account}` |
 | Resource Group | `mgmt-state-store-{storage-account}` |
 | Container | `mgmtstatestorecontainer{environment}` |
-| State Key | `expressjs-monorepo/{environment}/terraform.tfstate` |
+| State Key | `web/{environment}/terraform.tfstate` |
 
-The team name is extracted from the `annotations.team` field in `helm/expressjs-monorepo-template/Chart.yaml`.
+The team name is extracted from the `annotations.team` field in `helm/deed-poll-web/Chart.yaml`.
 
 ## Local Development
 
@@ -87,9 +87,9 @@ terraform init \
   -backend-config="storage_account_name=mgmtstatestorenonprod" \
   -backend-config="container_name=mgmtstatestorecontaineraat" \
   -backend-config="resource_group_name=mgmt-state-store-nonprod" \
-  -backend-config="key=expressjs-monorepo/aat/terraform.tfstate"
+  -backend-config="key=web/aat/terraform.tfstate"
 
-terraform plan -var "env=aat" -var "product=dtsse" -var "subscription=<subscription-id>"
+terraform plan -var "env=aat" -var "product=deed-poll" -var "subscription=<subscription-id>"
 ```
 
 ## Version Requirements

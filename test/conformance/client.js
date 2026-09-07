@@ -1,0 +1,242 @@
+// client.js
+// Target-agnostic HTTP driver. Speaks to whatever serves HARNESS_BASE_URL — a greenfield
+// clone, the Express prototype, power_app_nest, or fixture mode. Uses only Node's global
+// fetch plus cheerio (already a devDependency), so no new runtime deps.
+//
+// Deliberately NOT supertest: supertest binds to an in-process Express app, which would
+// tie the harness to one implementation. The whole point is to measure any build.
+
+const cheerio = require('cheerio');
+
+const BASE_URL = process.env.HARNESS_BASE_URL || 'http://localhost:3000';
+
+/** Thrown when the target isn't reachable, so the report can say "not running" not "failed". */
+class TargetUnreachableError extends Error {}
+
+/**
+ * A cookie-jar-backed session. One instance = one applicant walking the journey.
+ */
+class Session {
+  constructor(baseUrl = BASE_URL) {
+    this.baseUrl = baseUrl.replace(/\/$/, '');
+    this.cookies = new Map();
+    this.history = [];
+  }
+
+  _cookieHeader() {
+    return [...this.cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+  }
+
+  _storeCookies(res) {
+    // Node's fetch exposes multiple Set-Cookie via getSetCookie() (Node 20+).
+    const raw =
+      typeof res.headers.getSetCookie === 'function'
+        ? res.headers.getSetCookie()
+        : [res.headers.get('set-cookie')].filter(Boolean);
+    for (const line of raw) {
+      const [pair] = line.split(';');
+      const idx = pair.indexOf('=');
+      if (idx > 0) this.cookies.set(pair.slice(0, idx).trim(), pair.slice(idx + 1).trim());
+    }
+  }
+
+  async _fetch(pathOrUrl, init = {}) {
+    const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${this.baseUrl}${pathOrUrl}`;
+    const headers = { ...(init.headers || {}) };
+    const cookie = this._cookieHeader();
+    if (cookie) headers.cookie = cookie;
+
+    let res;
+    try {
+      res = await fetch(url, { ...init, headers, redirect: 'manual' });
+    } catch (err) {
+      throw new TargetUnreachableError(
+        `Cannot reach ${url}. Is the target running and HARNESS_BASE_URL correct? (${err.message})`,
+      );
+    }
+    this._storeCookies(res);
+    this.history.push({ method: init.method || 'GET', url, status: res.status });
+    return res;
+  }
+
+  /** GET, following redirects (bounded), returning { status, url, html, $ }. */
+  async get(path, { maxRedirects = 10 } = {}) {
+    let current = path;
+    let res;
+    for (let i = 0; i <= maxRedirects; i++) {
+      res = await this._fetch(current, { method: 'GET' });
+      if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+        current = res.headers.get('location');
+        continue;
+      }
+      break;
+    }
+    const html = await res.text();
+    return { status: res.status, url: current, html, $: cheerio.load(html) };
+  }
+
+  /** GET without following redirects — for asserting a specific 302 target. */
+  async getRaw(path) {
+    const res = await this._fetch(path, { method: 'GET' });
+    const html = res.status < 300 || res.status >= 400 ? await res.text() : '';
+    return {
+      status: res.status,
+      location: res.headers.get('location'),
+      html,
+      $: html ? cheerio.load(html) : null,
+    };
+  }
+
+  /**
+   * POST a form. Carries forward any CSRF token found on `fromPath` (MoJ Forms uses
+   * `authenticity_token`; GOV.UK Express apps often use `_csrf`) so the harness works
+   * against both without configuration.
+   */
+  async postForm(path, fields, { fromPath = path, followRedirect = false } = {}) {
+    const body = new URLSearchParams();
+    const token = await this._csrfToken(fromPath);
+    if (token) {
+      body.set(token.name, token.value);
+    }
+    for (const [k, v] of Object.entries(fields)) {
+      if (Array.isArray(v)) v.forEach(item => body.append(k, item));
+      else body.set(k, v);
+    }
+
+    const res = await this._fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+
+    const location = res.headers.get('location');
+    if (followRedirect && res.status >= 300 && res.status < 400 && location) {
+      const followed = await this.get(location);
+      return { status: res.status, location, ...followed, followed: true };
+    }
+    const html = await res.text();
+    return {
+      status: res.status,
+      location,
+      html,
+      $: html ? cheerio.load(html) : null,
+      followed: false,
+    };
+  }
+
+  /**
+   * POST a single file as multipart/form-data, carrying the page's CSRF token.
+   *
+   * Hand-rolled rather than using a form-data library: the harness deliberately has no
+   * dependencies beyond cheerio, so it stays runnable against any target without an install
+   * step. The body is small and the format is stable.
+   */
+  async postFile(path, { field, filename, contentType, content }) {
+    const token = await this._csrfToken(path);
+    const boundary = `----conformance${'x'.repeat(16)}`;
+    const parts = [];
+
+    if (token) {
+      parts.push(
+        `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="${token.name}"\r\n\r\n` +
+          `${token.value}\r\n`,
+      );
+    }
+    parts.push(
+      `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="answers[${field}]"; filename="${filename}"\r\n` +
+        `Content-Type: ${contentType}\r\n\r\n` +
+        `${content}\r\n`,
+    );
+    parts.push(`--${boundary}--\r\n`);
+
+    const res = await this._fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      body: Buffer.from(parts.join(''), 'binary'),
+    });
+
+    const location = res.headers.get('location');
+    const html = res.status >= 300 && res.status < 400 ? '' : await res.text();
+    return {
+      status: res.status,
+      location,
+      html,
+      $: html ? cheerio.load(html) : null,
+    };
+  }
+
+  async _csrfToken(path) {
+    try {
+      const { $ } = await this.get(path);
+      for (const name of ['authenticity_token', '_csrf', 'csrfToken']) {
+        const val = $(`input[name="${name}"]`).first().attr('value');
+        if (val) return { name, value: val };
+      }
+    } catch {
+      // No token available (or page unreachable) — POST without one and let the
+      // assertion report the real failure rather than masking it here.
+    }
+    return null;
+  }
+}
+
+/** Is the target up? Used by the report to distinguish "down" from "failing". */
+async function probe(baseUrl = BASE_URL) {
+  try {
+    const res = await fetch(baseUrl, { redirect: 'manual' });
+    return { up: true, status: res.status };
+  } catch (err) {
+    return { up: false, error: err.message };
+  }
+}
+
+/* ---------- assertion helpers shared by the suites ---------- */
+
+/** Visible text of a page, whitespace-normalised. */
+function text($) {
+  return $('main').length
+    ? $('main').text().replace(/\s+/g, ' ').trim()
+    : $.root().text().replace(/\s+/g, ' ').trim();
+}
+
+/** The page's h1, whitespace-normalised. */
+function h1($) {
+  return $('h1').first().text().replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Radio/checkbox options for a field, matched by name SUBSTRING.
+ *
+ * MoJ Forms submits as `answers[journeytype_radios_1]` and a rebuild may use a different
+ * envelope, so an exact-name match would find nothing. Hidden inputs are excluded: the
+ * runner emits a hidden field of the same name alongside each radio group.
+ */
+function optionsFor($, name) {
+  const out = [];
+  $('input[type="radio"], input[type="checkbox"]').each((_, el) => {
+    const attr = $(el).attr('name') || '';
+    const id = $(el).attr('id') || '';
+    if (!attr.includes(name) && !id.includes(name.replace(/_/g, '-'))) return;
+    const label = id ? $(`label[for="${id}"]`).text().replace(/\s+/g, ' ').trim() : '';
+    out.push({ value: $(el).attr('value'), label, type: $(el).attr('type') });
+  });
+  return out;
+}
+
+/** Does the page show a GOV.UK error summary? */
+function hasErrorSummary($) {
+  return $('.govuk-error-summary').length > 0;
+}
+
+module.exports = {
+  BASE_URL,
+  Session,
+  TargetUnreachableError,
+  probe,
+  text,
+  h1,
+  optionsFor,
+  hasErrorSummary,
+};

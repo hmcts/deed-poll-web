@@ -28,6 +28,7 @@
     "@types/compression": "1.8.1",
     "@types/config": "4.4.0",
     "@types/cors": "2.8.19",
-    "@types/express": "5.0.6"
+    "@types/express": "5.0.6",
+    "tsx": "4.23.12"
   }
 }

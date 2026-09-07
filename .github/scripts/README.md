@@ -35,9 +35,9 @@ Initializes a new repository from the template by replacing placeholder values w
 1. Validates input (alphanumeric, spaces, and hyphens only)
 2. Converts to lowercase with hyphens (e.g., CaTH Service → cath-service)
 3. Replaces all template values throughout the codebase:
-   - `expressjs-monorepo-template` → `{team}-{product}`
-   - `dtsse` → `{team}` (lowercase)
-   - `DTSSE` → `{TEAM}` (uppercase)
+   - `deed-poll-web` → `{team}-{product}`
+   - `deed-poll` → `{team}` (lowercase)
+   - `Deed-Poll` → `{TEAM}` (uppercase)
 4. Rebuilds yarn lockfile
 5. Runs tests to verify setup
 6. Removes itself after completion
@@ -92,8 +92,8 @@ Scripts can be tested locally without GitHub Actions:
 ```bash
 # Test port-forwards
 cd /path/to/repo
-.github/scripts/setup-port-forwards.sh dtsse expressjs-monorepo-template-pr-123
-.github/scripts/cleanup-port-forwards.sh expressjs-monorepo-template-pr-123
+.github/scripts/setup-port-forwards.sh deed-poll deed-poll-web-pr-123
+.github/scripts/cleanup-port-forwards.sh deed-poll-web-pr-123
 ```
 
 ### Debugging

@@ -1,0 +1,28 @@
+{#
+  /minorsconsentletter — conditional page, reached only when the minor is 16 or 17.
+  Copy from journey-map.md §5.1.
+#}
+{% extends "form-page.njk" %}
+
+{% block intro %}
+  <h1 class="govuk-heading-l">Minor's letter of consent</h1>
+
+  <p class="govuk-body">
+    If you are applying on behalf of a minor who is aged 16 or 17, you must upload a copy of a
+    letter written by the minor declaring they agree to the change of name. The minor should
+    sign the letter in both their old and new names.
+  </p>
+
+  <p class="govuk-body">
+    This letter should be witnessed by an adult over the age of 18 who is not a relative of
+    the minor. The witness's name, signature, address and occupation should be included in the
+    letter.
+  </p>
+
+  <p class="govuk-body">
+    You must upload a scan or good quality photograph of the whole consent letter. If the
+    letter is more than one page, you must upload every page.
+  </p>
+
+  <p class="govuk-body">Include 'Minor consent letter' in the name of the documents.</p>
+{% endblock %}

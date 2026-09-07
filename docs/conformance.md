@@ -1,0 +1,244 @@
+# Conformance harness
+
+This repo rebuilds the live "Change your name by deed poll" service. The conformance harness at
+`test/conformance/` measures the rebuild against the reverse-engineered specification in
+`.business_context/MoJ_forms/`.
+
+It is **not** part of `yarn test`. It has its own scripts, it is `node:test`- and Playwright-based
+rather than vitest, and — importantly — **most of it starts red on purpose**. See "Never report a
+blended score" below.
+
+## The five suites
+
+| Script | Suite | Question it answers | Needs a server? | Starts |
+|---|---|---|---|---|
+| `yarn test:conformance:spec` | SPEC GUARD | Do the spec parsers still read `.business_context/MoJ_forms/` correctly? | no | green (13/13) |
+| `yarn test:conformance:parity` | PARITY | Did we rebuild the whole service — every page, field and routing edge? | yes | red |
+| `yarn test:conformance:improvements` | IMPROVEMENTS | Did we fix the 12 named defects and meet the 17 redesign acceptance criteria? | yes | **red, and that is correct** |
+| `yarn test:conformance:integrity` | INTEGRITY | Do the invariants hold — required fields rejected when empty, no minor routed into the adult journey? | yes | red |
+| `yarn test:conformance:a11y` | A11Y | WCAG 2.2 AA, via axe-core in a real browser | manages its own | red |
+| `yarn test:conformance` | all four non-browser suites + scorecard | — | yes | mixed |
+
+`yarn test:conformance` runs SPEC GUARD, PARITY, INTEGRITY and IMPROVEMENTS and prints the
+scorecard. It exits non-zero if a **gating** suite fails (spec guard, parity, integrity). A red
+IMPROVEMENTS score does not fail the run.
+
+## Never average parity and improvements
+
+The spec describes the live service **as-is, including 12 defects we have decided not to
+reproduce**. So "matches the spec" and "is a good build" are different targets, and a blended number
+hides the thing you most need to know.
+
+A build can score **100% parity and 0% improvements**. That does not mean "half done" — it means
+the rebuild is a faithful clone of the defects. Conversely, a build that fixes defects will *lose*
+parity points on the pages it improved, because the captured page and the improved page no longer
+agree. Both numbers are always reported separately, and `report.js` says so in plain words at the
+bottom of every run.
+
+Never quote a single conformance percentage in a status update or a PR description. Quote the
+per-suite numbers.
+
+## Running it
+
+```bash
+# 1. Offline. No server. This must be 13/13 at all times.
+yarn test:conformance:spec
+
+# 2. Fixture mode — serves the 57 captured pages as a stand-in service. This is the
+#    harness's own test: it should score exactly 138/138 parity and 1/29 improvements.
+yarn fixtures                                                # terminal 1, port 3100
+HARNESS_BASE_URL=http://localhost:3100 yarn test:conformance  # terminal 2
+
+# 3. Against this app.
+yarn dev                     # terminal 1, port 3000
+yarn test:conformance        # terminal 2 — HARNESS_BASE_URL defaults to :3000
+
+# 4. Accessibility. Starts its own fixture server unless HARNESS_BASE_URL is set.
+yarn test:conformance:a11y
+HARNESS_BASE_URL=http://localhost:3000 yarn test:conformance:a11y   # against this app
+```
+
+`HARNESS_BASE_URL` defaults to `http://localhost:3000`, which is the port `yarn dev` already serves
+the web app on, so no override is needed for local runs against this repo.
+
+If the target is not running, `report.js` exits 2 and says so rather than reporting 0/138 — an
+absent server and a catastrophically broken build must not look the same.
+
+`CHROMIUM_PATH` overrides the browser executable if `@playwright/test` cannot find one — needed only when
+the installed version expects a chromium the image does not ship. It is not needed once
+`npx playwright install` has run, which is the normal case in this container.
+
+## Fixture mode is how you test the harness
+
+Pointed at the captures, the harness must produce this exact signature:
+
+```
+PARITY         138/138 100%     ← the captures ARE the service
+IMPROVEMENTS     1/29    3%     ← they are the UNIMPROVED service
+```
+
+If parity drops below 138, the harness or the spec is wrong — not the build. If improvements rises
+much above 1, an assertion is passing vacuously. Three real false positives were caught this way
+during development; they are documented under "Known traps" in `test/conformance/README.md`.
+
+## Why it lives at `test/conformance/`
+
+`spec/parse-journey-map.js` resolves the spec as `__dirname/../../../.business_context/MoJ_forms`,
+so the harness must sit exactly two directories below the repo root. Moving it under `e2e-tests/`
+would break that path and require editing the harness.
+
+More fundamentally, it measures the **specification**, not this implementation. It never imports
+application code — it reaches its target purely over HTTP via `HARNESS_BASE_URL`, so the same
+harness can score this app, the `deed_poll_public_web` NestJS prototype, or any future rebuild
+without modification. Do not couple it to this repo.
+
+Port convention: **3000** this app · **3100** fixture mode · **4000** `deed_poll_public_web`.
+
+## It is deliberately not in the validation commands
+
+`yarn lint`, `yarn build` and `yarn test` are the gates that must be green on every commit. The
+conformance suites are an acceptance measure across plans 01–03: parity for pages a plan has not
+implemented yet is *expected* to be red, and failing the build on it would mean no commit could ever
+pass. Progress is tracked by watching the scorecard move, not by a pass/fail gate.
+
+`yarn test` does not pick the harness up: `turbo test` runs per-workspace scripts and root `test/`
+is not a workspace. `test/conformance/**` is additionally excluded in `vitest.config.ts` so that a
+stray root `vitest` cannot try to run the Playwright a11y spec, whose filename matches vitest's
+default glob.
+
+## Deliberate divergences from the spec
+
+A page that this build consciously does **not** serve keeps its parity row, and that row stays red.
+Parity is blind to quality by design, so it cannot tell "we forgot" from "we replaced it on purpose";
+the reason has to be written down.
+
+### `/ajnationalityact` is not served
+
+The captured page asks the applicant to classify themselves under the British Nationality Act 1981 by
+picking a section from a list of five. `NAT-1` forbids exactly that, and the spec itself flags it as
+"the highest-risk comprehension point in the whole service" (`journey-map.md` §6).
+
+Plan 01 task 5 replaced it with seven pages that ask facts an applicant can answer and derive the
+section server-side: `/naturalisation`, `/placeofbirth`, `/dateofbirth`, `/parentstatusatbirth`,
+`/britishcitizen`, `/citizenshipsection` and `/cannot-use-this-service`. None of those is in the
+spec's §3 inventory, so none of them earns a parity row — they are measured by `NAT-1`..`NAT-8` in
+the improvements suite instead.
+
+The consequence to expect in the scorecard:
+
+- **Parity `P-17`, `P-17h` and `F-38`/`F-39` stay red.** `/ajnationalityact` returns 404.
+- **`J-adult-own-name` and `J-minor` stay red**, because both journey orderings list that page.
+- **Integrity `I-1` passes**, because the escape hatch it probes for cannot exist on a page that is
+  not served.
+
+The mapping the derivation uses is the prototype's, and it is **not legally validated** — see
+`libs/deed-poll-journey/src/journey/citizenship-derivation.ts`. Nothing in this repo asserts that a
+given date and place yields the legally correct section, and `NAT-4` (letting an applicant challenge
+a derived section) and `NAT-5` (exposing provenance for inspection) are still red: the provenance is
+recorded on the journey, but no read-only case-state endpoint exposes it yet.
+
+### `C-25` cannot pass: check-answers has nothing to summarise for a new session
+
+`C-25` asserts that `/check-answers` renders at least one summary row, from a **fresh session** that
+has answered nothing. This build's summary shows the answers the applicant has actually given, so a
+session with no answers correctly shows none — and the page says so, with a link to the first question.
+
+Fabricating rows to satisfy the assertion would mean showing someone a summary of answers they have not
+given, which is the opposite of what the pattern is for. The row set is measured instead by
+`check-answers.test.ts` in `apps/web`, which walks a complete adult own-name journey and asserts all 17
+rows the captured summary has, in order. `C-25` stays red.
+
+Every other parity row for the shared tail is green: `P-22`…`P-25` and `C-22`…`C-24` cover
+`/ajconsent`, `/submittersemailaddress`, `/contacttelephonenumber` and `/check-answers` itself.
+
+### The session times out at 24 minutes, but says nothing before it does
+
+`journey-map.md` §1 lists a session-timeout warning as **global page furniture**: a
+`govuk-warning-text` banner naming an absolute wall-clock time, plus a `govuk-timeout-warning` modal with
+`data-minutes-idle-timeout="24"`, `data-minutes-modal-visible="5"` and `data-url-redirect="/session/reset"`.
+
+Plan 01 task 11 implements the **timeout** — `apps/web/src/security/session.ts`, 24 minutes, rolling, so
+the clock runs from the last request — and none of the furniture. Nothing warns the applicant, and
+`/session/reset` is not served (the spec records it as uncaptured, so there is nothing to port it from).
+
+Two consequences, both deliberate and neither measured by the suites, which only look at the pages the
+spec inventories:
+
+- **The furniture is missing from every page.** It belongs with the rest of the shared layout work, not
+  with the cookie policy that makes the timeout real.
+- **WCAG 2.2.1 Timing Adjustable is at risk.** A time limit with no warning and no way to extend it
+  relies on the "essential exception", and a service holding someone's name, address and date of birth in
+  a session has a decent case for it — but the captured service chose to warn instead, and so should this
+  one. The warning is the accessible answer; the timeout without it is the smaller half of the change.
+
+### D9 and D10 — one half of each pair is still unbuilt
+
+Both defects are about two rows on the summary being indistinguishable, and each pair straddles a
+journey plan 02 has not built yet:
+
+- **`D1` is now green.** `/contacttelephonenumber` renders `type="tel"` with `autocomplete="tel"` and
+  no numeric rule.
+- **`D10` passes, but not yet on the evidence that matters.** The test returns early when
+  `/legalrepresentative` is not served, so nothing is being compared. The fix is in place — the two
+  email rows carry distinct labels in `apps/web/src/pages/(journey)/check-answers.ts` — and the
+  assertion becomes real when plan 02 builds that branch.
+- **`D9` stays red.** It asserts against the **minor** check-answers page, which needs the minor
+  journey. The label for the minor's declaration is already written, next to the one it has to be
+  distinguishable from.
+
+## Changing the spec
+
+The parity and improvements suites are **generated** from the markdown, so they grow automatically —
+but the guard fails first, deliberately, so that a spec edit is never accidental:
+
+1. Add the page, field or defect to the relevant table in `.business_context/MoJ_forms/journey-map.md`.
+2. Run `yarn test:conformance:spec`. It fails, naming the count that moved.
+3. Update `EXPECTED` in `test/conformance/spec/spec-guard.test.js`.
+4. New defects take the next free id (`D13`…). **Never renumber** — ids are referenced by tests.
+
+## What is not measured
+
+Declared rather than hidden; `report.js` prints these on every run.
+
+- The post-submission confirmation page — never captured, so its reference format and timescales
+  cannot be checked against the spec. `/confirmation` is designed to the GOV.UK confirmation-page
+  pattern and **states no timescale**: §7's open question 1 asks what the page shows, including the
+  expected wait, and it is unanswered, so a wait time here would be a promise the service has not made.
+- **The whole payment leg.** `journey-map.md` mentions no fee, no card page and no payment at all: the
+  capture stops at check-answers. `/pay`, `/payment-return`, `/payment-pending`, `/payment-failed` and
+  `/confirmation` are therefore designed against the GOV.UK Pay integration pattern rather than ported,
+  they earn no parity rows, and nothing in the conformance suites exercises them. They are measured by their own
+  page tests and by the e2e specs (plan 01 task 10), which walk a payment that succeeds immediately, one
+  still pending when the applicant returns, and one that fails and is retried — all against the mock API.
+- **One WCAG rule, on one page.** `/payment-pending` carries a `<meta http-equiv="refresh">`, which
+  axe-core's `meta-refresh` rule fails as WCAG 2.2.1. It is the only exclusion in the e2e accessibility
+  gate (`expectNoAccessibilityViolations(page, "/payment-pending", ["meta-refresh"])`) and the only rule
+  this service knowingly fails. The reasoning is in `apps/web/src/pages/(payment)/payment-pending.ts`:
+  nothing here is a time limit on the applicant's own input, the wait is capped at `MAX_PAYMENT_CHECKS`
+  after which the refresh stops, and the manual "Check your payment again" link means the page works with
+  the refresh blocked or ignored — the e2e spec exercises that link rather than the refresh. **Confirm this
+  with an accessibility auditor before assessment**; the alternative is dropping the auto-refresh and
+  leaving only the link, which costs nothing but convenience.
+- Error-state copy for every field.
+- The save-for-later resume flow.
+- Server-side rejection of a disallowed upload MIME type — `report.js` still lists this, but it is
+  now covered: `I-6` and `I-7` upload a `.exe` and an oversized file for real. The line in
+  `report.js` is stale rather than true.
+- Whether a derived citizenship section is **legally correct**. Both redesign documents state the
+  legal mapping is unvalidated, so the acceptance criteria assert structure only.
+- **WCAG 2.5.8 Target Size, in the harness's `a11y` layer.** `pages.spec.ts` asks axe-core for the
+  `wcag22aa` tag, and `target-size` — the only rule carrying that tag — ships **disabled**, so asking
+  for the tag alone runs no rule at all. The layer therefore reports a clean 2.2 AA pass for the
+  captured service without having measured the one criterion 2.2 added that it can fail. Left as it is
+  because the harness measures the spec and is not rewritten (plan 01 task 1); the criterion is
+  measured on **this build** instead, by `e2e-tests/tests/deed-poll/accessibility.ts`, which enables the
+  rule explicitly. All 25 captured pages fail 24px targets, so passing it is an improvement on the
+  original rather than a regression being held off — which is why it is asserted on the rebuild and not
+  on the fixtures.
+
+## Run artefacts
+
+`report.js` writes `test/conformance/last-run.json` and the a11y config writes
+`test/conformance/a11y-results.json`. Both are gitignored: their contents depend entirely on which
+target `HARNESS_BASE_URL` pointed at, so a committed fixture-mode run would misreport this app's
+score. The timestamp is intentionally omitted from `last-run.json` so two local runs diff cleanly.

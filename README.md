@@ -1,46 +1,30 @@
-# HMCTS Express Monorepo Template
+# deed-poll-web
 
-Production-ready Node.js starter with cloud-native capabilities for building HMCTS digital services using Express.js, TypeScript and GOV.UK Design System.
+The public-facing **"Change your name by deed poll"** service. Express 5 + Nunjucks + GOV.UK Design
+System, on the [HMCTS Express monorepo template](https://github.com/hmcts/expressjs-monorepo-template).
 
 ## 🚀 Overview
 
-This template provides everything you need to create accessible, secure, and scalable applications that meet GDS and HMCTS standards.
+This app rebuilds the live MoJ Forms deed-poll service against a reverse-engineered spec of it
+(`.business_context/MoJ_forms/` — 25 pages, 43 fields, 11 routing edges), fixing the recorded defects
+rather than reproducing them. Progress against the spec is measured by a conformance harness, not by
+judgement — see [`docs/conformance.md`](docs/conformance.md).
 
-## 📋 Using This Template
+**It holds no database.** Journey answers live in the session until submission; persistence, fee
+resolution and payment state belong to `deed-poll-api`, which **does not exist yet**. The contract is
+defined here in [`libs/deed-poll-api-client/openapi.yaml`](libs/deed-poll-api-client/openapi.yaml) and an
+in-memory mock stands in for it locally and in tests.
 
-This monorepo will contain all your apps, libraries, and infrastructure for your HMCTS service.
+| Where to look | For |
+|---|---|
+| [`docs/plans/01-walking-skeleton.md`](docs/plans/01-walking-skeleton.md) | The architecture decisions and what is built so far |
+| [`docs/conformance.md`](docs/conformance.md) | How the rebuild is measured, and what is deliberately not measured |
+| [`docs/external-dependencies.md`](docs/external-dependencies.md) | Environment variables, and everything blocked on someone outside the team |
+| [`docs/upstream-fixes.md`](docs/upstream-fixes.md) | Fixes made to `@hmcts-cft/*` template libs, for upstreaming |
+| [`.claude/rules/frontend.md`](.claude/rules/frontend.md) | How to add a journey page |
 
-### Naming Convention
-
-- **Team name**: Your HMCTS service (e.g., CaTH, Divorce, Civil)
-- **Product name**: The specific product/service (e.g., Possessions, Money-Claims)
-- If the product encompasses the whole service, use "Service"
-
-**Examples:**
-- Team: CaTH, Product: Service → `cath-service`
-- Team: Civil, Product: Money-Claims → `civil-money-claims`
-
-### Setup Steps
-
-1. **Run the initialization script**:
-```bash
-./.github/scripts/init.sh
-```
-
-The script will:
-- Prompt for your team name (e.g., `CaTH`)
-- Prompt for your product name (e.g., `Service`)
-- Replace all template values throughout the codebase
-- Rebuild the yarn lockfile
-- Run tests to verify everything works
-- Remove itself after completion
-
-3. **Review and commit**:
-```bash
-git add .
-git commit -m "Initialize from template"
-git push
-```
+The applicant journey starts at <http://localhost:3000/journeytype>. `/` is still the template's feature
+landing page.
 
 ## ✨ Key Features
 
@@ -80,26 +64,37 @@ A lightweight file-system router for Express applications, inspired by Next.js r
 ## Project Structure
 
 ```
-expressjs-monorepo-template/
+deed-poll-web/
 ├── apps/                       # Deployable applications
-│   ├── api/                    # REST API server (Express 5.x)
+│   ├── api/                    # REST API server (Express 5.x) — template example
 │   ├── crons/                  # Cron jobs
-│   ├── postgres/               # Migration runner + Prisma S
-│   └── web/                    # Web frontend (Express 5.x + Nunjucks)
+│   ├── postgres/               # Migration runner + Prisma Studio — template example
+│   └── web/                    # The deed-poll service (Express 5.x + Nunjucks)
+│       └── src/
+│           ├── api/            # deed-poll-api configuration (base URL, timeout)
+│           ├── journey/        # Express glue for journey pages — createJourneyPage, page copy
+│           ├── payment/        # Fee, payment hand-over, status and destination
+│           ├── security/       # CSRF, session, rate limit, multipart parsing
+│           ├── submission/     # Create + submit the application, double-submit latch
+│           └── pages/          # Routes (simple-router): (journey)/ (payment)/ (errors)/ (components)/
 ├── libs/                       # Modular packages (explicitly registered)
+│   ├── deed-poll-journey/      # Journey engine: page definitions, validation, branching, summary
+│   ├── deed-poll-api-client/   # openapi.yaml, the one adapter, and the in-memory mock
 │   ├── cloud-native-platform/  # Cloud Native Platform features
-│   ├── express-gov-uk-starter/ # GOV.UK Frontend integration
-│   ├── postgres-prisma/        # Database client (Prisma)
+│   ├── express-govuk-starter/  # GOV.UK Frontend integration
+│   ├── postgres-prisma/        # Database client (Prisma) — template example, unused here
 │   ├── simple-router/          # Simple Router features
 │   └── [your-module]/          # Your feature modules
 │       └── src/
 │           ├── pages/          # Page routes (imported in web app)
 │           ├── routes/         # API routes (imported in API app)
-│           ├── prisma/         # Prisma schema
 │           ├── locales/        # Translations (loaded by govuk-starter)
 │           └── assets/         # Module assets (compiled by vite)
 ├── e2e-tests/                  # End-to-end tests (Playwright)
-├── docs/                       # Documentation and ADRs
+├── test/conformance/           # Conformance harness (node:test). DO NOT MOVE — it resolves
+│                               # .business_context/MoJ_forms relative to the repo root
+├── .business_context/          # The reverse-engineered spec of the live service. DO NOT MOVE
+├── docs/                       # Documentation, plans and ADRs
 ├── helm/                       # Helm charts for Kubernetes deployment
 └── package.json                # Root configuration
 ```
@@ -126,9 +121,11 @@ yarn dev
 
 | Service | URL | Description |
 |---------|-----|-------------|
-| Web Application | http://localhost:3000 | Main web interface with GOV.UK styling |
-| API Server | http://localhost:3001 | REST API backend |
-| Prisma Studio | http://localhost:5555 | Database management UI |
+| Web Application | http://localhost:3000 | The deed-poll service. Journey starts at `/journeytype` |
+| deed-poll-api mock | http://localhost:3200 | In-memory implementation of `libs/deed-poll-api-client/openapi.yaml`. Started by `yarn dev`, or on its own with `yarn mock:api` |
+| Conformance fixtures | http://localhost:3100 | Serves the captured pages. Started with `yarn fixtures` |
+| API Server | http://localhost:3001 | REST API backend — template example, not part of the deed-poll service |
+| Prisma Studio | http://localhost:5555 | Database management UI — template example; this service has no database |
 
 
 ## 📦 Development
@@ -143,6 +140,20 @@ yarn dev                        # Start all services concurrently
 yarn test                       # Run all tests across workspaces
 yarn test:e2e                   # Playwright E2E tests
 yarn test:coverage              # Generate coverage report
+
+# Conformance — measures this rebuild against the captured spec. NOT part of `yarn test`, and most
+# suites start red by design: a build can score 100% parity and 0% improvements, meaning it faithfully
+# cloned the defects. Never quote a blended score. See docs/conformance.md
+yarn test:conformance           # Full report (needs the app running)
+yarn test:conformance:spec      # Spec parsers vs .business_context/MoJ_forms — 13/13, no app needed
+yarn test:conformance:parity    # Does the rebuild match the captured pages?
+yarn test:conformance:improvements  # Are the recorded defects fixed?
+yarn test:conformance:integrity # Server-side rules a crafted request cannot get past
+yarn test:conformance:a11y      # Axe over the captured page list
+yarn fixtures                   # Serve the captured pages on :3100
+
+# The deed-poll-api mock (also started by `yarn dev`)
+yarn mock:api                   # Port 3200. DEED_POLL_API_MOCK_SCENARIO picks a fixture set
 
 # Code Quality
 yarn lint:fix                    # Run Biome linter
@@ -308,7 +319,8 @@ Each handler imports its lib's domain functions directly (`import { … } from "
 |------|------|----------|---------|
 | **Unit Tests** | Vitest | Co-located `*.test.ts` | Business logic validation |
 | **E2E Tests** | Playwright | `e2e-tests/` | User journey validation |
-| **Accessibility Tests** | Axe-core + Playwright | `e2e-tests/` | WCAG 2.1 AA compliance |
+| **Accessibility Tests** | Axe-core + Playwright | `e2e-tests/` | WCAG 2.2 AA compliance, `target-size` included |
+| **Conformance** | node:test + Playwright | `test/conformance/` | Measures the rebuild against `.business_context/MoJ_forms/`. Not part of `yarn test`; most suites start red by design — never quote a blended score. See [`docs/conformance.md`](docs/conformance.md) |
 
 ```bash
 # Run specific test suites

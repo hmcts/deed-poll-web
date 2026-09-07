@@ -175,27 +175,27 @@ resource "azurerm_key_vault_secret" "app_insights_connection_string" {
 ## Helm Chart Patterns
 
 ### Umbrella Chart Structure
-This repo uses an umbrella chart pattern where the root chart (`helm/expressjs-monorepo-template/`) references subchart dependencies in `apps/*/helm/`:
+This repo uses an umbrella chart pattern where the root chart (`helm/deed-poll-web/`) references subchart dependencies in `apps/*/helm/`:
 
 ```yaml
-# helm/expressjs-monorepo-template/Chart.yaml
+# helm/deed-poll-web/Chart.yaml
 apiVersion: v2
-name: expressjs-monorepo-template
+name: deed-poll-web
 description: Umbrella chart for deploying all services
 type: application
 version: 0.0.1
 annotations:
-  team: dtsse  # Used for namespace and release naming
+  team: deed-poll  # Used for namespace and release naming
 dependencies:
-  - name: expressjs-monorepo-template-web
+  - name: deed-poll-web-web
     version: 0.0.1
     repository: "file://../../apps/web/helm"
     condition: web.enabled
-  - name: expressjs-monorepo-template-api
+  - name: deed-poll-web-api
     version: 0.0.1
     repository: "file://../../apps/api/helm"
     condition: api.enabled
-  - name: expressjs-monorepo-template-crons
+  - name: deed-poll-web-crons
     version: 0.0.1
     repository: "file://../../apps/crons/helm"
     condition: crons.enabled
@@ -233,13 +233,13 @@ dependencies:
 nodejs:
   releaseNameOverride: "{{ .Release.Name }}-web"
   applicationPort: 3000
-  aadIdentityName: dtsse
-  ingressHost: expressjs-monorepo-template-web.{{ .Values.global.environment }}.platform.hmcts.net
-  image: 'hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-web:latest'
+  aadIdentityName: deed-poll
+  ingressHost: deed-poll-web-web.{{ .Values.global.environment }}.platform.hmcts.net
+  image: 'hmctsprod.azurecr.io/deed-poll/deed-poll-web-web:latest'
   environment:
-    REDIS_URL: 'redis://dtsse-{{ .Values.global.environment }}.redis.cache.windows.net:6379'
+    REDIS_URL: 'redis://deed-poll-{{ .Values.global.environment }}.redis.cache.windows.net:6379'
   keyVaults:
-    dtsse:
+    deed-poll:
       secrets:
         - name: ExpressJsAppInsightsConnectionString
           alias: APPLICATION_INSIGHTS_CONNECTION_STRING
@@ -261,10 +261,10 @@ web:
 api:
   enabled: true
 
-expressjs-monorepo-template-web:
+deed-poll-web-web:
   nodejs:
-    image: "hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-web:${WEB_IMAGE}"
-    ingressHost: "${TEAM_NAME}-expressjs-monorepo-template-web.${ENVIRONMENT}.platform.hmcts.net"
+    image: "hmctsprod.azurecr.io/deed-poll/deed-poll-web-web:${WEB_IMAGE}"
+    ingressHost: "${TEAM_NAME}-deed-poll-web-web.${ENVIRONMENT}.platform.hmcts.net"
     secrets:
       POSTGRES_HOST:
         secretRef: postgres
@@ -282,9 +282,9 @@ redis:
 global:
   environment: preview
 
-expressjs-monorepo-template-web:
+deed-poll-web-web:
   nodejs:
-    image: "hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-web:${WEB_IMAGE}"
+    image: "hmctsprod.azurecr.io/deed-poll/deed-poll-web-web:${WEB_IMAGE}"
     ingressHost: "${TEAM_NAME}-{{ .Release.Name }}-web.preview.platform.hmcts.net"
     environment:
       REDIS_URL: "redis://{{ .Release.Name }}-redis-master:6379"
@@ -292,7 +292,7 @@ expressjs-monorepo-template-web:
 # Preview-only dependencies (ephemeral)
 postgresql:
   enabled: true
-  flexibleserver: dtsse-preview
+  flexibleserver: deed-poll-preview
 redis:
   enabled: true
   architecture: standalone
@@ -456,10 +456,10 @@ kubectl rollout status deployment/<app-name> -n <namespace>
 kubectl rollout restart deployment/<app-name> -n <namespace>
 
 # Helm Commands (monorepo pattern)
-helm dependency update helm/expressjs-monorepo-template
-helm dependency build helm/expressjs-monorepo-template
-helm template helm/expressjs-monorepo-template -f helm/expressjs-monorepo-template/values.template.yaml
-helm lint helm/expressjs-monorepo-template
+helm dependency update helm/deed-poll-web
+helm dependency build helm/deed-poll-web
+helm template helm/deed-poll-web -f helm/deed-poll-web/values.template.yaml
+helm lint helm/deed-poll-web
 helm list -n <namespace>
 helm history <release-name> -n <namespace>
 helm rollback <release-name> <revision> -n <namespace>

@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:18-alpine
-    container_name: dtsse-postgres
+    container_name: deed-poll-postgres
     environment:
       POSTGRES_USER: hmcts
       POSTGRES_HOST_AUTH_METHOD: trust
@@ -19,7 +19,7 @@ services:
 
   redis:
     image: redis:8-alpine
-    container_name: dtsse-redis
+    container_name: deed-poll-redis
     ports:
       - "6379:6379"
     volumes:

@@ -7,7 +7,7 @@
     "url": "redis://localhost:6379"
   },
   "gtm": {
-    "containerId": "GTM-XXXXXX",
+    "containerId": "",
     "enabled": false
   },
   "dynatrace": {
@@ -15,7 +15,7 @@
     "enabled": false
   },
   "applicationInsights": {
-    "serviceName": "expressjs-monorepo-template-web",
+    "serviceName": "deed-poll-web-web",
     "connectionString": "InstrumentationKey=your-instrumentation-key;IngestionEndpoint=https://dc.services.visualstudio.com/",
     "enabled": false
   }

@@ -74,4 +74,4 @@ Promote Stage:   Package umbrella chart as 0.0.1-{sha}
 
 - **Registry**: `hmctsprod.azurecr.io`
 - **Image Format**: `{team}/{app-name}:{tag}`
-- **Chart Format**: `oci://hmctsprod.azurecr.io/helm/expressjs-monorepo-template:{version}`
+- **Chart Format**: `oci://hmctsprod.azurecr.io/helm/deed-poll-web:{version}`

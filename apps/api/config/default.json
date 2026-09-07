@@ -1,7 +1,7 @@
 {
   "port": 3001,
   "applicationInsights": {
-    "serviceName": "expressjs-monorepo-template-api",
+    "serviceName": "deed-poll-web-api",
     "connectionString": "InstrumentationKey=your-instrumentation-key;IngestionEndpoint=https://dc.services.visualstudio.com/",
     "enabled": false
   }

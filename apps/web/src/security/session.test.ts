@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { IDLE_TIMEOUT_MINUTES, sessionSettings } from "./session.js";
+
+const SECRET = "a-real-secret-from-the-key-vault";
+
+describe("sessionSettings", () => {
+  it("should keep the session cookie away from script, and from cross-site POSTs", () => {
+    const settings = sessionSettings(SECRET);
+
+    expect(settings.cookie).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/" });
+  });
+
+  it("should mark the cookie secure only where the service is served over HTTPS", () => {
+    // A `secure` cookie is never returned over plain HTTP, so setting it locally would make every page a
+    // new session — which looks like a broken service rather than a misconfigured one.
+    expect(sessionSettings(SECRET, true).cookie?.secure).toBe(true);
+    expect(sessionSettings(SECRET, false).cookie?.secure).toBe(false);
+  });
+
+  it("should time a session out 24 minutes after the last request, as the captured service does", () => {
+    const settings = sessionSettings(SECRET);
+
+    expect(IDLE_TIMEOUT_MINUTES).toBe(24);
+    expect(settings.cookie?.maxAge).toBe(24 * 60 * 1000);
+    // Rolling is what makes it an IDLE timeout: without it the 24 minutes run from the first page and an
+    // applicant is thrown out mid-journey however busy they have been.
+    expect(settings.rolling).toBe(true);
+  });
+
+  it("should not store a session for someone who has answered nothing", () => {
+    const settings = sessionSettings(SECRET);
+
+    expect(settings.saveUninitialized).toBe(false);
+    expect(settings.resave).toBe(false);
+  });
+
+  it("should refuse to start a deployed service with a secret published in this repository", () => {
+    expect(() => sessionSettings("session-secret", true)).toThrow(/SESSION_SECRET/);
+    expect(() => sessionSettings("default-secret-change-in-production", true)).toThrow(/SESSION_SECRET/);
+    expect(() => sessionSettings("", true)).toThrow(/SESSION_SECRET/);
+  });
+
+  it("should allow the placeholder secret outside production, where nothing is at risk", () => {
+    expect(() => sessionSettings("session-secret", false)).not.toThrow();
+  });
+
+  it("should pass the given secret through, so the key vault value is what signs the cookie", () => {
+    expect(sessionSettings(SECRET, true).secret).toBe(SECRET);
+  });
+});

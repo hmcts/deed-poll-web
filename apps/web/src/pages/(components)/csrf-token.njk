@@ -1,0 +1,11 @@
+{#
+  The CSRF token, as a hidden field. Every posting form in this app includes this and nothing else —
+  `security/csrf-forms.test.ts` fails the build if one does not.
+
+  `_csrf` is the field name `security/csrf.ts` reads, and the name the conformance harness looks for when
+  it carries a token forward from a GET (`test/conformance/client.js`), so a form that includes this is
+  postable by the harness without the harness knowing anything about this app.
+
+  A template with no page file, and in a route group, so `simple-router` gives it no URL.
+#}
+<input type="hidden" name="_csrf" value="{{ csrfToken }}">

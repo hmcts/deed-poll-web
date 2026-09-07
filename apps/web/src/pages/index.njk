@@ -3,18 +3,18 @@
 {% block backLink %}{% endblock %}
 
 {% block page_content %}
-  <div class="govuk-panel govuk-panel--confirmation" style="background-color: #1d70b8; margin-bottom: 40px;">
-    <h1 class="govuk-panel__title" style="font-size: 48px;">
+  <div class="govuk-panel govuk-panel--confirmation app-hero">
+    <h1 class="govuk-panel__title app-hero__title">
       {{ title }}
     </h1>
-    <div class="govuk-panel__body" style="font-size: 24px; margin-top: 15px;">
+    <div class="govuk-panel__body app-hero__body">
       {{ subtitle }}
     </div>
   </div>
 
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-full">
-      <p class="govuk-body-l" style="text-align: center;">{{ intro }}</p>
+      <p class="govuk-body-l govuk-!-text-align-centre">{{ intro }}</p>
     </div>
   </div>
 
@@ -58,7 +58,7 @@
       <div class="govuk-grid-row">
         {% for feature in simpleRouterFeatures %}
           <div class="govuk-grid-column-one-half govuk-!-margin-bottom-4">
-            <div class="govuk-!-padding-3" style="border-left: 4px solid #1d70b8; background-color: #f8f8f8;">
+            <div class="govuk-!-padding-3 app-card">
               <h3 class="govuk-heading-s govuk-!-margin-bottom-1">{{ feature.name }}</h3>
               <p class="govuk-body-s">{{ feature.description }}</p>
             </div>
@@ -92,7 +92,7 @@
           <ol class="govuk-list govuk-list--number govuk-list--spaced">
             {% for step in gettingStartedSteps %}
               <li>
-                {{ step.text }} <code style="background-color: #f3f2f1; padding: 2px 6px; border-radius: 3px; font-family: monospace; font-size: 16px; white-space: nowrap;">{{ step.code }}</code>
+                {{ step.text }} <code class="app-code">{{ step.code }}</code>
               </li>
             {% endfor %}
           </ol>

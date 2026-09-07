@@ -1,7 +1,9 @@
-{% if gtm and gtm.containerId %}
+{# `hidden` rather than Google's `style="display:none;visibility:hidden"`: a CSP without
+   `'unsafe-inline'` drops the style attribute, and `hidden` hides a 0x0 tracking frame just as well. #}
+{% if gtm and gtm.enabled and gtm.containerId %}
   <!-- Google Tag Manager (noscript) -->
   <noscript><iframe src="https://www.googletagmanager.com/ns.html?id={{ gtm.containerId }}"
-            height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+            height="0" width="0" hidden></iframe></noscript>
   <!-- End Google Tag Manager (noscript) -->
 {% endif %}
 

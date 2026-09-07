@@ -56,6 +56,15 @@ describe("configureAssets", () => {
       expect(env.addGlobal).toHaveBeenCalledWith("index_css", "/src/assets/css/index.scss");
     });
 
+    it("should tell the layouts vite is serving, so they ask for its dev client", async () => {
+      await configureAssets(app, env, {
+        entries: { index_js: "/src/assets/js/index.ts" },
+        viteConfigFile: "/path/to/vite.config.ts"
+      });
+
+      expect(env.addGlobal).toHaveBeenCalledWith("viteEnabled", true);
+    });
+
     it("should mount static routes for govuk fonts and images", async () => {
       const useSpy = vi.spyOn(app, "use");
 
@@ -100,6 +109,14 @@ describe("configureAssets", () => {
 
       expect(env.addGlobal).toHaveBeenCalledWith("index_js", "/assets/js/index-abc.js");
       expect(env.addGlobal).toHaveBeenCalledWith("index_css", "/assets/css/index-def.css");
+    });
+
+    // `dev:nowatch` serves built assets with NODE_ENV unset, so a dev-client tag keyed on NODE_ENV would
+    // be emitted with nothing to serve it — a 404 on every page of the end-to-end run.
+    it("should tell the layouts vite is not serving, whatever NODE_ENV says", async () => {
+      await configureAssets(app, env, { distPath: "/app/dist" });
+
+      expect(env.addGlobal).toHaveBeenCalledWith("viteEnabled", false);
     });
   });
 });

@@ -104,8 +104,8 @@ Configure via Flux/ArgoCD to:
 nodejs:
   releaseNameOverride: "{{ .Release.Name }}-postgres"
   applicationPort: 5555  # Health proxy port (proxies to Studio on 5556)
-  image: hmctsprod.azurecr.io/dtsse/expressjs-monorepo-template-postgres:latest
-  ingressHost: expressjs-monorepo-template-postgres.{{ .Values.global.environment }}.platform.hmcts.net
+  image: hmctsprod.azurecr.io/deed-poll/deed-poll-web-postgres:latest
+  ingressHost: deed-poll-web-postgres.{{ .Values.global.environment }}.platform.hmcts.net
   # Uses default HTTP health checks provided by nodejs chart
 ```
 
@@ -135,7 +135,7 @@ https://<team>-<release>-postgres.preview.platform.hmcts.net
 
 For example:
 ```
-https://dtsse-pr-123-postgres.preview.platform.hmcts.net
+https://deed-poll-pr-123-postgres.preview.platform.hmcts.net
 ```
 
 ### Production Environments

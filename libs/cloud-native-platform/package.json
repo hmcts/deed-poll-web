@@ -5,11 +5,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hmcts/expressjs-monorepo-template.git",
+    "url": "git+https://github.com/hmcts/deed-poll-web.git",
     "directory": "libs/cloud-native-platform"
   },
-  "homepage": "https://github.com/hmcts/expressjs-monorepo-template/tree/master/libs/cloud-native-platform#readme",
-  "bugs": "https://github.com/hmcts/expressjs-monorepo-template/issues",
+  "homepage": "https://github.com/hmcts/deed-poll-web/tree/master/libs/cloud-native-platform#readme",
+  "bugs": "https://github.com/hmcts/deed-poll-web/issues",
   "type": "module",
   "files": [
     "dist",

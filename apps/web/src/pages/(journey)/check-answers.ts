@@ -1,0 +1,208 @@
+import { answerGroups, CITIZENSHIP_SECTION_ROW, getJourney, getPageData, type JourneyState, journeyStatus } from "@hmcts/deed-poll-journey";
+import { createJourneyPage, renderJourneyPage } from "../../journey/journey-page.js";
+import { regenerateSession } from "../../security/regenerate-session.js";
+import { submitJourney } from "../../submission/submit-application.js";
+
+const ID = "check-answers";
+
+/** The Submit button's id, so an error summary that has no field to point at can point at it. */
+const SUBMIT_BUTTON_ID = "submit";
+
+/**
+ * Row labels, and the two defects they exist to fix.
+ *
+ * The labels are the captured summary's, verbatim
+ * (`.business_context/MoJ_forms/journey-map.md` §6 and the `Step_14_CYA` capture) — with two exceptions:
+ *
+ *   - **D9** — the captured row for `/ajconsent` reads "Declaration", and a minor application shows a
+ *     second row also reading "Declaration" for the declaration made on the minor's behalf. Two rows
+ *     with one label cannot be told apart, so each says what it declares.
+ *   - **D10** — the legal-rep and on-behalf branches collect two email addresses and the captured
+ *     summary labels both "Email address". Each says whose it is.
+ *
+ * The other half of each pair — the representative's email and the minor's declaration — is labelled
+ * here even though plan 02 builds those journeys. The pair IS the fix, and a label added later, next to
+ * the row it has to be distinguishable from, is a label chosen without the comparison in front of you.
+ * Every other plan-02 row arrives with its page; an unlabelled row falls back to its field name, which
+ * is visible and wrong, and `should label every row it shows` fails on it.
+ */
+const en = {
+  title: "Check your answers",
+  rows: {
+    journeytype_radios_1: "Are you changing the name of an adult or a minor?",
+    ajyourself_radios_1: "Are you applying to change your own name?",
+    ajnewname_text_1: "Applicant's new forenames",
+    ajnewname_text_2: "Applicant's new middle names (optional)",
+    ajnewname_text_3: "Applicant's new surname",
+    ajoldname_text_1: "Applicant's old forenames",
+    ajoldname_text_2: "Applicant's old middle names (optional)",
+    ajoldname_text_3: "Applicant's old surname",
+    applicantsaddress_address_1: "Applicant's address",
+    ajcurrentstatus_radios_1: "Applicant's legal marital status",
+    ajnationality_radios_1: "Applicant's nationality",
+    naturalisation_radios_1: "Certificate of naturalisation or registration",
+    placeofbirth_select_1: "Country of birth",
+    dateofbirth_date_1: "Date of birth",
+    parentstatusatbirth_radios_1: "Parent's status when the applicant was born",
+    britishcitizen_radios_1: "British citizenship",
+    [CITIZENSHIP_SECTION_ROW]: "Section of the British Nationality Act 1981",
+    ajuploadsupporting_multiupload_1: "Supporting documents",
+    // D9: each declaration says what it declares, so the two cannot be confused on a minor application.
+    ajconsent_checkboxes_1: "Declaration that the information given is true",
+    onbehalfofminordeclaration_checkboxes_1: "Declaration made on behalf of the minor",
+    // D10: each email address says whose it is, so the two can be told apart on the branches that
+    // collect both.
+    submittersemailaddress_email_1: "Email address for correspondence",
+    legalrepresentative_email_1: "Your email address, for queries about the application",
+    contacttelephonenumber_number_1: "Contact number"
+  },
+  // `<h2>` groupings exactly as the captured summary has them: most pages get none, which is why early
+  // rows sit under no heading at all. Faithful rather than tidied — the grouping is not a listed defect.
+  sections: {
+    ajnewname: "Applicant's new name in full",
+    ajoldname: "Applicant's old name in full",
+    ajnationality: "Applicant's nationality"
+  },
+  change: "Change",
+  changeVisuallyHidden: (label: string) => `Your answer for ${label}`,
+  notProvided: "Not provided",
+  confirmed: "Confirmed",
+  undeterminedSection: "To be checked by a caseworker",
+  months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  sendHeading: "Now send your application",
+  sendBody: "By submitting this application you confirm that the details you are providing are correct to the best of your knowledge.",
+  submitButton: "Submit",
+  incomplete: "You still have questions to answer before you can send this application.",
+  incompleteLink: "Answer the remaining questions",
+  blockers: {
+    incomplete: "You have not answered every question. Answer the remaining questions before sending this application.",
+    "no-citizenship-section":
+      "We have not worked out which section of the British Nationality Act 1981 applies to you. Answer the citizenship questions before sending this application."
+  },
+  // Failures are described by KIND, not by repeating what the API said: its messages are for logs and
+  // are only ever in English, and this page has to read in the applicant's language.
+  failures: {
+    validation: "There is a problem with the answers given. Check your answers and try again.",
+    "not-found": "We could not find this application. Start again to send it.",
+    conflict: "This application has already been sent. Check your email for the reference number.",
+    unavailable: "We could not send your application because the service is unavailable. Try again in a few minutes. Your answers have been saved.",
+    timeout: "We could not send your application in time. Try again in a few minutes. Your answers have been saved.",
+    "invalid-response": "We could not send your application because of a technical problem. Try again in a few minutes.",
+    unknown: "We could not send your application. Try again in a few minutes. Your answers have been saved."
+  }
+};
+
+const cy: typeof en = {
+  title: "Gwiriwch eich atebion",
+  rows: {
+    journeytype_radios_1: "A ydych yn newid enw oedolyn neu blentyn dan oed?",
+    ajyourself_radios_1: "A ydych yn gwneud cais i newid eich enw eich hun?",
+    ajnewname_text_1: "Enwau cyntaf newydd y ceisydd",
+    ajnewname_text_2: "Enwau canol newydd y ceisydd (dewisol)",
+    ajnewname_text_3: "Cyfenw newydd y ceisydd",
+    ajoldname_text_1: "Enwau cyntaf blaenorol y ceisydd",
+    ajoldname_text_2: "Enwau canol blaenorol y ceisydd (dewisol)",
+    ajoldname_text_3: "Cyfenw blaenorol y ceisydd",
+    applicantsaddress_address_1: "Cyfeiriad y ceisydd",
+    ajcurrentstatus_radios_1: "Statws priodasol cyfreithiol y ceisydd",
+    ajnationality_radios_1: "Cenedligrwydd y ceisydd",
+    naturalisation_radios_1: "Tystysgrif brodori neu gofrestru",
+    placeofbirth_select_1: "Gwlad geni",
+    dateofbirth_date_1: "Dyddiad geni",
+    parentstatusatbirth_radios_1: "Statws y rhiant pan gafodd y ceisydd ei eni",
+    britishcitizen_radios_1: "Dinasyddiaeth Brydeinig",
+    [CITIZENSHIP_SECTION_ROW]: "Adran o Ddeddf Cenedligrwydd Prydeinig 1981",
+    ajuploadsupporting_multiupload_1: "Dogfennau ategol",
+    ajconsent_checkboxes_1: "Datganiad bod yr wybodaeth a roddwyd yn wir",
+    onbehalfofminordeclaration_checkboxes_1: "Datganiad a wnaed ar ran y plentyn dan oed",
+    submittersemailaddress_email_1: "Cyfeiriad e-bost ar gyfer gohebiaeth",
+    legalrepresentative_email_1: "Eich cyfeiriad e-bost, ar gyfer ymholiadau am y cais",
+    contacttelephonenumber_number_1: "Rhif cyswllt"
+  },
+  sections: {
+    ajnewname: "Enw newydd llawn y ceisydd",
+    ajoldname: "Enw llawn blaenorol y ceisydd",
+    ajnationality: "Cenedligrwydd y ceisydd"
+  },
+  change: "Newid",
+  changeVisuallyHidden: (label: string) => `Eich ateb ar gyfer ${label}`,
+  notProvided: "Heb ei ddarparu",
+  confirmed: "Wedi'i gadarnhau",
+  undeterminedSection: "I'w wirio gan weithiwr achos",
+  months: ["Ionawr", "Chwefror", "Mawrth", "Ebrill", "Mai", "Mehefin", "Gorffennaf", "Awst", "Medi", "Hydref", "Tachwedd", "Rhagfyr"],
+  sendHeading: "Nawr anfonwch eich cais",
+  sendBody: "Drwy gyflwyno'r cais hwn, rydych yn cadarnhau bod y manylion a roddwyd gennych yn gywir hyd eithaf eich gwybodaeth.",
+  submitButton: "Cyflwyno",
+  incomplete: "Mae gennych gwestiynau i'w hateb o hyd cyn i chi allu anfon y cais hwn.",
+  incompleteLink: "Atebwch y cwestiynau sy'n weddill",
+  blockers: {
+    incomplete: "Nid ydych wedi ateb pob cwestiwn. Atebwch y cwestiynau sy'n weddill cyn anfon y cais hwn.",
+    "no-citizenship-section":
+      "Nid ydym wedi gweithio allan pa adran o Ddeddf Cenedligrwydd Prydeinig 1981 sy'n berthnasol i chi. Atebwch y cwestiynau dinasyddiaeth cyn anfon y cais hwn."
+  },
+  failures: {
+    validation: "Mae problem gyda'r atebion a roddwyd. Gwiriwch eich atebion a cheisiwch eto.",
+    "not-found": "Ni allem ddod o hyd i'r cais hwn. Dechreuwch eto i'w anfon.",
+    conflict: "Mae'r cais hwn wedi'i anfon yn barod. Gwiriwch eich e-bost am y cyfeirnod.",
+    unavailable: "Ni allem anfon eich cais oherwydd nad yw'r gwasanaeth ar gael. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
+    timeout: "Ni allem anfon eich cais mewn pryd. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
+    "invalid-response": "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau.",
+    unknown: "Ni allem anfon eich cais. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw."
+  }
+};
+
+export const { GET, POST } = createJourneyPage(
+  ID,
+  { en, cy },
+  {
+    view: ({ state, copy }) => summaryView(state, copy),
+
+    /**
+     * The only POST in the service that is not "validate this page and continue".
+     *
+     * A refused submission re-renders the summary with an error summary rather than redirecting: the
+     * applicant is already on the page that shows what is wrong, and a redirect would lose the reason.
+     */
+    post: async ({ req, res, page, copy }) => {
+      const outcome = await submitJourney(req.session);
+
+      if (outcome.status === "submitted" || outcome.status === "already-submitted") {
+        // A new session id now the session holds a filed application, and awaited so the record is in
+        // Redis before the redirect — see `security/regenerate-session.ts`.
+        await regenerateSession(req);
+
+        // 303 so the browser follows with a GET: a submitted application must not be re-POSTed by a
+        // reload, and the double-submit latch is a second line of defence, not the first.
+        res.redirect(303, page.next(getJourney(req.session).answers));
+        return true;
+      }
+
+      const problem =
+        outcome.status === "blocked"
+          ? { text: copy.blockers[outcome.blocker.kind], href: outcome.blocker.page }
+          : // Nothing on this page caused the failure, so the summary link returns focus to the button
+            // that was pressed — which is also where the applicant retries from.
+            { text: copy.failures[outcome.error.kind], href: `#${SUBMIT_BUTTON_ID}` };
+
+      renderJourneyPage(res, ID, { ...getPageData(page, req.session), errors: [problem], fieldErrors: {} }, summaryView(getJourney(req.session), copy));
+      return true;
+    }
+  }
+);
+
+/** Everything the template reads. Listed rather than spread, so no copy FUNCTION reaches Nunjucks. */
+function summaryView(state: JourneyState, copy: typeof en): Record<string, unknown> {
+  const status = journeyStatus(state);
+
+  return {
+    groups: answerGroups(state, copy),
+    complete: status.complete,
+    nextPage: status.nextPage,
+    submitButtonId: SUBMIT_BUTTON_ID,
+    sendHeading: copy.sendHeading,
+    sendBody: copy.sendBody,
+    submitButton: copy.submitButton,
+    incomplete: copy.incomplete,
+    incompleteLink: copy.incompleteLink
+  };
+}

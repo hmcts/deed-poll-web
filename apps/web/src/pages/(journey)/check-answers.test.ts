@@ -1,0 +1,277 @@
+import type { JourneyState } from "@hmcts/deed-poll-journey";
+import type { Request, Response } from "express";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { submitJourney } from "../../submission/submit-application.js";
+import { GET, POST } from "./check-answers.js";
+
+vi.mock("../../submission/submit-application.js", () => ({ submitJourney: vi.fn() }));
+
+const REFERENCE = "KBDP2026-000123";
+
+describe("check-answers page", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(submitJourney).mockResolvedValue({ status: "submitted", reference: REFERENCE });
+  });
+
+  it("should list every answer of the adult own-name journey, in the order it was asked", async () => {
+    const { req, res, render } = context(completeJourney());
+
+    await GET(req, res, vi.fn());
+
+    expect(rows(render).map((row) => row.key.text)).toEqual([
+      "Are you changing the name of an adult or a minor?",
+      "Are you applying to change your own name?",
+      "Applicant's new forenames",
+      "Applicant's new middle names (optional)",
+      "Applicant's new surname",
+      "Applicant's old forenames",
+      "Applicant's old middle names (optional)",
+      "Applicant's old surname",
+      "Applicant's address",
+      "Applicant's legal marital status",
+      "Applicant's nationality",
+      "Certificate of naturalisation or registration",
+      "Section of the British Nationality Act 1981",
+      "Supporting documents",
+      "Declaration that the information given is true",
+      "Email address for correspondence",
+      "Contact number"
+    ]);
+  });
+
+  it("should label every row it shows, rather than falling back to a field name", async () => {
+    const { req, res, render } = context(completeJourney());
+
+    await GET(req, res, vi.fn());
+
+    expect(rows(render).filter((row) => /_\d$/.test(row.key.text))).toEqual([]);
+  });
+
+  it("should give each row a change link back to the page that asked the question", async () => {
+    const { req, res, render } = context(completeJourney());
+
+    await GET(req, res, vi.fn());
+
+    const surname = rows(render).find((row) => row.key.text === "Applicant's new surname");
+    expect(surname?.actions.items[0]).toEqual({
+      href: "/ajnewname?change=1",
+      text: "Change",
+      visuallyHiddenText: "Your answer for Applicant's new surname"
+    });
+  });
+
+  it("should distinguish the two declarations rather than labelling both Declaration (D9)", async () => {
+    const { req, res, render } = context(completeJourney());
+
+    await GET(req, res, vi.fn());
+
+    // The minor's declaration belongs to plan 02, so only one of the pair is on this route. What D9
+    // asks for is that the two labels differ, which is a property of the copy.
+    const declaration = rows(render).find((row) => row.key.text.startsWith("Declaration"));
+    expect(declaration?.key.text).toBe("Declaration that the information given is true");
+    expect(declaration?.key.text).not.toBe("Declaration");
+  });
+
+  it("should distinguish the two email addresses rather than labelling both Email address (D10)", async () => {
+    const { req, res, render } = context(completeJourney());
+
+    await GET(req, res, vi.fn());
+
+    const email = rows(render).find((row) => row.key.text.includes("mail"));
+    expect(email?.key.text).toBe("Email address for correspondence");
+    expect(email?.key.text).not.toBe("Email address");
+  });
+
+  it("should offer Submit only when every question has been answered", async () => {
+    const { req, res, render } = context(completeJourney());
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render)).toMatchObject({ complete: true, nextPage: null, submitButton: "Submit" });
+  });
+
+  it("should point an incomplete journey at the question still owed, with no Submit button", async () => {
+    const state = completeJourney();
+    delete state.answers.submittersemailaddress_email_1;
+    const { req, res, render } = context(state);
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render)).toMatchObject({ complete: false, nextPage: "/submittersemailaddress" });
+  });
+
+  it("should send the application and continue to payment, with a 303 so a reload cannot re-POST it", async () => {
+    const { req, res, redirect } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(submitJourney).toHaveBeenCalledWith(req.session);
+    expect(redirect).toHaveBeenCalledWith(303, "/pay");
+  });
+
+  it("should give the applicant a new session id once the application has been filed", async () => {
+    const { req, res, regenerate, redirect } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    // Rotated BEFORE the redirect: the session that goes on to hold the reference must not be reachable
+    // by an id that was known while the form was being filled in.
+    expect(regenerate).toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalledWith(303, "/pay");
+  });
+
+  it("should continue to payment when the application has already been sent, not report an error", async () => {
+    vi.mocked(submitJourney).mockResolvedValue({ status: "already-submitted", reference: REFERENCE });
+    const { req, res, redirect, render } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith(303, "/pay");
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("should refuse an incomplete application with an error summary linking to the question owed", async () => {
+    vi.mocked(submitJourney).mockResolvedValue({ status: "blocked", blocker: { kind: "incomplete", page: "/ajconsent" } });
+    const { req, res, redirect, render } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(model(render).errors).toEqual([
+      { text: "You have not answered every question. Answer the remaining questions before sending this application.", href: "/ajconsent" }
+    ]);
+  });
+
+  it("should refuse an application with no citizenship section, linking to the citizenship pages (I-1)", async () => {
+    vi.mocked(submitJourney).mockResolvedValue({ status: "blocked", blocker: { kind: "no-citizenship-section", page: "/citizenshipsection" } });
+    const { req, res, render } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(model(render).errors[0]).toMatchObject({ href: "/citizenshipsection" });
+    expect(model(render).errors[0].text).toContain("British Nationality Act 1981");
+  });
+
+  it("should tell the applicant their answers are safe when the API is unavailable", async () => {
+    vi.mocked(submitJourney).mockResolvedValue({ status: "failed", error: { kind: "unavailable", message: "down" } });
+    const { req, res, render, redirect } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    // Focus returns to the button that was pressed: nothing on this page caused the failure, and that
+    // is also where the retry is.
+    expect(model(render).errors).toEqual([
+      {
+        text: "We could not send your application because the service is unavailable. Try again in a few minutes. Your answers have been saved.",
+        href: "#submit"
+      }
+    ]);
+  });
+
+  it("should never render what the API said, only its own copy", async () => {
+    vi.mocked(submitJourney).mockResolvedValue({
+      status: "failed",
+      error: { kind: "validation", message: "answers.ajnewname_text_1: must not be blank", fieldErrors: [{ field: "x", message: "y" }] }
+    });
+    const { req, res, render } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(model(render).errors[0].text).toBe("There is a problem with the answers given. Check your answers and try again.");
+  });
+
+  it("should still show the answers when a submission is refused, so the page is not left empty", async () => {
+    vi.mocked(submitJourney).mockResolvedValue({ status: "failed", error: { kind: "timeout", message: "no answer" } });
+    const { req, res, render } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(rows(render).length).toBe(17);
+  });
+
+  it("should render Welsh copy when the locale is cy", async () => {
+    const { req, res, render } = context(completeJourney(), { locale: "cy" });
+
+    await GET(req, res, vi.fn());
+
+    const view = model(render);
+    expect(view.title).toBe("Gwiriwch eich atebion");
+    expect(rows(render)[0].actions.items[0].text).toBe("Newid");
+    expect(rows(render).map((row) => row.key.text)).toContain("Cyfeiriad e-bost ar gyfer gohebiaeth");
+    expect(view.submitButton).toBe("Cyflwyno");
+  });
+
+  it("should show nothing to confirm for a journey that has not started", async () => {
+    const { req, res, render } = context({ answers: {}, visited: [] });
+
+    await GET(req, res, vi.fn());
+
+    expect(rows(render)).toEqual([]);
+    expect(model(render)).toMatchObject({ complete: false, nextPage: "/journeytype" });
+  });
+});
+
+function context(state: JourneyState, locals: Record<string, unknown> = {}) {
+  const render = vi.fn();
+  const redirect = vi.fn();
+  // `regenerate` and `save` are the real session's, not extras for the test: submission rotates the
+  // session id — see `security/regenerate-session.ts` — and a fixture without them would make the page
+  // pass a test it cannot pass in a browser.
+  const regenerate = vi.fn((callback: (error?: unknown) => void) => callback());
+  const save = vi.fn((callback: (error?: unknown) => void) => callback());
+  const req = { session: { deedPollJourney: state, regenerate, save }, body: {}, query: {} } as unknown as Request;
+  const res = { render, redirect, locals } as unknown as Response;
+  return { req, res, render, redirect, regenerate };
+}
+
+/** The view model handed to Nunjucks by the most recent render. */
+function model(render: ReturnType<typeof vi.fn>): ViewModel {
+  return render.mock.calls.at(-1)?.[1] as ViewModel;
+}
+
+function rows(render: ReturnType<typeof vi.fn>): SummaryRow[] {
+  return model(render).groups.flatMap((group) => group.rows);
+}
+
+interface SummaryRow {
+  key: { text: string };
+  value: { text: string };
+  actions: { items: { href: string; text: string; visuallyHiddenText: string }[] };
+}
+
+interface ViewModel {
+  title: string;
+  errors: { text: string; href: string }[];
+  groups: { heading: string | null; rows: SummaryRow[] }[];
+  complete: boolean;
+  nextPage: string | null;
+  submitButton: string;
+}
+
+/** The shortest complete adult own-name journey: an applicant holding a naturalisation certificate. */
+function completeJourney(): JourneyState {
+  return {
+    answers: {
+      journeytype_radios_1: "Adult",
+      ajyourself_radios_1: "Yes, I am changing my own name",
+      ajnewname_text_1: "Alex",
+      ajnewname_text_2: "Ada",
+      ajnewname_text_3: "Sample",
+      ajoldname_text_1: "Alexis",
+      ajoldname_text_2: "Ada",
+      ajoldname_text_3: "Older",
+      applicantsaddress_address_1: { address_line_one: "1 Example Street", city: "Exampleton", postcode: "AA1 1AA", country: "United Kingdom" },
+      ajcurrentstatus_radios_1: "Widowed",
+      ajnationality_radios_1: "British citizen",
+      naturalisation_radios_1: "Yes",
+      ajconsent_checkboxes_1: ["By ticking this box, I declare that all the information provided is true and documents provided are genuine"],
+      submittersemailaddress_email_1: "applicant@example.com",
+      contacttelephonenumber_number_1: "01632 960001"
+    },
+    visited: [],
+    uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 }] },
+    citizenship: { section: "Section 6 (1)", provenance: "derived" }
+  };
+}

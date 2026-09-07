@@ -1,0 +1,64 @@
+{#
+  Files are attached one at a time and the page re-renders with the running list, which is how the
+  captured service behaves and is what makes the affordance work without JavaScript.
+
+  The remove controls are separate forms ABOVE the upload form, because HTML forbids nesting forms and a
+  remove link cannot be a GET — following a link must not change what the service holds.
+
+  The page title is the h1, as on every page that is more than one question: the file input's label
+  cannot be, because the guidance, the format list and the file list all belong above the form, and a
+  legend-as-heading put the h1 after three h2s. A screen-reader user navigating by heading met "Document
+  formats" before learning what the page asked for.
+#}
+{% extends "journey-question.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block page_heading %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ quality }}</p>
+
+  <h2 class="govuk-heading-m">{{ formatsHeading }}</h2>
+  <p class="govuk-body">{{ formats }}</p>
+
+  <h2 class="govuk-heading-m">{{ namingHeading }}</h2>
+  <p class="govuk-body">{{ naming }}</p>
+
+  {% if files.length %}
+    <h2 class="govuk-heading-m">{{ filesHeading }}</h2>
+    <dl class="govuk-summary-list">
+      {% for file in files %}
+        <div class="govuk-summary-list__row">
+          <dt class="govuk-summary-list__key">{{ file.name }}</dt>
+          <dd class="govuk-summary-list__value">{{ file.sizeMb }}MB</dd>
+          <dd class="govuk-summary-list__actions">
+            <form method="post">
+              {% include "csrf-token.njk" %}
+              <input type="hidden" name="remove" value="{{ file.id }}">
+              {{ govukButton({
+                text: removeButton,
+                classes: "govuk-button--secondary govuk-!-margin-bottom-0",
+                preventDoubleClick: true
+              }) }}
+            </form>
+          </dd>
+        </div>
+      {% endfor %}
+    </dl>
+  {% endif %}
+{% endblock %}
+
+{% block after_fields %}
+  <p class="govuk-body">{{ remainingText }}</p>
+
+  {# Names the intent, so "Upload file" pressed with nothing chosen is an error rather than a silent
+     continue on the strength of files already attached. #}
+  {{ govukButton({
+    text: uploadButton,
+    name: "intent",
+    value: "upload",
+    classes: "govuk-button--secondary",
+    preventDoubleClick: true
+  }) }}
+{% endblock %}

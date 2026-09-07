@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Note that this is an example architecture document for the expressjs-monorepo-template. It should be adapted to fit the specific architecture of your project.
+Note that this is an example architecture document for the deed-poll-web. It should be adapted to fit the specific architecture of your project.
 
 ## Executive Summary
 
@@ -48,7 +48,7 @@ The HMCTS Express Monorepo Template is a production-ready, cloud-native applicat
 The project uses Yarn Workspaces with Turborepo for efficient monorepo management:
 
 ```
-expressjs-monorepo-template/
+deed-poll-web/
 ├── apps/                       # Deployable applications
 │   ├── api/                    # REST API service
 │   ├── crons/                  # Scheduled jobs (CronJob)
@@ -66,7 +66,7 @@ expressjs-monorepo-template/
 │       └── src/
 │           └── [domain]/       # Reusable functions consumed by apps
 ├── helm/                       # Helm charts
-│   └── expressjs-monorepo-template/  # Umbrella chart
+│   └── deed-poll-web/  # Umbrella chart
 ├── e2e-tests/                  # Playwright E2E tests
 └── docs/                       # Documentation
 ```
@@ -264,23 +264,23 @@ app.use(await createSimpleRouter({ path: `${__dirname}/pages` }));
 
 The project uses an umbrella Helm chart pattern for coordinated deployment of all services.
 
-### Umbrella Chart (`helm/expressjs-monorepo-template/`)
+### Umbrella Chart (`helm/deed-poll-web/`)
 
 **Purpose**: Coordinates deployment of all applications and dependencies
 
 **Structure**:
 ```
-helm/expressjs-monorepo-template/
+helm/deed-poll-web/
 ├── Chart.yaml                      # Parent chart with dependencies
 ├── values.yaml                     # Default values
 └── values.preview.template.yaml    # Preview environment values
 ```
 
 **Dependencies**:
-- `expressjs-monorepo-template-postgres`: Database migration and Prisma Studio service
-- `expressjs-monorepo-template-web`: Web frontend application
-- `expressjs-monorepo-template-api`: REST API service
-- `expressjs-monorepo-template-crons`: Scheduled jobs
+- `deed-poll-web-postgres`: Database migration and Prisma Studio service
+- `deed-poll-web-web`: Web frontend application
+- `deed-poll-web-api`: REST API service
+- `deed-poll-web-crons`: Scheduled jobs
 - `redis`: Session store (Bitnami chart)
 - `postgresql`: Database provisioning (HMCTS chart)
 
@@ -379,7 +379,7 @@ Automated preview environments are created for each pull request, allowing teams
 - Ingress hosts: `{team}-{release}-{app}.preview.platform.hmcts.net`
 
 **Shared Resources**:
-- Azure Flexible PostgreSQL Server: `dtsse-preview`
+- Azure Flexible PostgreSQL Server: `deed-poll-preview`
 - AKS Cluster: `cft-preview-01-aks`
 - Azure Container Registry: `hmctsprod.azurecr.io`
 
