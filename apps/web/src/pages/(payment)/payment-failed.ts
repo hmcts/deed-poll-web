@@ -11,15 +11,22 @@
  * card was declined. What matters to the applicant is identical in either case: the application is sent,
  * it is waiting for payment, and the fee page will take another attempt against it.
  *
- * Nothing is asked of the API here. This page states no payment status of its own: it is reached because
- * `/payment-return` was told there is no payment, and a bookmark or a reload that lands here on an
- * application that has since been paid resolves itself — `/pay` asks the API what the payment is doing
- * before it offers to take one, so a paid applicant following "try again" is sent to their confirmation.
+ * ## Unpaid-ness is asked, never assumed
+ *
+ * Every sentence here asserts that no payment has been received, so the API is asked on every visit and
+ * only `not-paid` renders — through the same table `/payment-return`, `/pay` and `/confirmation` route
+ * with (`../../payment/payment-destination.ts`), so no two of them can disagree about where an outcome
+ * belongs. It used to state the outcome without checking it, on the reasoning that a stale visit resolves
+ * itself once "try again" is followed. It does resolve — but not before telling an applicant whose
+ * payment succeeded that it did not, which is the same defect as a confirmation page for an unpaid
+ * application, in the other direction.
  */
 import { CHECK_ANSWERS_PATH, getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
+import { pageForOutcome } from "../../payment/payment-destination.js";
 import { FEE_PATH } from "../../payment/payment-paths.js";
+import { paymentOutcome } from "../../payment/payment-status.js";
 
 const ID = "payment-failed";
 
@@ -48,9 +55,19 @@ export const GET: RequestHandler = async (req, res) => {
   const state = getJourney(req.session);
 
   // A reference, not a draft id. Every sentence on this page asserts the application has been sent, so
-  // an unsubmitted or refused draft must never reach it.
+  // an unsubmitted or refused draft must never reach it. Checked before the API is asked, both because
+  // it narrows `state` to one carrying a reference and because there is no payment to ask about.
   if (!isSubmitted(state)) {
     res.redirect(CHECK_ANSWERS_PATH);
+    return;
+  }
+
+  const outcome = await paymentOutcome(state);
+
+  // `checking` leaves for the holding page rather than asserting a payment failed that may yet succeed,
+  // and `paid` for the confirmation.
+  if (outcome !== "not-paid") {
+    res.redirect(pageForOutcome(outcome));
     return;
   }
 

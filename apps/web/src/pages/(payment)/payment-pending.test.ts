@@ -1,12 +1,19 @@
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_PAYMENT_CHECKS } from "../../payment/payment-status.js";
+import { MAX_PAYMENT_CHECKS, paymentOutcome } from "../../payment/payment-status.js";
 import { GET } from "./payment-pending.js";
+
+// `recordPaymentCheck` and the allowance are kept real: the counting is what these tests assert.
+vi.mock("../../payment/payment-status.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../payment/payment-status.js")>()),
+  paymentOutcome: vi.fn()
+}));
 
 describe("payment pending page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(paymentOutcome).mockResolvedValue("checking");
   });
 
   it("should tell the applicant the payment is being checked, and refresh to check it again", async () => {
@@ -53,6 +60,38 @@ describe("payment pending page", () => {
 
     expect(redirect).toHaveBeenCalledWith("/check-answers");
     expect(render).not.toHaveBeenCalled();
+  });
+
+  it("should leave for the confirmation once the payment has resolved, rather than still saying it is being checked", async () => {
+    vi.mocked(paymentOutcome).mockResolvedValue("paid");
+    const { req, res, redirect, render } = context(submitted());
+
+    await GET(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/confirmation");
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("should leave for the retry page once the payment has resolved unpaid", async () => {
+    vi.mocked(paymentOutcome).mockResolvedValue("not-paid");
+    const { req, res, redirect, render } = context(submitted());
+
+    await GET(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/payment-failed");
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("should spend none of the allowance on a visit whose outcome has already arrived", async () => {
+    vi.mocked(paymentOutcome).mockResolvedValue("paid");
+    const state = submitted();
+    const { req, res } = context(state);
+
+    for (let visit = 0; visit < MAX_PAYMENT_CHECKS + 5; visit++) await GET(req, res, vi.fn());
+
+    // Otherwise a stale tab refreshing against a resolved payment exhausts the wait a genuine next
+    // attempt needs.
+    expect(state.paymentChecks).toBeUndefined();
   });
 
   it("should render Welsh copy when the locale is cy", async () => {

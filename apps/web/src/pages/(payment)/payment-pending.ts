@@ -5,9 +5,14 @@
  * could not be asked at all: an unknown outcome must never be shown as either paid or unpaid
  * (`../../payment/payment-status.ts`).
  *
- * This page does not call the API. The re-check is a refresh back to `/payment-return`, which is the one
- * place the branch is decided, so the applicant either lands here again or leaves for the confirmation
- * or the retry page. Writing the poll here as well would be a second copy of that decision.
+ * The wait itself is a refresh back to `/payment-return`, which is where a new attempt's outcome is
+ * routed from. This page decides nothing of its own: like `/pay`, `/payment-failed` and `/confirmation`
+ * it resolves the outcome and reads the destination out of the shared table
+ * (`../../payment/payment-destination.ts`), so only `checking` renders and no two of them can disagree
+ * about where an outcome belongs. It used to render on the strength of having been redirected here, which
+ * meant a Back or a bookmark told an applicant whose payment had since resolved that it was still being
+ * checked — and spent one of the finite checks below doing it, so a stale tab could exhaust the wait and
+ * settle on "we are still checking" for a payment that was already confirmed.
  *
  * The wait is finite: after `MAX_PAYMENT_CHECKS` the page stops refreshing and says so, with the manual
  * link still there. Auto-refresh is a compromise for a no-JavaScript service — WCAG 2.2.1 is not
@@ -17,8 +22,9 @@
 import { CHECK_ANSWERS_PATH, getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
+import { pageForOutcome } from "../../payment/payment-destination.js";
 import { PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
-import { recordPaymentCheck } from "../../payment/payment-status.js";
+import { paymentOutcome, recordPaymentCheck } from "../../payment/payment-status.js";
 
 const ID = "payment-pending";
 
@@ -57,6 +63,15 @@ export const GET: RequestHandler = async (req, res) => {
   // A reference, not a draft id: there is nothing to wait for on an application the API never accepted.
   if (!isSubmitted(state)) {
     res.redirect(CHECK_ANSWERS_PATH);
+    return;
+  }
+
+  const outcome = await paymentOutcome(state);
+
+  // Only an unresolved payment is worth waiting for. A check is spent below, so this has to come first:
+  // an outcome that has already arrived must not consume part of the allowance for the next attempt.
+  if (outcome !== "checking") {
+    res.redirect(pageForOutcome(outcome));
     return;
   }
 

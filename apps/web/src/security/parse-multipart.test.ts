@@ -90,6 +90,40 @@ describe("parseMultipart", () => {
     expect(result.rejection).toBe("too-many-files");
   });
 
+  it("should refuse a body carrying more text parts than any page posts, rather than buffering them all", async () => {
+    // Unbounded, this is a one-request denial of service on EVERY path: the parser runs before the CSRF
+    // gate, so no session and no token is needed, and multer keeps every part in `req.body` in memory.
+    const form = new FormData();
+    for (let field = 0; field < 40; field++) form.set(`field-${field}`, "x");
+
+    const result = await post(form);
+
+    expect(result.rejection).toBe("unreadable");
+  });
+
+  it("should refuse a single text part larger than any answer this service asks for", async () => {
+    const form = new FormData();
+    form.set("_csrf", "x".repeat(64 * 1024));
+
+    const result = await post(form);
+
+    expect(result.rejection).toBe("unreadable");
+  });
+
+  it("should report a body that stopped mid-part, rather than passing it on as no file at all", async () => {
+    // Busboy's own error, not a `MulterError` — the case that used to reach the page with neither a file
+    // nor a reason, so it told the applicant to "Select a file to upload" when their upload had failed.
+    const body = '--boundary\r\nContent-Disposition: form-data; name="_csrf"\r\n\r\nthe-token\r\n';
+    const response = await fetch(baseUrl, {
+      method: "POST",
+      headers: { "content-type": "multipart/form-data; boundary=boundary" },
+      body
+    });
+    const result = (await response.json()) as ParsedRequest;
+
+    expect(result.rejection).toBe("unreadable");
+  });
+
   it("should not report a body it could not read for some other reason as a size problem", async () => {
     // A part with no name at all, which multer refuses with `MISSING_FIELD_NAME`. Reported as
     // `too-large`, this sent the applicant off to shrink a file whose size was never the problem.

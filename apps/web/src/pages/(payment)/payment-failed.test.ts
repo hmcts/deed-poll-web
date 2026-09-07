@@ -1,11 +1,15 @@
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { paymentOutcome } from "../../payment/payment-status.js";
 import { GET } from "./payment-failed.js";
+
+vi.mock("../../payment/payment-status.js", () => ({ paymentOutcome: vi.fn() }));
 
 describe("payment failed page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(paymentOutcome).mockResolvedValue("not-paid");
   });
 
   it("should say no payment was received and offer another attempt on the same application", async () => {
@@ -46,6 +50,35 @@ describe("payment failed page", () => {
 
     expect(redirect).toHaveBeenCalledWith("/check-answers");
     expect(render).not.toHaveBeenCalled();
+  });
+
+  it("should not tell an applicant whose payment succeeded that it was not completed", async () => {
+    vi.mocked(paymentOutcome).mockResolvedValue("paid");
+    const { req, res, redirect, render } = context(submitted());
+
+    await GET(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/confirmation");
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("should not assert a payment failed while nobody has an answer for it yet", async () => {
+    vi.mocked(paymentOutcome).mockResolvedValue("checking");
+    const { req, res, redirect, render } = context(submitted());
+
+    await GET(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/payment-pending");
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("should ask the API again on every visit, so a bookmark cannot assert a stale outcome", async () => {
+    const { req, res } = context(submitted());
+
+    await GET(req, res, vi.fn());
+    await GET(req, res, vi.fn());
+
+    expect(paymentOutcome).toHaveBeenCalledTimes(2);
   });
 
   it("should render Welsh copy when the locale is cy", async () => {
