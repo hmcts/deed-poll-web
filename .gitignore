@@ -58,3 +58,10 @@ libs/postgres-prisma/generated/
 .ralphex/progress/
 
 deed_poll_public_web
+
+### Personal hand-off notes — not part of the service. ###
+# Note the underscores: this repo's file is steve_where_to_next.md while the sister repo's is
+# steve-where-to-next.md. Both spellings are covered so a note moved between repos stays ignored.
+steve_where_to_next.md
+steve-where-to-next.md
+*.local.md
