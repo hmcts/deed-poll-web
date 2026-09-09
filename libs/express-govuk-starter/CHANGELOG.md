@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.7](https://github.com/hmcts/deed-poll-web/compare/express-govuk-starter-v0.1.6...express-govuk-starter-v0.1.7) (2026-09-09)
+
+
+### Features
+
+* end-to-end journey test ([7ce0dc8](https://github.com/hmcts/deed-poll-web/commit/7ce0dc8b3412a7cc18cc5c4948221909e42d5eff))
+* security and session hardening ([5ee08dc](https://github.com/hmcts/deed-poll-web/commit/5ee08dcd65b2ea90e0cfb13cc41e6d22724c4abf))
+
+
+### Bug Fixes
+
+* address code review findings ([96a26fd](https://github.com/hmcts/deed-poll-web/commit/96a26fdc821f96103c5985fc55e6044183fd0a38))
+* address code review findings ([656a7e7](https://github.com/hmcts/deed-poll-web/commit/656a7e7f414ad83acaaaebccf436e6b242092f1d))
+
 ## [0.1.6](https://github.com/hmcts/deed-poll-web/compare/express-govuk-starter-v0.1.5...express-govuk-starter-v0.1.6) (2026-07-08)
 
 
