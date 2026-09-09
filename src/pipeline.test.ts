@@ -77,6 +77,19 @@ describe("the scripts the pipeline stages invoke", () => {
     expect(scripts()).toHaveProperty(script);
   });
 
+  it("should produce the coverage report the Sonar stage reads", () => {
+    // Vitest writes one report per workspace, so `--coverage` alone leaves no root `lcov.info` and Sonar
+    // scores 0% on new code — the condition the quality gate fails on, and invisible until a real run.
+    // `scripts/merge-lcov.mjs` is what closes the gap, so the two have to name the same file.
+    const reportPaths = read("sonar-project.properties")
+      .split("\n")
+      .filter((line) => line.startsWith("sonar.javascript.lcov.reportPaths=") || line.startsWith("sonar.typescript.lcov.reportPaths="))
+      .map((line) => line.split("=")[1]?.trim());
+
+    expect(reportPaths).toEqual(["lcov.info", "lcov.info"]);
+    expect(scripts()["test:coverage"]).toContain("node scripts/merge-lcov.mjs");
+  });
+
   it("should run only the smoke-tagged subset after a deploy", () => {
     // The rest of the end-to-end suite drives the in-memory deed-poll-api mock on :3200, which no
     // deployed environment has — see docs/PIPELINES.md.

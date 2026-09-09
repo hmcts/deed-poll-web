@@ -255,7 +255,7 @@ are unchanged — they were right; only their location has moved.
 
 ## Fixed in code review, after every task was marked complete
 
-Seven things, all found by reviewing the finished branch rather than by a task. Recorded here because three
+Eight things, all found by reviewing the finished branch rather than by a task. Recorded here because three
 of them contradict a note above, and a reader comparing the two should know which is current.
 
 1. **The preview `REDIS_URL` override did not work.** Task 4 left the vault list untouched (correctly — see
@@ -303,6 +303,19 @@ of them contradict a note above, and a reader comparing the two should know whic
    as the shape to copy; `.claude/commands/{os-large,qk-implement}.md` still ruled on a directory that cannot
    exist; and `CLAUDE.md` documented neither the `dev:up` prohibition nor the Biome blast radius that task 3
    found the hard way — the latter being the one an agent is most likely to trip over first.
+
+8. **The Sonar stage would have failed its quality gate at 0% coverage on new code.** Task 5 found this and
+   recorded it as gap 2 in `docs/PIPELINES.md` rather than fixing it, which left the branch shipping a
+   pipeline with a stage that cannot pass: `sonar-project.properties` names a root `lcov.info` and nothing
+   wrote one, because `yarn test:coverage` is `turbo test test:web -- --coverage` and vitest reports per
+   workspace. Now fixed, as that note said it should be — `scripts/merge-lcov.mjs` ported from the sister
+   repo and adapted to this repo's flattened layout (the root report is already root-relative and is copied
+   through unprefixed; only `libs/*` need their `SF:` paths prefixed), run at the end of `test:coverage`.
+   `sonar.javascript.lcov.reportPaths` was also missing entirely — `sonar.typescript.*` is the deprecated
+   spelling — so both are set now, and `src/pipeline.test.ts` asserts the script and the two keys agree on
+   the filename. Gap 2 is removed from `docs/PIPELINES.md` and the list renumbered. **`yarn test:functional`
+   is deliberately still missing** — that is a decision with a stated reason (the suite it would stub needs
+   `deed-poll-api`), not an unclosed defect, and it remains gap 1.
 
 **Left alone deliberately**, having been considered: the duplicated Biome fan-out at the root (`yarn lint`
 runs eight Biome processes where one would do — real, but it is the Jenkins build stage and the risk of

@@ -50,7 +50,7 @@ properties volume mounted by the chart's `keyVaults:` block, so there is no `loa
 | Test | `yarn test:coverage` | yes |
 | Test | `yarn test:a11y` | yes — a documented no-op, see below |
 | Security | `yarn-audit-with-suppressions.sh`, written into the workspace by the library | n/a |
-| Sonar | `sonar-scanner`, configured by `sonar-project.properties` | yes — but see the gaps below |
+| Sonar | `sonar-scanner`, configured by `sonar-project.properties` | yes — coverage comes from the merged root `lcov.info`, see below |
 | Smoke (after every deploy) | `yarn test:smoke` | yes — the `@smoke`-tagged Playwright subset |
 | Functional (functional-test environments) | `yarn test:functional` | **no — see the gaps below** |
 
@@ -66,6 +66,16 @@ Three things worth knowing:
   script has to exist for the stage to go green. There is a second, larger a11y suite —
   `yarn test:conformance:a11y`, axe over the captured page list — and it is not wired to a stage either,
   for the same reason plus the fixture server it needs.
+
+- **The Sonar stage reads one root `lcov.info`, and only the merge step produces it.** `yarn test:coverage`
+  is `turbo test test:web -- --coverage`, and vitest writes a report per workspace — `coverage/lcov.info` at
+  the root for `src/`, plus one per package under `libs/` whose `SF:` paths are relative to that package. So
+  `sonar.{javascript,typescript}.lcov.reportPaths=lcov.info` matched nothing, Sonar scored 0% coverage on
+  new code, and 0% on new code is the condition the quality gate fails on. `scripts/merge-lcov.mjs` runs at
+  the end of `test:coverage`, prefixing each library's paths with its package directory so Sonar can resolve
+  them from the project root. It deletes any previous `lcov.info` first, because Jenkins reuses a workspace
+  and a stale report would attribute an earlier commit's coverage to this one — passing the gate on it.
+  `src/pipeline.test.ts` asserts the script and the two `reportPaths` keys still name the same file.
 
 - **The build stage does not run `yarn build`.** `YarnBuilder.build()` is `yarn lint` plus version info,
   nothing more. Type errors are caught by the image build instead, because the root `Dockerfile` runs
@@ -116,13 +126,7 @@ Inside this repo:
    them), so the first AAT deploy that otherwise succeeds would fail at that step. Not added here for the
    same reason `test:e2e` is not wired to a stage — the suite it would run needs `deed-poll-api`. When that
    deploys, `test:functional` and the full end-to-end suite land together.
-2. **The Sonar stage wants a root `lcov.info` and nothing produces one.**
-   `sonar-project.properties` sets `sonar.typescript.lcov.reportPaths=lcov.info`, but
-   `yarn test:coverage` is `turbo test test:web -- --coverage`, which writes one report per workspace with
-   `SF:` paths relative to each package. Sonar would find no report and score 0% coverage on new code,
-   which is the condition the quality gate fails on. The sister repo solved this with a
-   `scripts/merge-lcov.mjs` step at the end of `test:coverage`; the same fix applies here.
-3. **The `redis` subchart's repository is the retired Bitnami index.** `charts/deed-poll-web/Chart.yaml`
+2. **The `redis` subchart's repository is the retired Bitnami index.** `charts/deed-poll-web/Chart.yaml`
    points at `https://charts.bitnami.com/bitnami` at `27.0.18`; `pcs-frontend` has moved to
    `oci://registry-1.docker.io/bitnamicharts` at `28.0.12`. `helm dependency build` is the plausible first
    failure on the first Jenkins run, and the fix is one line. Carried verbatim per decision 7 of the
@@ -130,11 +134,11 @@ Inside this repo:
 
 Outside this repo:
 
-4. **A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`**, which could not be raised before
+3. **A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`**, which could not be raised before
    `Jenkinsfile_CNP` existed. Plus the `deed-poll` namespace and a HelmRelease in `cnp-flux-config`.
-5. **`hmcts/deed-poll-infra` must apply first.** The vault, App Insights and Redis are all created there,
+4. **`hmcts/deed-poll-infra` must apply first.** The vault, App Insights and Redis are all created there,
    and `web-session-secret` is generated there rather than supplied by anyone.
-6. **`deed-poll-api` is not deployed.** Not fixable here. Readiness does not depend on it — the only
+5. **`deed-poll-api` is not deployed.** Not fixable here. Readiness does not depend on it — the only
    readiness check is Redis — so a deploy comes up healthy, but the journey cannot be completed past
    submission. `docs/external-dependencies.md` also tracks the credential this app needs to authenticate
    **to** that API, which is outstanding and not optional.

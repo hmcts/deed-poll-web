@@ -1,6 +1,7 @@
 {
   "name": "deed-poll-web",
   "version": "1.0.0",
+  "private": true,
   "type": "module",
   "workspaces": [
     "e2e-tests",
@@ -9,7 +10,7 @@
   "scripts": {
     "test": "turbo test test:web",
     "test:force": "turbo test test:web --force",
-    "test:coverage": "turbo test test:web -- --coverage",
+    "test:coverage": "turbo test test:web -- --coverage && node scripts/merge-lcov.mjs",
     "test:changed": "turbo test test:web --filter='...[HEAD^1]'",
     "test:web": "vitest run",
     "test:watch": "vitest watch",
