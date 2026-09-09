@@ -3,9 +3,6 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "paths": {
-      "@hmcts/api": ["./apps/api/src"],
-      "@hmcts/crons": ["./apps/crons/src"],
-      "@hmcts/postgres": ["./apps/postgres/src"],
       "@hmcts/postgres-prisma": ["./libs/postgres-prisma/src"],
       "@hmcts/web": ["./apps/web/src"],
       "@hmcts-cft/express-govuk-starter": ["./libs/express-govuk-starter/src"],

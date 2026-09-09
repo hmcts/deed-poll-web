@@ -1,6 +1,0 @@
-{
-  "serviceName": "deed-poll-web-crons",
-  "applicationInsights": {
-    "enabled": false
-  }
-}

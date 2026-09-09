@@ -7,22 +7,10 @@ annotations:
   team: deed-poll
 home: https://github.com/hmcts/deed-poll-web
 dependencies:
-  - name: deed-poll-web-postgres
-    version: 0.0.1
-    repository: "file://../../apps/postgres/helm"
-    condition: postgres.enabled
   - name: deed-poll-web-web
     version: 0.0.1
     repository: "file://../../apps/web/helm"
     condition: web.enabled
-  - name: deed-poll-web-api
-    version: 0.0.1
-    repository: "file://../../apps/api/helm"
-    condition: api.enabled
-  - name: deed-poll-web-crons
-    version: 0.0.1
-    repository: "file://../../apps/crons/helm"
-    condition: crons.enabled
   - name: redis
     version: 27.0.18
     repository: https://charts.bitnami.com/bitnami

@@ -36,14 +36,6 @@
     "type-check": {
       "dependsOn": ["^build"],
       "outputs": []
-    },
-    "db:generate": {
-      "outputs": ["node_modules/.prisma/**"],
-      "cache": false
-    },
-    "db:migrate": {
-      "dependsOn": ["db:generate"],
-      "cache": false
     }
   }
 }
