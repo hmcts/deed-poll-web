@@ -84,8 +84,15 @@ Three things worth knowing:
 
 - **The build stage does not run `yarn build`.** `YarnBuilder.build()` is `yarn lint` plus version info,
   nothing more. Type errors are caught by the image build instead, because the root `Dockerfile` runs
-  `yarn install && yarn build` itself. This matters because `yarn test` runs vitest, which transpiles
-  without type-checking — a tree with type errors can have a fully green test run.
+  `yarn install --immutable && yarn build` itself. This matters because `yarn test` runs vitest, which
+  transpiles without type-checking — a tree with type errors can have a fully green test run.
+
+  `--immutable` is spelled out rather than inferred: Yarn 4 auto-enables it from `CI`, which `az acr build`
+  does not set, so without the flag a lockfile disagreeing with the manifests is silently resolved and
+  rewritten and the image ships versions nothing pins. It also constrains `.dockerignore`, which is why
+  `e2e-tests` is excluded by contents (`e2e-tests/*` plus `!e2e-tests/package.json`) rather than wholesale —
+  it is a declared workspace, and a context missing it entirely fails the install with `YN0028`. Both halves
+  are pinned by `src/pipeline.test.ts`.
 
 - **`yarn test:e2e` runs in no pipeline stage, and that is a deliberate limitation rather than an
   oversight.** The journey specs drive the in-memory `deed-poll-api` mock through its control endpoint on

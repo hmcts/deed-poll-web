@@ -67,6 +67,19 @@ That override is the point: without it a PR's sessions would be read from and wr
 image comes from the `hmctsprod.azurecr.io/imported/bitnami/redis` mirror, which bitnami's chart treats as
 an unrecognised registry and refuses without `global.security.allowInsecureImages: true`.
 
+The master also carries a widened probe budget, and that one is not tidiness. `apps/pcs/pcs-frontend`
+measured it on this platform under HDPI-8155: Dynatrace node instrumentation adds ~1s per spawned process,
+so the chart-default 2s exec-probe timeout leaves redis permanently Running-but-not-Ready (measured wall
+time 3.4–4.1s). A never-Ready master is excluded from its Service endpoints, `REDIS_URL` above then refuses
+connections, and this app does not degrade when that happens — `getRedisClient` is awaited inside
+`createApp()`, which `src/server.ts` awaits at module top level, so the web pod crash-loops instead of
+serving anything. Hence `readinessProbe.timeoutSeconds: 10` / `periodSeconds: 10` and
+`livenessProbe.timeoutSeconds: 10`, pinned by `src/deployment-chart.test.ts`.
+
+`global.environment` is set in **neither** values file. `helmInstall` passes it with `--set`, which beats
+any `-f`, so a value here is dead — but dead somewhere load-bearing, since the vault name is
+`{product}-{env}` and `deed-poll-infra` never creates a `deed-poll-preview`.
+
 **Known risk, carried deliberately:** the dependency still points at `https://charts.bitnami.com/bitnami`
 at `27.0.18`. Bitnami relocated much of that index to `bitnamilegacy` during 2025, and `pcs-frontend` has
 moved to `oci://registry-1.docker.io/bitnamicharts` at `28.0.12`. `helm dependency build` is the plausible

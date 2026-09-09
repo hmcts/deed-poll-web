@@ -42,6 +42,28 @@ describe("the image the pipeline builds", () => {
     expect(read("Dockerfile")).toContain("RUN yarn build");
   });
 
+  it("should install from the lockfile without rewriting it", () => {
+    // Yarn 4 only infers `--immutable` from `CI`, which `az acr build` does not set. Without the flag a
+    // lockfile that disagrees with the manifests is silently resolved and the shipped image can hold
+    // versions nothing pins — and it fails nowhere, which is why it is asserted here.
+    expect(read("Dockerfile")).toContain("RUN yarn install --immutable");
+  });
+
+  it("should keep every declared workspace's manifest in the build context", () => {
+    // `--immutable` above resolves the whole workspace set. A workspace missing from the context drops its
+    // lockfile entry, so the install fails with YN0028 — which is why `e2e-tests` is excluded by contents
+    // rather than wholesale. Verified against a scratch install of this lockfile.
+    const ignored = read(".dockerignore")
+      .split("\n")
+      .map((line) => line.trim());
+    const workspaces = (JSON.parse(read("package.json")) as { workspaces: string[] }).workspaces;
+
+    for (const workspace of workspaces.filter((entry) => !entry.includes("*"))) {
+      expect(ignored, `${workspace} is a workspace, so excluding it wholesale breaks the immutable install`).not.toContain(`${workspace}/`);
+      expect(ignored).toContain(`!${workspace}/package.json`);
+    }
+  });
+
   it("should keep the chart and the config in the build context", () => {
     // `src/app.ts` reads `../charts/deed-poll-web/values.yaml` at runtime to resolve the secret aliases,
     // and `getPropertiesVolumeSecrets` returns an empty alias map rather than throwing when it cannot find

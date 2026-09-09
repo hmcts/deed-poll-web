@@ -1,5 +1,8 @@
+# `global.environment` is deliberately not set here, for the same reason `values.template.yaml` gives:
+# `helmInstall` passes it with `--set`, which beats any `-f`. Setting it would be dead configuration in a
+# load-bearing place — the vault name is `{product}-{env}` and `hmcts/deed-poll-infra` never creates a
+# `deed-poll-preview`, so a value that did win would leave pods in ContainerCreating.
 global:
-  environment: preview
   # The redis subchart below pulls a mirrored image from `hmctsprod.azurecr.io`, which bitnami's chart
   # treats as an unrecognised registry and refuses without this.
   security:
@@ -41,6 +44,17 @@ redis:
   master:
     persistence:
       enabled: false
+    # HDPI-8155, measured on preview by `apps/pcs/pcs-frontend`: Dynatrace node instrumentation adds ~1s
+    # per spawned process, so the chart-default 2s exec-probe budget leaves redis permanently
+    # Running-but-not-Ready (measured probe wall time under instrumentation: 3.4-4.1s). A never-Ready
+    # master is excluded from its Service endpoints, so `REDIS_URL` above refuses connections — and
+    # `getRedisClient` in `src/app.ts` is awaited by `createApp()` under a top-level `await` in
+    # `server.ts`, so the web pod CrashLoopBackOffs rather than degrading.
+    readinessProbe:
+      timeoutSeconds: 10
+      periodSeconds: 10
+    livenessProbe:
+      timeoutSeconds: 10
   replica:
     replicaCount: 0
   image:

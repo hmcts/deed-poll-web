@@ -8,7 +8,11 @@ USER hmcts
 
 # ---- Build image ----
 FROM base AS build
-RUN yarn install
+# `--immutable` explicitly: Yarn 4 only infers it from `CI`, which `az acr build` does not set, so without
+# it a lockfile that disagrees with the manifests is silently resolved and rewritten and the shipped image
+# can hold versions the lockfile does not pin. This is why `.dockerignore` keeps `e2e-tests/package.json`
+# in the context — dropping the whole workspace changes the resolution and fails with YN0028.
+RUN yarn install --immutable
 RUN yarn build
 
 # ---- Runtime image ----

@@ -233,11 +233,14 @@ are unchanged — they were right; only their location has moved.
 ## Success criteria
 
 - `yarn lint`, `yarn build`, `yarn test` and `yarn test:e2e` all pass, and `yarn install --immutable` succeeds.
-- **Unit tests 1,119** as of task 5 — 1,103 after task 2, plus the six chart tests task 4 added and the
-  ten pipeline tests task 5 added. E2E 21, the two smoke tests included. See the
-  table in Validation Commands for the arithmetic. This supersedes the original "~1,183, the drop being
-  exactly onboarding's 72", which omitted the deleted apps' own tests. Any drop beyond what that table
-  records is a regression, not a consequence.
+- **Unit tests 1,130** — 7 + 23 + 71 + 133 + 41 + 277 + 454 + 124. That is 1,119 as of task 5 (1,103 after
+  task 2, plus task 4's six chart tests and task 5's ten pipeline tests), plus the eleven the code-review
+  fixes below added: one for the healthcheck status ordering, four for the preview vault list and the
+  `envsubst` and coverage rules, five for the second pass's chart and Dockerfile findings, and one in
+  `libs/cloud-native-platform`. E2E 21, the two smoke tests included. The table in Validation Commands
+  records the arithmetic up to task 5 only, and supersedes the original "~1,183, the drop being exactly
+  onboarding's 72", which omitted the deleted apps' own tests. Any drop below this is a regression, not a
+  consequence.
 - No `apps/` directory, no `helm/`, no `infrastructure/`, no `.github/workflows/`. No `libs/onboarding`, no
   `libs/postgres-prisma`. `renovate.json` still present, now with a major-automerge rule.
 - `charts/deed-poll-web/values.yaml` exists. `charts/deed-poll-web/` has no `dependencies:` on the deleted
@@ -255,8 +258,10 @@ are unchanged — they were right; only their location has moved.
 
 ## Fixed in code review, after every task was marked complete
 
-Eight things, all found by reviewing the finished branch rather than by a task. Recorded here because three
-of them contradict a note above, and a reader comparing the two should know which is current.
+Eleven things, all found by reviewing the finished branch rather than by a task — items 1–8 on the first
+pass, 9–11 on a second. Recorded here because four of them contradict a note above, and a reader comparing
+the two should know which is current. Items 9 and 11 both fail only on a real Jenkins run, which is the
+recurring shape of everything in this list.
 
 1. **The preview `REDIS_URL` override did not work.** Task 4 left the vault list untouched (correctly — see
    its checkbox) and the preview template set `REDIS_URL` to the ephemeral subchart, but
@@ -319,6 +324,33 @@ of them contradict a note above, and a reader comparing the two should know whic
    deploy that otherwise succeeded — the identical failure mode `test:a11y`'s stub exists to avoid. Gap 1 is
    restated as what remains true, which is that a functional-test environment gets no functional coverage
    beyond `test:smoke` until `deed-poll-api` deploys.
+
+9. **Preview Redis would very likely never have become Ready, and this app crash-loops when it doesn't.**
+   The subchart was installed with default probes. `apps/pcs/pcs-frontend` — the closest sibling, same chart
+   type, same platform — carries a *measured* note against exactly this: HDPI-8155, Dynatrace node
+   instrumentation adding ~1s per spawned process, so the chart-default 2s exec-probe budget leaves redis
+   permanently Running-but-not-Ready (observed probe wall time 3.4–4.1s). A never-Ready master is out of its
+   Service endpoints, so the `REDIS_URL` fix in item 1 would have resolved to a refused connection — and
+   `getRedisClient` is awaited inside `createApp()`, which `src/server.ts` awaits at module top level, so
+   every preview environment would have been a CrashLoopBackOff rather than a degraded page. Invisible
+   locally; it would have shown on the first preview deploy. Fixed with pcs's probe overrides, pinned by
+   `src/deployment-chart.test.ts` and explained in `docs/DEPLOYMENT.md`.
+10. **`global.environment: preview` in the preview template**, which item 2 above had just finished
+    explaining that no chart in the estate sets in a values file. Dead today, since `--set` wins — but dead
+    somewhere load-bearing, because the vault is `{product}-{env}` and `deed-poll-infra` creates no
+    `deed-poll-preview`, so a value that *did* win would leave pods in ContainerCreating. Removed from both
+    templates, and a test now asserts neither sets it. (Checked: of the preview templates in the workspace
+    with a `global:` block, the only other one setting it is the upstream template this line came from.)
+11. **The image was built with a mutable `yarn install`.** This plan validates `yarn install --immutable` at
+    every task and hit `YN0028` four times doing so, but the one install that produces the shipped artifact
+    did not use it — and Yarn 4 only infers the flag from `CI`, which `az acr build` does not set. So the
+    manifests could disagree with the lockfile and the image would silently resolve past it, on the very
+    branch that rewrote the workspace set. Adding the flag alone **breaks the build**, which is worth
+    knowing: `.dockerignore` excluded `e2e-tests/` wholesale, and dropping a declared workspace from the
+    context forces the lockfile to lose `e2e-tests@workspace:e2e-tests` — reproduced against this lockfile
+    in a scratch tree, `YN0028`. Fixed as a pair: `e2e-tests/*` with `!e2e-tests/package.json`, and
+    `RUN yarn install --immutable`. `src/pipeline.test.ts` pins both, deriving the workspace list from
+    `package.json` so a future workspace cannot be excluded wholesale without failing here.
 
 **Left alone deliberately**, having been considered: the duplicated Biome fan-out at the root (`yarn lint`
 runs eight Biome processes where one would do — real, but it is the Jenkins build stage and the risk of

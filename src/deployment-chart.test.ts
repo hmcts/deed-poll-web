@@ -56,8 +56,31 @@ describe("charts/deed-poll-web", () => {
     // rather than merging it, so the preview list has to be spelled out in full, minus that one entry.
     const previewSecrets = readValues("values.preview.template.yaml").nodejs.keyVaults?.[VAULT].secrets ?? [];
 
-    expect(previewSecrets.map(({ name }) => name)).toEqual(["app-insights-connection-string", "web-session-secret"]);
-    expect(previewSecrets.map(({ alias }) => alias)).toEqual(["APPLICATION_INSIGHTS_CONNECTION_STRING", "SESSION_SECRET"]);
+    // Derived from `values.yaml` rather than spelled out again, so that a secret added there and not to
+    // the preview list fails here instead of going silently unmounted in every PR environment.
+    const expected = (readValues("values.yaml").nodejs.keyVaults?.[VAULT].secrets ?? []).filter(({ name }) => name !== "redis-url");
+
+    expect(previewSecrets).toEqual(expected);
+    expect(previewSecrets.map(({ name }) => name)).not.toContain("redis-url");
+  });
+
+  it("should not set global.environment, which helmInstall passes with --set and a values file cannot win", () => {
+    // The vault name is `{product}-{env}` and `hmcts/deed-poll-infra` creates no `deed-poll-preview`, so a
+    // value that did take effect would point the SecretProviderClass at a vault that does not exist and
+    // leave pods in ContainerCreating.
+    for (const template of ["values.template.yaml", "values.preview.template.yaml"]) {
+      expect(readValues(template).global?.environment, `${template} sets global.environment`).toBeUndefined();
+    }
+  });
+
+  it("should give the preview redis a probe budget that survives Dynatrace instrumentation", () => {
+    // HDPI-8155: the chart-default 2s exec-probe budget leaves redis Running-but-not-Ready on preview, and
+    // a master missing from its Service endpoints crash-loops the web pod — `getRedisClient` is awaited
+    // during `createApp()` under a top-level `await`. `apps/pcs/pcs-frontend` measured 3.4-4.1s.
+    const master = readValues("values.preview.template.yaml").redis?.master;
+
+    expect(master?.readinessProbe?.timeoutSeconds).toBeGreaterThanOrEqual(10);
+    expect(master?.livenessProbe?.timeoutSeconds).toBeGreaterThanOrEqual(10);
   });
 
   it("should use only the substitutions envsubst can expand", () => {
@@ -115,6 +138,7 @@ function readValues(file: string): Values {
 }
 
 interface Values {
+  global?: { environment?: string };
   nodejs: {
     readinessPath?: string;
     livenessPath?: string;
@@ -123,7 +147,11 @@ interface Values {
   };
   redis?: {
     enabled?: boolean;
-    master?: { persistence?: { enabled?: boolean } };
+    master?: {
+      persistence?: { enabled?: boolean };
+      readinessProbe?: { timeoutSeconds?: number };
+      livenessProbe?: { timeoutSeconds?: number };
+    };
   };
 }
 

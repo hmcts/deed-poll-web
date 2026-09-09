@@ -38,7 +38,12 @@ lcov.info
 # Testing
 **/test-results
 **/playwright-report
-e2e-tests/
+# Everything under `e2e-tests` except its manifest. `e2e-tests` is a declared workspace, so a context
+# missing it entirely makes `yarn install --immutable` in the build stage fail with YN0028 — the lockfile
+# would have to drop `e2e-tests@workspace:e2e-tests`. Keeping one manifest is cheaper than losing the
+# immutable install; nothing else from the directory reaches the image.
+e2e-tests/*
+!e2e-tests/package.json
 **/*.test.ts
 **/*.spec.ts
 .playwright-mcp/
