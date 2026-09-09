@@ -14,6 +14,8 @@
     "test:web": "vitest run",
     "test:watch": "vitest watch",
     "test:e2e": "yarn workspace e2e-tests run test:e2e",
+    "test:smoke": "yarn workspace e2e-tests run test:smoke",
+    "test:a11y": "echo 'No separate a11y suite: the axe-core checks run inside the Playwright suite (yarn test:e2e), which needs browsers and a running app. Present because YarnBuilder.test() invokes it and fails the Jenkins test stage on a missing script — see docs/PIPELINES.md.'",
     "test:conformance": "node test/conformance/report.js",
     "test:conformance:spec": "node --test --test-force-exit test/conformance/spec/*.test.js",
     "test:conformance:parity": "node --test --test-force-exit test/conformance/parity/*.test.js",

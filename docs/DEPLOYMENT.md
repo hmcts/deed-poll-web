@@ -2,6 +2,13 @@
 
 This guide covers deployment procedures for the application, including both preview and production environments.
 
+> **Out of date below this line.** It still describes the pre-cutover deployment — the four-app umbrella
+> chart, the GitHub Actions workflows and a `postgres-url` secret. `.github/workflows/` and
+> `infrastructure/` no longer exist, and the chart is one `nodejs` component at `charts/deed-poll-web/`
+> reading exactly three secrets: `app-insights-connection-string`, `redis-url` and `web-session-secret`.
+> `docs/plans/jenkins-pipeline-cutover.md` task 6 rewrites this page; until then read
+> [`PIPELINES.md`](PIPELINES.md) and the chart itself.
+
 ## Overview
 
 The application is deployed to Azure Kubernetes Service (AKS) using Helm charts. The deployment strategy differs between environments:
@@ -354,7 +361,7 @@ helm upgrade {release-name} . \
 
 ## References
 
-- **Pipelines**: `docs/PIPELINES.md` - CI/CD pipeline documentation
+- **Pipelines**: `docs/PIPELINES.md` - the Jenkins CNP pipeline, and what still has to happen before it
+  can deploy
 - **Architecture**: `docs/ARCHITECTURE.md` - System architecture
-- **Scripts**: `.github/scripts/README.md` - Helper scripts
-- **Job Documentation**: `.github/workflows/jobs/*/README.md` - Individual job details
+- **Jenkinsfile**: `Jenkinsfile_CNP` - `nodejs` / `deed-poll` / `web`

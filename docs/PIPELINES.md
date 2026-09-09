@@ -1,499 +1,167 @@
-# CI/CD Pipelines Guide
+# Pipelines
 
-This document explains the GitHub Actions pipeline architecture, including the design philosophy, pipeline structure, and how to extend the system.
+This repo builds and deploys through **Jenkins CNP** and nothing else. The GitHub Actions pipeline this
+document used to describe — 24 reusable workflows under `.github/workflows/`, with their own build,
+Terraform, deploy, smoke and e2e stages — was deleted in `docs/plans/jenkins-pipeline-cutover.md` task 5,
+along with `infrastructure/`. Nothing under `.github/` runs CI now; `renovate.json`, `osv-scanner.toml`,
+`copilot-instructions.md` and `scripts/` are all that remain there.
 
-## Pipeline Philosophy
+## The Jenkinsfile
 
-The pipeline system follows a **modular, hierarchical structure**:
+[`Jenkinsfile_CNP`](../Jenkinsfile_CNP) is the whole of it:
 
-```
-Workflow (workflow.preview.yml, workflow.main.yml)
-    └── Stage (stage.build.yml, stage.deploy.yml, etc.)
-        └── Job (job.lint.yml, job.test.yml, etc.)
-```
+```groovy
+@Library("Infrastructure@2.4.4") _
 
-**Design Principles:**
-- **Separation of Concerns**: Each job has a single responsibility
-- **Reusability**: Jobs and stages can be reused across pipelines
-- **Parallel Execution**: Jobs within a stage run in parallel
-- **Sequential Stages**: Stages run in order with dependencies
-- **Self-Documenting**: Each job has its own README.md
+def type = "nodejs"
+def product = "deed-poll"
+def component = "web"
 
-## Directory Structure
-
-GitHub Actions requires all reusable workflows to be at the top level of `.github/workflows/`. We use a dot-prefix naming convention to organize them:
-
-```
-.github/workflows/
-├── workflow.preview.yml           # PR pipeline
-├── workflow.main.yml              # Master branch pipeline
-├── workflow.claude.yml            # AI assistant
-├── stage.build.yml                # Build stage workflow
-├── stage.infrastructure.yml       # Infrastructure stage workflow
-├── stage.deploy.yml               # Deploy stage workflow
-├── stage.smoke-test.yml           # Smoke test stage workflow
-├── stage.e2e.yml                  # E2E stage workflow
-├── job.detect-changes.yml         # Change detection job
-├── job.lint.yml                   # Lint job
-├── job.terraform-fmt.yml          # Terraform format check job
-├── job.test.yml                   # Test job
-├── job.osv-scanner.yml            # Security scanning job
-├── job.build-and-publish-images.yml  # Build images job
-├── job.terraform.yml              # Terraform plan/apply job
-├── job.helm-deploy.yml            # Helm deploy job
-├── job.pr-comment.yml             # PR comment job
-├── job.smoke-test.yml             # Smoke test job
-├── job.e2e-test.yml               # E2E test job
-└── jobs/                          # Documentation and scripts
-    ├── detect-changes/
-    │   └── README.md
-    ├── lint/
-    │   └── README.md
-    ├── test/
-    │   └── README.md
-    ├── osv-scanner/
-    │   └── README.md
-    ├── build-and-publish-images/
-    │   ├── README.md
-    │   ├── detect-affected-apps.sh
-    │   ├── generate-build-metadata.sh
-    │   └── set-image-variables.sh
-    ├── terraform-fmt/
-    │   └── README.md
-    ├── terraform/
-    │   └── README.md
-    ├── helm-deploy/
-    │   ├── README.md
-    │   └── deploy-preview.sh
-    ├── pr-comment/
-    │   ├── README.md
-    │   └── get-deployment-urls.sh
-    ├── smoke-test/
-    │   └── README.md
-    └── e2e-test/
-        └── README.md
+withPipeline(type, product, component) {
+}
 ```
 
-**Naming Convention:**
-- `workflow.*.yml` - Main pipeline workflows
-- `stage.*.yml` - Stage workflows that orchestrate jobs
-- `job.*.yml` - Individual job workflows
-- `jobs/*/` - Documentation and scripts for each job
-
-## Pipelines
-
-### Preview Pipeline (`workflow.preview.yml`)
-
-**Trigger:** Pull requests to `master` branch
-
-**Flow:**
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                         Preview Pipeline                             │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                      │
-│  ┌────────────────────────┐    ┌─────────────────────────┐          │
-│  │ detect-code-changes    │    │ detect-infra-changes    │          │
-│  └───────────┬────────────┘    └────────────┬────────────┘          │
-│              │                              │                        │
-│              ▼                              ▼                        │
-│  ┌────────────────────────┐    ┌─────────────────────────┐          │
-│  │ BUILD STAGE            │    │ INFRASTRUCTURE STAGE    │          │
-│  │ (if code changes)      │    │ (if infra changes)      │          │
-│  │  ┌──────┐ ┌──────┐     │    │  ┌────────┐             │          │
-│  │  │ Lint │ │ Test │     │    │  │ TF Fmt │             │          │
-│  │  └──────┘ └──────┘     │    │  └───┬────┘             │          │
-│  │  ┌──────────┐          │    │      ▼                  │          │
-│  │  │ OSV Scan │          │    │  ┌────────────────────┐ │          │
-│  │  └──────────┘          │    │  │ Terraform Plan     │ │          │
-│  │  ┌───────────────┐     │    │  └────────────────────┘ │          │
-│  │  │ Build Images  │     │    └─────────────────────────┘          │
-│  │  └───────────────┘     │                                         │
-│  └───────────┬────────────┘                                         │
-│              │                                                       │
-│              ▼                                                       │
-│  ┌─────────────────────────────────────────────────────┐            │
-│  │ DEPLOY STAGE (if build succeeded)                    │            │
-│  │  ┌────────────────────────────────────────────────┐ │            │
-│  │  │ Helm Deploy                                     │ │            │
-│  │  └────────────────────────────────────────────────┘ │            │
-│  └─────────────────────────┬───────────────────────────┘            │
-│                            ▼                                         │
-│  ┌─────────────────────────────────────────────────────┐            │
-│  │ SMOKE TEST STAGE                                     │            │
-│  │  ┌──────────────┐ ┌─────────────────────────────┐   │            │
-│  │  │ PR Comment   │ │ Smoke Test (health checks)  │   │            │
-│  │  └──────────────┘ └─────────────────────────────┘   │            │
-│  └─────────────────────────┬───────────────────────────┘            │
-│                            ▼                                         │
-│  ┌─────────────────────────────────────────────────────┐            │
-│  │ E2E STAGE                                            │            │
-│  │  ┌────────────────────────────────────────────────┐ │            │
-│  │  │ Playwright E2E Tests                            │ │            │
-│  │  └────────────────────────────────────────────────┘ │            │
-│  └─────────────────────────────────────────────────────┘            │
-│                                                                      │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-**Change Detection:**
-- Code changes (`yarn.lock`, `apps/`, `libs/`) → Build Stage
-- Infrastructure changes (`infrastructure/`) → Infrastructure Stage
-- Both run in parallel; stages are skipped if no relevant changes detected
-
-**Concurrency:** One deployment per PR (new pushes cancel in-progress runs)
-
-### Main Pipeline (`workflow.main.yml`)
-
-**Trigger:** Push to `master` branch
-
-**Flow:**
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                           Main Pipeline                              │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                      │
-│  ┌────────────────────────┐    ┌─────────────────────────┐          │
-│  │ detect-code-changes    │    │ detect-infra-changes    │          │
-│  └───────────┬────────────┘    └────────────┬────────────┘          │
-│              │                              │                        │
-│              ▼                              ▼                        │
-│  ┌────────────────────────┐    ┌─────────────────────────┐          │
-│  │ BUILD STAGE            │    │ INFRASTRUCTURE STAGE    │          │
-│  │ (if code changes)      │    │ (if infra changes)      │          │
-│  │  ┌──────┐ ┌──────┐     │    │  ┌────────┐             │          │
-│  │  │ Lint │ │ Test │     │    │  │ TF Fmt │             │          │
-│  │  └──────┘ └──────┘     │    │  └───┬────┘             │          │
-│  │  ┌──────────┐          │    │      ▼                  │          │
-│  │  │ OSV Scan │          │    │  ┌────────────────────┐ │          │
-│  │  └──────────┘          │    │  │ Terraform Apply    │ │          │
-│  │  ┌───────────────┐     │    │  └────────────────────┘ │          │
-│  │  │ Build Images  │     │    └─────────────────────────┘          │
-│  │  └───────────────┘     │                                         │
-│  └───────────┬────────────┘                                         │
-│              │                                                       │
-│              ▼                                                       │
-│  ┌───────────────────────────────────────────────────────────────┐  │
-│  │ DEPLOY STAGE → SMOKE TEST → E2E → CLEANUP → PROMOTE           │  │
-│  │ (if build succeeded)                                           │  │
-│  └───────────────────────────────────────────────────────────────┘  │
-│                                                                      │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-**Change Detection:**
-- Code changes (`yarn.lock`, `apps/`, `libs/`) → Build Stage
-- Infrastructure changes (`infrastructure/`) → Infrastructure Stage (with Apply)
-- Both run in parallel; stages are skipped if no relevant changes detected
-
-**Purpose:** Validate code on merge, run full test suite for coverage reporting, apply infrastructure changes
-
-## Stages
-
-### Build Stage
-
-**Purpose:** Code quality, testing, security scanning, and image building
-
-**Condition:** Only runs if code changes detected (`yarn.lock`, `apps/`, `libs/`)
-
-**Jobs (parallel):**
-| Job | Purpose |
-|-----|---------|
-| Lint | Biome linting + Prisma schema validation |
-| Test | Unit tests with coverage + SonarCloud analysis |
-| OSV Scanner | Dependency vulnerability scanning |
-| Build Images | Docker image build and push to ACR |
-
-**Outputs:**
-- `affected-apps`: Apps that changed
-- `has-changes`: Whether deployment is needed
-- `timestamp`: Build timestamp
-- `short-sha`: Git SHA for tagging
-
-### Infrastructure Stage
-
-**Purpose:** Validate and apply infrastructure changes via Terraform
-
-**Condition:** Only runs if infrastructure changes detected (`infrastructure/`)
-
-**Jobs (sequential):**
-| Job | Purpose |
-|-----|---------|
-| Terraform Format | Terraform code formatting check |
-| Terraform | Terraform plan (PRs) or plan+apply (main branch) |
-
-**Inputs:** None (uses hardcoded `aat` environment and `nonprod` subscription)
-**Outputs:** `plan-exitcode` (0=no changes, 2=changes detected)
-
-**Behavior:**
-- Runs in parallel with Build Stage (independent change detection)
-- PRs: Plan only (no infrastructure changes applied)
-- Main branch: Plan + Apply
-
-### Deploy Stage
-
-**Purpose:** Deploy to Kubernetes using Helm
-
-**Jobs:**
-| Job | Purpose |
-|-----|---------|
-| Helm Deploy | Deploy umbrella chart to AKS |
-
-**Inputs:** `timestamp`, `short-sha`, `affected-apps`, `helm-apps`
-**Outputs:** `preview-urls` (base64-encoded JSON)
-
-### Smoke Test Stage
-
-**Purpose:** Verify deployment succeeded
-
-**Jobs (parallel):**
-| Job | Purpose |
-|-----|---------|
-| PR Comment | Post deployment URLs to PR |
-| Smoke Test | Health check deployed services |
-
-**Inputs:** `preview-urls`
-
-### E2E Stage
-
-**Purpose:** Full end-to-end testing
-
-**Jobs:**
-| Job | Purpose |
-|-----|---------|
-| E2E Test | Playwright tests against preview environment |
-
-**Inputs:** `preview-urls`
-
-## Jobs
-
-Each job has:
-- `job.*.yml`: The reusable workflow (at top level)
-- `jobs/*/README.md`: Documentation with inputs, outputs, secrets, artifacts
-- `jobs/*/*.sh`: Any required scripts
-
-### Job Documentation Format
-
-Each job's README.md follows this structure:
-
-```markdown
-# {Job Name}
-
-## Purpose
-Brief description of what the job does.
-
-## Inputs
-| Type | Name | Required | Description |
-
-## Artifacts
-| Direction | Name | Description |
-
-## Environment Variables
-| Name | Required | Description |
-
-## Secrets
-| Name | Required | Description |
-
-## Outputs
-| Name | Description |
-```
-
-## Data Flow
-
-### Output Passing Chain
-
-```
-build-and-publish-images-job.yml
-  → outputs: affected-apps, has-changes, timestamp, short-sha
-    → build-stage.yml exposes these outputs
-      → preview.yml passes to deploy-stage.yml
-        → helm-deploy-job.yml outputs: preview-urls
-          → deploy-stage.yml exposes preview-urls
-            → preview.yml passes to smoke-test-stage and e2e-stage
-```
-
-### Secrets Inheritance
-
-Secrets are passed using `secrets: inherit`:
-
-```yaml
-jobs:
-  build-stage:
-    uses: ./.github/workflows/stage.build.yml
-    secrets: inherit  # Passes all repository secrets
-```
-
-## Image Tagging Strategy
-
-### Dual Tag Approach
-
-**For affected apps (rebuilt):**
-- Tag: `pr-{PR#}-{SHA}` (e.g., `pr-123-abc1234`)
-- Forces Kubernetes to pull new image
-
-**For unaffected apps:**
-- Tag: `pr-{PR#}` (e.g., `pr-123`)
-- Uses existing image, no pod restart
-
-### Why This Matters
-
-Kubernetes only pulls images if the tag changes. Using dual tagging:
-1. Ensures changed apps always deploy fresh images
-2. Avoids unnecessary restarts for unchanged apps
-3. Optimizes deployment time
-
-## Adding New Jobs
-
-### 1. Create Workflow File
-
-```yaml
-# .github/workflows/job.my-new-job.yml
-name: My New Job
-
-on:
-  workflow_call:
-    inputs:
-      some-input:
-        required: true
-        type: string
-    outputs:
-      some-output:
-        description: "Description"
-        value: ${{ jobs.my-job.outputs.result }}
-
-jobs:
-  my-job:
-    name: My New Job
-    runs-on: ubuntu-latest
-    outputs:
-      result: ${{ steps.action.outputs.result }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Do something
-        id: action
-        run: echo "result=value" >> "$GITHUB_OUTPUT"
-```
-
-### 2. Create Documentation Folder
+`product` / `component` is the pair the rest of the repo is written against:
+
+| Thing | Value | Why |
+|---|---|---|
+| Chart directory | `charts/deed-poll-web/` | `Helm.HELM_RESOURCES_DIR` is the literal `charts`, and `helmInstall` throws `No Helm charts directory found at charts` before it does anything else. It then requires `charts/${product}-${component}/values.yaml` |
+| Image | `deed-poll/web` | `az acr build … .` builds the **root** `Dockerfile` into one image and exposes it to the values templates as `${IMAGE_NAME}` |
+| Ingress host | `${SERVICE_FQDN}` | Set by the library. The team name does not appear in a hostname |
+| Vault | `deed-poll-${env}` | Created by [`hmcts/deed-poll-infra`](https://github.com/hmcts/deed-poll-infra), which **must apply before this repo can deploy** — nothing enforces that ordering mechanically |
+
+The library version matches `deed-poll-infra`'s `withInfraPipeline` and `deed-poll-admin`'s
+`withPipeline`, so the product's three pipelines move together. Pinning is the estate norm — pcs and pt
+both pin.
+
+**The body is empty deliberately.** Secrets are not injected by the pipeline: this app reads them from a
+properties volume mounted by the chart's `keyVaults:` block, so there is no `loadVaultSecrets` call. See
+[`DEPLOYMENT.md`](DEPLOYMENT.md).
+
+## What each stage runs
+
+`type = "nodejs"` means the stages call `YarnBuilder`
+([`cnp-jenkins-library/src/uk/gov/hmcts/contino/YarnBuilder.groovy`](https://github.com/hmcts/cnp-jenkins-library/blob/master/src/uk/gov/hmcts/contino/YarnBuilder.groovy)).
+
+| Stage | Script | Present here |
+|---|---|---|
+| Build | `yarn lint` | yes |
+| Test | `yarn test` | yes |
+| Test | `yarn test:coverage` | yes |
+| Test | `yarn test:a11y` | yes — a documented no-op, see below |
+| Security | `yarn-audit-with-suppressions.sh`, written into the workspace by the library | n/a |
+| Sonar | `sonar-scanner`, configured by `sonar-project.properties` | yes — but see the gaps below |
+| Smoke (after every deploy) | `yarn test:smoke` | yes — the `@smoke`-tagged Playwright subset |
+| Functional (functional-test environments) | `yarn test:functional` | **no — see the gaps below** |
+
+Three things worth knowing:
+
+- **None of the test-stage scripts is optional.** `YarnBuilder.test()` is `yarn("test")` then
+  `runYarn("test:coverage")` then `runYarn("test:a11y")`, and `runYarn` ends with
+  `if (status != 0 && !task.contains('install')) steps.error(...)`. A missing script is not skipped — yarn
+  exits non-zero on `Couldn't find a script named …` and the stage fails. That is why the root
+  `package.json` carries a `test:a11y` that only prints a line explaining itself: the axe-core assertions
+  live inside the Playwright suite (`e2e-tests/tests/deed-poll/accessibility.ts`, called on every page of
+  the journey walk), which needs browsers and a running app and so cannot run on the bare test agent. The
+  script has to exist for the stage to go green. There is a second, larger a11y suite —
+  `yarn test:conformance:a11y`, axe over the captured page list — and it is not wired to a stage either,
+  for the same reason plus the fixture server it needs.
+
+- **The build stage does not run `yarn build`.** `YarnBuilder.build()` is `yarn lint` plus version info,
+  nothing more. Type errors are caught by the image build instead, because the root `Dockerfile` runs
+  `yarn install && yarn build` itself. This matters because `yarn test` runs vitest, which transpiles
+  without type-checking — a tree with type errors can have a fully green test run.
+
+- **`yarn test:e2e` runs in no pipeline stage, and that is a deliberate limitation rather than an
+  oversight.** The journey specs drive the in-memory `deed-poll-api` mock through its control endpoint on
+  `:3200` (`e2e-tests/tests/deed-poll/mock-api.ts`), and `deed-poll-api` is not deployed — so the suite
+  cannot run against a deployed environment, and the Jenkins agent has neither the mock nor a session
+  store. What *can* run after a deploy is tagged `@smoke` and runs there: `e2e-tests/tests/smoke.spec.ts`
+  checks the readiness and liveness probes and that the first question of the journey renders. That second
+  test is the one that catches a pod that is up but unusable — it needs Redis, the properties volume and
+  the built asset manifest, none of which a probe touches. Until `deed-poll-api` deploys, the full suite
+  runs locally and in review only.
+
+## Running the same checks locally
 
 ```bash
-mkdir -p .github/workflows/jobs/my-new-job
+yarn lint         # what the build stage runs
+yarn test         # the test stage runs all three of these, and fails on any of them
+yarn test:coverage
+yarn test:a11y
+yarn build        # not run by the build stage, but run inside every image build
 ```
 
-### 3. Create README.md
-
-Document the job following the standard format in `jobs/my-new-job/README.md`.
-
-### 4. Add to Stage
-
-```yaml
-# In the appropriate stage.*.yml file
-jobs:
-  my-new-job:
-    name: My New Job
-    uses: ./.github/workflows/job.my-new-job.yml
-    with:
-      some-input: ${{ inputs.some-value }}
-```
-
-## Adding New Stages
-
-### 1. Create Stage File
-
-```yaml
-# .github/workflows/stage.my-stage.yml
-name: My Stage
-
-on:
-  workflow_call:
-    inputs:
-      required-input:
-        required: true
-        type: string
-    outputs:
-      stage-output:
-        value: ${{ jobs.job-name.outputs.result }}
-
-jobs:
-  job-one:
-    uses: ./.github/workflows/job.job-one.yml
-    with:
-      input: ${{ inputs.required-input }}
-
-  job-two:
-    uses: ./.github/workflows/job.job-two.yml
-```
-
-### 2. Add to Pipeline
-
-```yaml
-# In preview.yml or main.yml
-jobs:
-  my-stage:
-    needs: [previous-stage]
-    uses: ./.github/workflows/stage.my-stage.yml
-    with:
-      required-input: ${{ needs.previous-stage.outputs.value }}
-    secrets: inherit
-```
-
-## Debugging Pipelines
-
-### View Workflow Logs
-
-1. Go to Actions tab in GitHub
-2. Select the workflow run
-3. Click on the failed job
-4. Expand step logs
-
-### Local Testing
-
-Test scripts locally before committing:
+`yarn test:e2e` and `yarn test:smoke` need a running app and its dependencies. Do **not** use
+`yarn dev:up` in the devcontainer — it runs `docker compose up -d`, which collides with the sister repo's
+Postgres and Redis on 5432 and 6379. Start the pieces by hand instead:
 
 ```bash
-# Set up mock GitHub environment
-export GITHUB_OUTPUT=/tmp/github_output.txt
-export GITHUB_ENV=/tmp/github_env.txt
-
-# Run script
-.github/workflows/jobs/build-and-publish-images/detect-affected-apps.sh
-
-# Check outputs
-cat /tmp/github_output.txt
+yarn build:web:dev
+yarn mock:api &
+REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false tsx src/server.ts &
+TEST_URL=http://localhost:3000 yarn test:e2e
 ```
 
-### Common Issues
+`REDIS_URL` is spelled as an IPv4 literal on purpose: in the devcontainer `localhost` resolves to `::1`
+first, and Docker publishes IPv4 only. Setting `TEST_URL` also makes Playwright skip its own `webServer`,
+which would otherwise run `yarn dev:nowatch` and so `yarn dev:up`.
 
-**"Workflow not found"**
-- Check file path is correct
-- Ensure `on: workflow_call` is present
+## Gaps before a green deploy
 
-**"Input required but not provided"**
-- Verify all required inputs are passed from parent workflow
+Inside this repo:
 
-**"Secret not found"**
-- Ensure `secrets: inherit` is set
-- Or explicitly pass secrets
+1. **No `yarn test:functional`.** `sectionDeployToAKS` runs it on functional-test environments (AAT among
+   them), so the first AAT deploy that otherwise succeeds would fail at that step. Not added here for the
+   same reason `test:e2e` is not wired to a stage — the suite it would run needs `deed-poll-api`. When that
+   deploys, `test:functional` and the full end-to-end suite land together.
+2. **The Sonar stage wants a root `lcov.info` and nothing produces one.**
+   `sonar-project.properties` sets `sonar.typescript.lcov.reportPaths=lcov.info`, but
+   `yarn test:coverage` is `turbo test test:web -- --coverage`, which writes one report per workspace with
+   `SF:` paths relative to each package. Sonar would find no report and score 0% coverage on new code,
+   which is the condition the quality gate fails on. The sister repo solved this with a
+   `scripts/merge-lcov.mjs` step at the end of `test:coverage`; the same fix applies here.
+3. **The `redis` subchart's repository is the retired Bitnami index.** `charts/deed-poll-web/Chart.yaml`
+   points at `https://charts.bitnami.com/bitnami` at `27.0.18`; `pcs-frontend` has moved to
+   `oci://registry-1.docker.io/bitnamicharts` at `28.0.12`. `helm dependency build` is the plausible first
+   failure on the first Jenkins run, and the fix is one line. Carried verbatim per decision 7 of the
+   cutover plan rather than bumped blind.
 
-**"Output not available"**
-- Check job has `outputs:` section
-- Verify `GITHUB_OUTPUT` is used correctly
+Outside this repo:
 
-## GitHub Actions Constraints
+4. **A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`**, which could not be raised before
+   `Jenkinsfile_CNP` existed. Plus the `deed-poll` namespace and a HelmRelease in `cnp-flux-config`.
+5. **`hmcts/deed-poll-infra` must apply first.** The vault, App Insights and Redis are all created there,
+   and `web-session-secret` is generated there rather than supplied by anyone.
+6. **`deed-poll-api` is not deployed.** Not fixable here. Readiness does not depend on it — the only
+   readiness check is Redis — so a deploy comes up healthy, but the journey cannot be completed past
+   submission. `docs/external-dependencies.md` also tracks the credential this app needs to authenticate
+   **to** that API, which is outstanding and not optional.
 
-- **Nesting depth**: Maximum 4 levels of reusable workflows
-- **Matrix limit**: 256 jobs in a matrix
-- **Timeout**: Default 360 minutes (configurable per job)
-- **Concurrency**: Managed by `concurrency` block
+## No `Jenkinsfile_nightly`
+
+Deliberate. A nightly is a separate pipeline with its own security, cross-browser and full-functional
+stages; adding one that has never run would land a second untested thing at the same time. `pcs-api` and
+`pt-frontend` both carry one and are the models when it is wanted.
+
+## What deleting the GitHub Actions workflows fixed
+
+The `Main` workflow was **red on master**, and the same three jobs failed on every Renovate PR:
+
+- `osv-scanner` invoked with a `-fail-on-severity` flag it no longer accepts;
+- Terraform Apply failing on Azure credentials **deliberately withdrawn** when the programme moved to
+  Jenkins;
+- lint failing on `PrismaConfigEnvError: Cannot resolve environment variable: DATABASE_URL` while loading
+  `libs/postgres-prisma` — fixed earlier in the cutover by deleting that package.
+
+The first two stopped existing with the workflows. `.github/workflows/workflow.release.yml` went with them,
+which leaves `release-please-config.json` and `.release-please-manifest.json` at the root with nothing
+reading them; they are left in place rather than deleted, because release automation is a separate decision
+from this cutover.
 
 ## References
 
-- **Deployment Guide**: `docs/DEPLOYMENT.md`
-- **Architecture**: `docs/ARCHITECTURE.md`
-- **Job Documentation**: `.github/workflows/jobs/*/README.md`
-- **Scripts**: `.github/scripts/README.md`
-- [GitHub Actions Documentation](https://docs.github.com/en/actions)
-- [Reusable Workflows](https://docs.github.com/en/actions/using-workflows/reusing-workflows)
+- [`DEPLOYMENT.md`](DEPLOYMENT.md) — the chart, the vault and the secrets
+- [`docs/plans/jenkins-pipeline-cutover.md`](plans/jenkins-pipeline-cutover.md) — why the repo looks like this
+- [`docs/external-dependencies.md`](external-dependencies.md) — what is still owed from outside
+- [`hmcts/cnp-jenkins-library`](https://github.com/hmcts/cnp-jenkins-library)

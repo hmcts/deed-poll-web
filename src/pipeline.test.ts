@@ -1,0 +1,79 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+// The Jenkins side of the contract `deployment-chart.test.ts` pins the chart side of. Everything asserted
+// here fails on a real pipeline run rather than locally — a wrong `component` looks for a chart directory
+// that is not there, a missing `test:a11y` fails the test stage, and a `charts/` entry in `.dockerignore`
+// would leave the image without the values file the application reads its secret aliases from. None of it
+// is reachable from a test that only imports application code, so it is asserted from the files.
+const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(APP_DIR, "..");
+
+// Pinned to the version `hmcts/deed-poll-infra` and `hmcts/deed-poll-admin` pin, so the product's three
+// pipelines move together. Raise all three at once.
+const LIBRARY_VERSION = "2.4.4";
+const PRODUCT = "deed-poll";
+const COMPONENT = "web";
+
+describe("Jenkinsfile_CNP", () => {
+  it("should declare the pinned library and the product/component pair the chart directory is named for", () => {
+    const jenkinsfile = read("Jenkinsfile_CNP");
+
+    expect(jenkinsfile).toContain(`@Library("Infrastructure@${LIBRARY_VERSION}") _`);
+    expect(jenkinsfile).toContain('def type = "nodejs"');
+    expect(jenkinsfile).toContain(`def product = "${PRODUCT}"`);
+    expect(jenkinsfile).toContain(`def component = "${COMPONENT}"`);
+    expect(jenkinsfile).toContain("withPipeline(type, product, component)");
+  });
+
+  it("should name a product/component pair helmInstall can resolve a chart for", () => {
+    // `Helm.HELM_RESOURCES_DIR` is the literal `charts`, and `helmInstall` requires
+    // `charts/${product}-${component}/values.yaml` before it applies any template.
+    expect(read(path.join("charts", `${PRODUCT}-${COMPONENT}`, "values.yaml"))).toContain("nodejs:");
+  });
+});
+
+describe("the image the pipeline builds", () => {
+  it("should be the root Dockerfile, and should run yarn build", () => {
+    // `az acr build … .` builds the root Dockerfile into one image. `YarnBuilder.build()` is `yarn lint`
+    // and nothing else, so this is the only type-check in the pipeline.
+    expect(read("Dockerfile")).toContain("RUN yarn build");
+  });
+
+  it("should keep the chart and the config in the build context", () => {
+    // `src/app.ts` reads `../charts/deed-poll-web/values.yaml` at runtime to resolve the secret aliases,
+    // and `getPropertiesVolumeSecrets` returns an empty alias map rather than throwing when it cannot find
+    // it. Excluding either directory would deploy an app whose secrets all arrive under the wrong names.
+    const ignored = read(".dockerignore")
+      .split("\n")
+      .map((line) => line.trim().replace(/\/$/, ""));
+
+    expect(ignored).not.toContain("charts");
+    expect(ignored).not.toContain("config");
+  });
+});
+
+describe("the scripts the pipeline stages invoke", () => {
+  // `runYarn` errors the stage on a non-zero exit, and yarn exits non-zero on a script it cannot find, so
+  // none of these is optional once the pipeline runs.
+  it.each(["lint", "test", "test:coverage", "test:a11y", "test:smoke"])("should define %s", (script) => {
+    expect(scripts()).toHaveProperty(script);
+  });
+
+  it("should run only the smoke-tagged subset after a deploy", () => {
+    // The rest of the end-to-end suite drives the in-memory deed-poll-api mock on :3200, which no
+    // deployed environment has — see docs/PIPELINES.md.
+    expect(scripts()["test:smoke"]).toContain("test:smoke");
+    expect(read(path.join("e2e-tests", "package.json"))).toContain("--grep @smoke");
+  });
+});
+
+function read(file: string): string {
+  return readFileSync(path.join(ROOT, file), "utf8");
+}
+
+function scripts(): Record<string, string> {
+  return (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts;
+}
