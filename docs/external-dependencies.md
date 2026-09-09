@@ -102,16 +102,16 @@ entirely.)
 ## Environment variables this app reads
 
 Three arrive from the vault, because `charts/deed-poll-web/values.yaml` names them: `REDIS_URL`,
-`SESSION_SECRET` and `APPLICATION_INSIGHTS_CONNECTION_STRING`. **The rest are set nowhere.** Every default
-below is a **local development** default, so a deployed pod as the chart stands today talks to
-`http://localhost:3200` for the API and derives its payment return URL from a caller-supplied `Host`
-header. Setting them is chart work, and it is outstanding.
+`SESSION_SECRET` and `APPLICATION_INSIGHTS_CONNECTION_STRING`. `WEB_PUBLIC_URL` is set directly by both
+values templates. **The rest are set nowhere**, and every default below is a **local development** default —
+so a deployed pod as the chart stands today talks to `http://localhost:3200` for the API. Setting the
+remainder is chart work, and it is outstanding.
 
 | Variable | Required where | Set in the chart? | Default | What it decides |
 |---|---|---|---|---|
 | `DEED_POLL_API_URL` | Every deployed environment | **no** | `http://localhost:3200` — the local mock | Base URL of `deed-poll-api`. Read in `src/api/deed-poll-api.ts` |
 | `DEED_POLL_API_TIMEOUT_MS` | Optional | no | The adapter's own default | Per-call timeout. An unset or unparseable value falls back rather than becoming `NaN` |
-| `WEB_PUBLIC_URL` | Every deployed environment | **no** | Derived from `X-Forwarded-*` | Origin the card page returns the applicant to. See `src/payment/return-url.ts` for why deriving it is tolerable but not preferred |
+| `WEB_PUBLIC_URL` | Every deployed environment | yes — `https://${SERVICE_FQDN}` in both values templates | Derived from `X-Forwarded-*` | Origin the card page returns the applicant to. See `src/payment/return-url.ts` for why deriving it is tolerable but not preferred. `src/deployment-chart.test.ts` asserts both templates set it, so the derived fallback is now the local path only |
 | `PAYMENT_REDIRECT_ORIGINS` | Every deployed environment | **no** | The API's own origin | Origins the CSP names in `form-action`. See item 12 above — without it the browser silently refuses the hand-over from `POST /pay` |
 | `SESSION_SECRET` | **Production, or the app refuses to boot** | yes — `web-session-secret` | A secret published in this repo | Signs the session cookie. `src/security/session.ts` throws at boot on a published placeholder |
 | `GTM_CONTAINER_ID` | Any environment that wants analytics | **no** | Empty, so both GTM snippets stay off | Mapped in `config/custom-environment-variables.json`. `production.json` sets `gtm.enabled: true`, so this is the only thing standing between a deployed environment and loading GTM |

@@ -143,6 +143,8 @@ Answers live in an Express session backed by Redis (`@hmcts-cft/express-session-
 - **Nothing applicant-specific is cached anywhere else**, and nothing is written to disk.
 - Payment is a redirect out and back. `src/payment/return-url.ts` derives the return origin from
   `X-Forwarded-*` when `WEB_PUBLIC_URL` is unset, which is tolerable and not preferred — the file says so.
+  That fallback is the local path only: both values templates set `WEB_PUBLIC_URL` to `https://${SERVICE_FQDN}`,
+  so in a deployed environment a caller-supplied header cannot decide where a paying applicant returns to.
 
 ## Shared libraries
 

@@ -42,7 +42,7 @@ function main() {
     return;
   }
 
-  const merged = reports.map(({ packageDir, file }) => prefixSourcePaths(readFileSync(file, "utf8"), packageDir));
+  const merged = reports.map(({ packageDir, file }) => dropBuildOutputRecords(prefixSourcePaths(readFileSync(file, "utf8"), packageDir)));
   writeFileSync(OUTPUT, merged.join(""));
   console.log(`merge-lcov: wrote ${path.relative(ROOT, OUTPUT)} from ${reports.length} report(s).`);
 }
@@ -79,6 +79,22 @@ function prefixSourcePaths(report, packageDir) {
     packageDir === "" ? report : report.replace(/^SF:(.+)$/gm, (line, sourcePath) => (path.isAbsolute(sourcePath) ? line : `SF:${packageDir}/${sourcePath}`));
 
   return prefixed.endsWith("\n") ? prefixed : `${prefixed}\n`;
+}
+
+/**
+ * `sonar-project.properties` excludes every `dist` directory, so a record naming build output is not
+ * analysed and its hits are discarded with an unresolved-path warning. The root suite produces them:
+ * `vitest.config.ts`
+ * deliberately carries no `vite-tsconfig-paths`, so `src/**` tests resolve `@hmcts/deed-poll-journey`
+ * through the workspace symlink to `dist` and v8 attributes the coverage to the compiled file. Each
+ * library's own report already covers the same code as `libs/<pkg>/src/**`, which Sonar does analyse, so
+ * dropping these loses no coverage and keeps the merged report free of paths Sonar cannot resolve.
+ */
+function dropBuildOutputRecords(report) {
+  return report
+    .split(/(?<=^end_of_record$\n)/m)
+    .filter((record) => !/^SF:.*\/dist\//m.test(record))
+    .join("");
 }
 
 main();

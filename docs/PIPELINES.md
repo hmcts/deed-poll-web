@@ -145,14 +145,22 @@ Inside this repo:
    directness, not availability: the resolution depends on a redirect Broadcom controls. Carried verbatim
    per decision 7 of the cutover plan rather than bumped blind; moving to the OCI repository is a one-line
    change when something wants it.
+3. **The image runs Node 22 while everything that validates the code runs Node 24.** `Dockerfile` builds
+   `FROM hmctsprod.azurecr.io/base/node:22-alpine`, but `.nvmrc` is 24.20.0 and `@types/node` is pinned to
+   24.13.3 — and `yarn build:web` (`tsc`) is the only type-check in the pipeline. So a Node 24-only API
+   type-checks clean, passes `yarn test` (vitest transpiles without type-checking) and throws
+   `TypeError: … is not a function` only in the pod. `../deed-poll-admin` carries the identical split, so
+   this is product-wide rather than a slip in this repo, and closing it means confirming a `24-alpine` tag
+   exists in the HMCTS base registry — not something a local `docker pull` can check without Jenkins'
+   identity. The Renovate rule added in the cutover is what will eventually raise it.
 
 Outside this repo:
 
-3. **A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`**, which could not be raised before
+4. **A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`**, which could not be raised before
    `Jenkinsfile_CNP` existed. Plus the `deed-poll` namespace and a HelmRelease in `cnp-flux-config`.
-4. **`hmcts/deed-poll-infra` must apply first.** The vault, App Insights and Redis are all created there,
+5. **`hmcts/deed-poll-infra` must apply first.** The vault, App Insights and Redis are all created there,
    and `web-session-secret` is generated there rather than supplied by anyone.
-5. **`deed-poll-api` is not deployed.** Not fixable here. Readiness does not depend on it — the only
+6. **`deed-poll-api` is not deployed.** Not fixable here. Readiness does not depend on it — the only
    readiness check is Redis — so a deploy comes up healthy, but the journey cannot be completed past
    submission. `docs/external-dependencies.md` also tracks the credential this app needs to authenticate
    **to** that API, which is outstanding and not optional.

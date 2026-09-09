@@ -15,7 +15,12 @@ export default defineConfig({
       ]
     : 'list',
   use: {
-    baseURL: process.env.EXPRESSJS_MONOREPO_TEMPLATE_WEB_URL || process.env.TEST_URL || 'http://localhost:3000',
+    // `TEST_URL` is the single override, and it is load-bearing: `sectionDeployToAKS` sets it to the
+    // environment just deployed and then runs `yarn test:smoke`. The template's
+    // `EXPRESSJS_MONOREPO_TEMPLATE_WEB_URL` used to be read first here and is referenced nowhere else in
+    // the repo — set on an agent it would have outranked `TEST_URL`, pointing the post-deploy gate at the
+    // wrong host while still reporting green.
+    baseURL: process.env.TEST_URL || 'http://localhost:3000',
     trace: 'on-first-retry',
     headless: true,
     screenshot: "only-on-failure",
@@ -27,7 +32,7 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
-  webServer: process.env.EXPRESSJS_MONOREPO_TEMPLATE_WEB_URL || process.env.TEST_URL ? undefined : {
+  webServer: process.env.TEST_URL ? undefined : {
     command: 'yarn dev:nowatch',
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,

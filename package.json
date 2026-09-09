@@ -38,7 +38,7 @@
     "build:force": "turbo build build:web --force",
     "build:web": "tsc && vite build --config vite.build.ts --configLoader runner",
     "build:web:dev": "vite build --config vite.build.ts --configLoader runner",
-    "clean": "find . -name '*.tsbuildinfo' -delete && rm -rf dist && find libs -name 'dist' -type d -prune -exec rm -rf {} +",
+    "clean": "find . -name '*.tsbuildinfo' -delete && rm -rf dist && find libs -maxdepth 2 -name dist -type d -exec rm -rf {} +",
     "start": "yarn dev:up && yarn start:web",
     "start:web": "NODE_ENV=production node dist/server.js",
     "dev": "yarn dev:up && turbo watch dev dev:web",

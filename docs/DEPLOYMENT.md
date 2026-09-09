@@ -128,9 +128,10 @@ Three things worth knowing:
 
 Everything the app reads, and where each comes from, is tabulated in
 [`external-dependencies.md`](external-dependencies.md). The short version: `REDIS_URL`,
-`APPLICATION_INSIGHTS_CONNECTION_STRING` and `SESSION_SECRET` arrive from the vault;
-`DEED_POLL_API_URL`, `WEB_PUBLIC_URL`, `PAYMENT_REDIRECT_ORIGINS` and `GTM_CONTAINER_ID` are still
-**unset in the chart** and need setting per environment before the service works end to end.
+`APPLICATION_INSIGHTS_CONNECTION_STRING` and `SESSION_SECRET` arrive from the vault; `WEB_PUBLIC_URL` is set
+by both values templates to `https://${SERVICE_FQDN}`; `DEED_POLL_API_URL`, `PAYMENT_REDIRECT_ORIGINS` and
+`GTM_CONTAINER_ID` are still **unset in the chart** and need setting per environment before the service
+works end to end.
 
 `SESSION_SECRET` is the one with a boot-time guard: `src/security/session.ts` throws in production if it is
 still the placeholder published in this repo.
