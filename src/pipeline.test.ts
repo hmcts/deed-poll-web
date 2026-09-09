@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -58,9 +58,20 @@ describe("the image the pipeline builds", () => {
       .map((line) => line.trim());
     const workspaces = (JSON.parse(read("package.json")) as { workspaces: string[] }).workspaces;
 
-    for (const workspace of workspaces.filter((entry) => !entry.includes("*"))) {
-      expect(ignored, `${workspace} is a workspace, so excluding it wholesale breaks the immutable install`).not.toContain(`${workspace}/`);
-      expect(ignored).toContain(`!${workspace}/package.json`);
+    // Globs are expanded rather than skipped: `libs/*` is seven of the eight workspaces, so filtering out
+    // every entry containing a `*` would leave this asserting about `e2e-tests` alone.
+    for (const workspace of workspaces.flatMap(expandWorkspace)) {
+      // Every ancestor, not just the directory itself — a `.dockerignore` line of `libs/` excludes
+      // `libs/deed-poll-journey` without ever naming it, and that is the YN0028 failure this test exists
+      // to catch: it surfaces only inside `az acr build`.
+      for (const ancestor of ancestors(workspace)) {
+        expect(ignored, `${ancestor}/ excludes the ${workspace} workspace, which breaks the immutable install`).not.toContain(`${ancestor}/`);
+      }
+      // A workspace may be excluded by contents, as `e2e-tests` is — but then its manifest has to be read
+      // back in, or the lockfile entry still disappears.
+      if (ignored.includes(`${workspace}/*`)) {
+        expect(ignored, `${workspace} is excluded by contents, so its manifest has to be re-included`).toContain(`!${workspace}/package.json`);
+      }
     }
   });
 
@@ -140,6 +151,24 @@ describe("the scripts the pipeline stages invoke", () => {
 
 function read(file: string): string {
   return readFileSync(path.join(ROOT, file), "utf8");
+}
+
+// `libs/deed-poll-journey` -> ["libs", "libs/deed-poll-journey"]. Docker matches a pattern against the
+// whole context-relative path, so excluding any ancestor excludes the workspace.
+function ancestors(workspace: string): string[] {
+  return workspace.split("/").map((_, index, parts) => parts.slice(0, index + 1).join("/"));
+}
+
+// Yarn only supports a trailing `*` in a workspace pattern, so resolving one is a directory listing of its
+// parent rather than a glob match.
+function expandWorkspace(pattern: string): string[] {
+  if (!pattern.endsWith("/*")) return [pattern];
+
+  const parent = pattern.slice(0, -2);
+
+  return readdirSync(path.join(ROOT, parent), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `${parent}/${entry.name}`);
 }
 
 function scripts(): Record<string, string> {

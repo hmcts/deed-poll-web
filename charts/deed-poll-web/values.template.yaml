@@ -14,3 +14,10 @@ nodejs:
   # team name, the release name and a `-web` suffix naming a subchart that no longer exists.
   image: ${IMAGE_NAME}
   ingressHost: ${SERVICE_FQDN}
+  environment:
+    # The absolute URL the card page sends the applicant back to. Unset, `paymentReturnUrl` derives the
+    # origin from `X-Forwarded-Host` (`trust proxy` is on), so a caller-supplied header would decide where
+    # a paying applicant returns to — see `src/payment/return-url.ts`, which documents setting this in a
+    # deployed environment as the reason the override exists. `SERVICE_FQDN` is the same value
+    # `ingressHost` above uses, so the two cannot drift.
+    WEB_PUBLIC_URL: https://${SERVICE_FQDN}

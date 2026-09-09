@@ -18,6 +18,10 @@ nodejs:
     # cannot be read from or written to a shared cache. `{{ .Release.Name }}` is `deed-poll-web-pr-<n>`,
     # which is what bitnami names its master service after.
     REDIS_URL: "redis://{{ .Release.Name }}-redis-master:6379"
+    # Set here for the same reason as in `values.template.yaml`: without it the payment return origin comes
+    # from a caller-supplied `X-Forwarded-Host`. A PR hostname is known at deploy time after all —
+    # `SERVICE_FQDN` is what `ingressHost` above already uses.
+    WEB_PUBLIC_URL: https://${SERVICE_FQDN}
   # The vault list is re-declared here, without `redis-url`, and that is what makes the override above
   # take effect: `getPropertiesVolumeSecrets` writes every mounted secret to `process.env` under its
   # chart alias unconditionally on the mount-point path — its `omit` list is only consulted on the local

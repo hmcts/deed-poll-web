@@ -174,7 +174,7 @@ are unchanged — they were right; only their location has moved.
 - [x] Create `charts/deed-poll-web/` and delete `helm/`. The directory name is not a preference: `Helm.HELM_RESOURCES_DIR` is the literal `charts`, and `helmInstall` throws without it. Done as `git mv helm/deed-poll-web charts/deed-poll-web` plus `git mv helm/deed-poll-web-web/values.yaml charts/deed-poll-web/values.yaml`, so the vault list keeps its history through the collapse; `helm/` no longer exists
 - [x] Write `charts/deed-poll-web/values.yaml`. `helmInstall` requires this file to exist **before** it applies `values.template.yaml`. It is the moved subchart `values.yaml`, now holding the defaults every environment shares: `applicationPort`, `aadIdentityName`, `ingressHost`, `image`, the two probe paths and the three-secret vault list. `releaseNameOverride: "{{ .Release.Name }}-web"` was **dropped** — it existed to distinguish a subchart, and after the collapse it would only re-append the `-web` suffix the ingress bullet below removes
 - [x] Collapse the umbrella chart to a single `nodejs` chart: remove the `dependencies:` on `deed-poll-web-{web,api,crons,postgres}` and their `*.enabled` conditions. Model on `pt-frontend`/`pcs-frontend`, not `pcs-api`. `Chart.yaml` now declares `nodejs` 3.2.1 (the version the subchart pinned — not upgraded) and `redis`, and no `file://` dependency at all; the `web.enabled` toggle and the `deed-poll-web-web:` values key went with them
-- [x] **Keep the `redis` dependency and the whole preview wiring** — decision 7. Do not "simplify" it away with the other subcharts. Carried verbatim: `enabled: false` in `values.yaml`, `enabled: true` with `architecture: standalone`, `auth.enabled: false`, no persistence, `replicaCount: 0` and the `hmctsprod.azurecr.io/imported/bitnami/redis` mirror in `values.preview.template.yaml`, wired to `REDIS_URL: "redis://{{ .Release.Name }}-redis-master:6379"`. **One risk carried with it, deliberately not changed:** the dependency repository is still `https://charts.bitnami.com/bitnami` at `27.0.18`. `pcs-frontend` has moved to `oci://registry-1.docker.io/bitnamicharts` at `28.0.12`, and Bitnami relocated much of that index to `bitnamilegacy` during 2025 — so `helm dependency build` is the plausible first failure on the first Jenkins run. Decision 7 says carry the wiring verbatim, so it is flagged rather than silently bumped; fixing it is a one-line change to `Chart.yaml` if the pipeline reports it
+- [x] **Keep the `redis` dependency and the whole preview wiring** — decision 7. Do not "simplify" it away with the other subcharts. Carried verbatim: `enabled: false` in `values.yaml`, `enabled: true` with `architecture: standalone`, `auth.enabled: false`, no persistence, `replicaCount: 0` and the `hmctsprod.azurecr.io/imported/bitnami/redis` mirror in `values.preview.template.yaml`, wired to `REDIS_URL: "redis://{{ .Release.Name }}-redis-master:6379"`. **One risk carried with it, deliberately not changed:** the dependency repository is still `https://charts.bitnami.com/bitnami` at `27.0.18`. `pcs-frontend` has moved to `oci://registry-1.docker.io/bitnamicharts` at `28.0.12`, and Bitnami relocated much of that index during 2025. Measured rather than assumed: `27.0.18` still resolves from the HTTP index, which 302s to `repo.broadcom.com` and from there to `registry-1.docker.io/bitnamicharts`, so this is **not** a first-run failure — the risk is that the resolution depends on a redirect Broadcom controls. Decision 7 says carry the wiring verbatim, so it is flagged rather than silently bumped; fixing it is a one-line change to `Chart.yaml` if the pipeline reports it
 - [x] Remove the `postgresql` subchart, or leave it `enabled: false`. A service with no database has no use for it; removing is cleaner. **Record which was chosen** — **removed entirely**, along with the `flexibleserver: deed-poll-preview` / `setup.databases` block in the preview template. Nothing is left `enabled: false`, so there is no toggle for a later reader to wonder about
 - [x] Replace `${WEB_IMAGE}` with `${IMAGE_NAME}`, which is what `helmInstall` actually exports. Delete the `${API_IMAGE}`, `${CRONS_IMAGE}` and `${POSTGRES_IMAGE}` blocks, and the `POSTGRES_HOST` / `POSTGRES_DATABASE` / `secretRef: postgres` wiring in the preview template. Done; the other three image variables were already gone with their subcharts in task 1, so this was `${WEB_IMAGE}` and the postgres wiring only. The `values.yaml` default image also changed from `deed-poll/deed-poll-web-web:latest` to `deed-poll/web:latest`, which is what `az acr build` actually tags for product `deed-poll` / component `web`
 - [x] Rename `ExpressJsAppInsightsConnectionString` to `app-insights-connection-string`. The old name is the expressjs template's, and all three services now read one shared App Insights. Keep the alias `APPLICATION_INSIGHTS_CONNECTION_STRING` — the application reads that, and it does not change. Verified against `hmcts/deed-poll-infra`'s `app-insights.tf`, which creates exactly that secret name
@@ -233,11 +233,12 @@ are unchanged — they were right; only their location has moved.
 ## Success criteria
 
 - `yarn lint`, `yarn build`, `yarn test` and `yarn test:e2e` all pass, and `yarn install --immutable` succeeds.
-- **Unit tests 1,130** — 7 + 23 + 71 + 133 + 41 + 277 + 454 + 124. That is 1,119 as of task 5 (1,103 after
-  task 2, plus task 4's six chart tests and task 5's ten pipeline tests), plus the eleven the code-review
-  fixes below added: one for the healthcheck status ordering, four for the preview vault list and the
-  `envsubst` and coverage rules, five for the second pass's chart and Dockerfile findings, and one in
-  `libs/cloud-native-platform`. E2E 21, the two smoke tests included. The table in Validation Commands
+- **Unit tests 1,132** — 7 + 23 + 71 + 133 + 41 + 277 + 456 + 124, measured with `yarn test` rather than
+  summed by hand. That is 1,119 as of task 5 (1,103 after task 2, plus task 4's six chart tests and task
+  5's ten pipeline tests), plus the thirteen the code-review fixes below added: one for the healthcheck
+  status ordering, four for the preview vault list and the `envsubst` and coverage rules, five for the
+  second pass's chart and Dockerfile findings, one in `libs/cloud-native-platform`, and two from the third
+  pass — the chart's `WEB_PUBLIC_URL` and the workspace-glob expansion in `src/pipeline.test.ts`. E2E 21, the two smoke tests included. The table in Validation Commands
   records the arithmetic up to task 5 only, and supersedes the original "~1,183, the drop being exactly
   onboarding's 72", which omitted the deleted apps' own tests. Any drop below this is a regression, not a
   consequence.
@@ -351,6 +352,21 @@ recurring shape of everything in this list.
     in a scratch tree, `YN0028`. Fixed as a pair: `e2e-tests/*` with `!e2e-tests/package.json`, and
     `RUN yarn install --immutable`. `src/pipeline.test.ts` pins both, deriving the workspace list from
     `package.json` so a future workspace cannot be excluded wholesale without failing here.
+12. **The chart never set `WEB_PUBLIC_URL`, so a request header decided the payment return origin.**
+    `paymentReturnUrl` falls back to `${req.protocol}://${req.get("host")}` when it is unset and
+    `trust proxy` is on, so the absolute URL handed to the card page as the applicant's return destination
+    came from a caller-supplied `X-Forwarded-Host` in every deployed environment. `src/payment/return-url.ts`
+    already documented setting it in a deployed environment as the reason the override exists — and this
+    plan wrote the chart that should have. Set to `https://${SERVICE_FQDN}` in both templates, the same
+    variable `ingressHost` uses so the two cannot drift, and asserted in `src/deployment-chart.test.ts`.
+    It fails nowhere on the happy path, because a victim's own browser sends the right host.
+13. **The workspace-manifest test skipped seven of the eight workspaces.** Item 11's assertion filtered out
+    every `package.json` workspace entry containing a `*`, which is `libs/*` — so it checked `e2e-tests`
+    alone, and a `.dockerignore` line of `libs/` would have passed it while breaking the immutable install
+    with the very `YN0028` the test exists to catch. Globs are now expanded by listing the parent
+    directory, and each workspace is checked against every ancestor path rather than only its own, because
+    Docker matches a pattern against the whole context-relative path. Verified by adding `libs/` to
+    `.dockerignore` and watching it fail.
 
 **Left alone deliberately**, having been considered: the duplicated Biome fan-out at the root (`yarn lint`
 runs eight Biome processes where one would do — real, but it is the Jenkins build stage and the risk of

@@ -137,11 +137,14 @@ Inside this repo:
 1. **`yarn test:functional` runs nothing.** The script exists, so the stage passes, but a functional-test
    environment gets no functional coverage beyond `test:smoke` — the suite it will run needs
    `deed-poll-api`, and lands with it. This is a coverage gap now rather than a failing stage.
-2. **The `redis` subchart's repository is the retired Bitnami index.** `charts/deed-poll-web/Chart.yaml`
-   points at `https://charts.bitnami.com/bitnami` at `27.0.18`; `pcs-frontend` has moved to
-   `oci://registry-1.docker.io/bitnamicharts` at `28.0.12`. `helm dependency build` is the plausible first
-   failure on the first Jenkins run, and the fix is one line. Carried verbatim per decision 7 of the
-   cutover plan rather than bumped blind.
+2. **The `redis` subchart resolves through a redirect rather than directly.**
+   `charts/deed-poll-web/Chart.yaml` points at `https://charts.bitnami.com/bitnami` at `27.0.18`;
+   `pcs-frontend` has moved to `oci://registry-1.docker.io/bitnamicharts` at `28.0.12`. This is **not** a
+   deploy blocker — measured: the HTTP index 302s to `repo.broadcom.com`, whose `index.yaml` still lists
+   `27.0.18`, and `helm pull` fetches it from `registry-1.docker.io/bitnamicharts`. So the gap is one of
+   directness, not availability: the resolution depends on a redirect Broadcom controls. Carried verbatim
+   per decision 7 of the cutover plan rather than bumped blind; moving to the OCI repository is a one-line
+   change when something wants it.
 
 Outside this repo:
 
