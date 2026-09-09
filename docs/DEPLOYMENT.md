@@ -40,9 +40,17 @@ template.
 charts/deed-poll-web/
 ├── Chart.yaml                    # nodejs + redis. No `file://` dependencies
 ├── values.yaml                   # defaults every environment shares, including the vault list
-├── values.template.yaml          # AAT / prod: ${IMAGE_NAME}, ${SERVICE_FQDN}
+├── values.aat.template.yaml      # AAT: ${IMAGE_NAME}, ${SERVICE_FQDN}
 └── values.preview.template.yaml  # per-PR: the same two, plus the ephemeral redis
 ```
+
+Both overrides are named for their environment on purpose. `helmInstall` does
+`envsubst < values.template.yaml > values.yaml` — a file called `values.template.yaml` is rendered *over*
+the shared defaults rather than appended to them, which would drop the vault list, `aadIdentityName`,
+`applicationPort`, both probe paths and `redis.enabled: false` from every non-preview deploy. Each
+`values.${environment}.template.yaml` renders to its own `values.${environment}.yaml` and is appended after
+`values.yaml`. Prod has no override file yet, so it would deploy `values.yaml`'s placeholder
+`deed-poll/web:latest`; add `values.prod.template.yaml` before enabling a prod deploy.
 
 `values.yaml` has to exist for `helmInstall` to run at all, so it carries everything shared: the port, the
 identity, the image default, the two probe paths and the three secrets. The two templates carry only what

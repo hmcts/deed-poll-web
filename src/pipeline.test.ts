@@ -147,6 +147,20 @@ describe("the scripts the pipeline stages invoke", () => {
     expect(scripts()["test:smoke"]).toContain("test:smoke");
     expect(read(path.join("e2e-tests", "package.json"))).toContain("--grep @smoke");
   });
+
+  it("should write the smoke report where the stage collects it from", () => {
+    // `YarnBuilder.smokeTest()` does `junit testResults: 'smoke-output/**/*result.xml'` and
+    // `archiveArtifacts artifacts: 'smoke-output/**'`, both relative to the repo root and both with
+    // `allowEmpty…: true` — so a report written anywhere else is silently not collected, and the only check
+    // a deployed environment gets reports to the console alone. The reporter must also not be gated on
+    // `CI`, which a Jenkins agent does not set.
+    const config = read(path.join("e2e-tests", "playwright.config.ts"));
+    const reporter = config.split("reporter:")[1]?.split("\n")[0] ?? "";
+
+    expect(reporter).toContain("../smoke-output/");
+    expect(reporter).toMatch(/result\.xml/);
+    expect(config).toContain("outputDir: '../smoke-output/");
+  });
 });
 
 function read(file: string): string {

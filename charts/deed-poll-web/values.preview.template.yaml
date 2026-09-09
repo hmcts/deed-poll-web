@@ -1,4 +1,4 @@
-# `global.environment` is deliberately not set here, for the same reason `values.template.yaml` gives:
+# `global.environment` is deliberately not set here, for the same reason `values.aat.template.yaml` gives:
 # `helmInstall` passes it with `--set`, which beats any `-f`. Setting it would be dead configuration in a
 # load-bearing place — the vault name is `{product}-{env}` and `hmcts/deed-poll-infra` never creates a
 # `deed-poll-preview`, so a value that did win would leave pods in ContainerCreating.
@@ -18,7 +18,7 @@ nodejs:
     # cannot be read from or written to a shared cache. `{{ .Release.Name }}` is `deed-poll-web-pr-<n>`,
     # which is what bitnami names its master service after.
     REDIS_URL: "redis://{{ .Release.Name }}-redis-master:6379"
-    # Set here for the same reason as in `values.template.yaml`: without it the payment return origin comes
+    # Set here for the same reason as in `values.aat.template.yaml`: without it the payment return origin comes
     # from a caller-supplied `X-Forwarded-Host`. A PR hostname is known at deploy time after all —
     # `SERVICE_FQDN` is what `ingressHost` above already uses.
     WEB_PUBLIC_URL: https://${SERVICE_FQDN}

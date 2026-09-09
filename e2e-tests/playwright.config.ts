@@ -6,14 +6,14 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 4 : undefined,
-  reporter: process.env.CI
-    ? [
-        ['dot'],
-        ['github'],
-        ['junit', { outputFile: 'junit-results.xml' }],
-        ['html', { outputFolder: 'playwright-report', open: 'never' }]
-      ]
-    : 'list',
+  // `smoke-output/` and the file suffix are both fixed by `YarnBuilder.smokeTest()` in
+  // `hmcts/cnp-jenkins-library`, which does `junit testResults: 'smoke-output/**/*result.xml'` and
+  // `archiveArtifacts artifacts: 'smoke-output/**'` relative to the repo root. Neither is gated on `CI`,
+  // because Jenkins does not set it — gating the reporters on it left the one check a deployed environment
+  // gets reporting to the console only, with `allowEmptyResults: true` swallowing the absent report.
+  reporter: [[process.env.CI ? 'dot' : 'list'], ['junit', { outputFile: '../smoke-output/smoke-result.xml' }]],
+  // Failure screenshots and traces land here so the same `archiveArtifacts` glob picks them up.
+  outputDir: '../smoke-output/test-results',
   use: {
     // `TEST_URL` is the single override, and it is load-bearing: `sectionDeployToAKS` sets it to the
     // environment just deployed and then runs `yarn test:smoke`. The template's
@@ -21,7 +21,9 @@ export default defineConfig({
     // the repo — set on an agent it would have outranked `TEST_URL`, pointing the post-deploy gate at the
     // wrong host while still reporting green.
     baseURL: process.env.TEST_URL || 'http://localhost:3000',
-    trace: 'on-first-retry',
+    // Not `on-first-retry`: `retries` above is 0 whenever `CI` is unset, which is the case on a Jenkins
+    // agent, so that setting would never capture a trace for the post-deploy gate.
+    trace: 'retain-on-failure',
     headless: true,
     screenshot: "only-on-failure",
     video: process.env.CI ? 'retain-on-failure' : 'off',

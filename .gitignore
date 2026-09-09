@@ -21,6 +21,8 @@ npm-debug.log*
 # Testing
 test-results/
 playwright-report/
+# Where the Playwright JUnit report and failure artifacts go — the paths `YarnBuilder.smokeTest()` archives
+smoke-output/
 coverage/
 .nyc_output/
 lcov.info
@@ -49,7 +51,10 @@ test/conformance/a11y-results.json
 # Helm
 **/Chart.lock
 **/charts/*.tgz
+# `helmInstall` renders each `values.${environment}.template.yaml` to the name below next to it in the
+# workspace, so these are build output rather than configuration.
 values.preview.yaml
+values.aat.yaml
 
 # ralphex run state
 .ralphex/progress/

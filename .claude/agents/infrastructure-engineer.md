@@ -81,7 +81,9 @@ nodejs:
 ```
 
 ```yaml
-# charts/deed-poll-web/values.template.yaml — AAT/prod. Only what the pipeline substitutes
+# charts/deed-poll-web/values.aat.template.yaml — AAT. Only what the pipeline substitutes.
+# Never name an override `values.template.yaml`: helmInstall renders that name over values.yaml
+# rather than appending it, which strips the vault list from the deploy.
 nodejs:
   # Don't modify below here
   image: ${IMAGE_NAME}

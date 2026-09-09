@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { load as yamlLoad } from "js-yaml";
@@ -64,11 +64,30 @@ describe("charts/deed-poll-web", () => {
     expect(previewSecrets.map(({ name }) => name)).not.toContain("redis-url");
   });
 
+  it("should override values.yaml from per-environment templates, which helmInstall appends rather than renders over it", () => {
+    // `helmInstall` in `hmcts/cnp-jenkins-library` does `envsubst < values.template.yaml > values.yaml`,
+    // so a file with that exact name *replaces* the shared defaults instead of layering on them: the vault
+    // list, `aadIdentityName`, `applicationPort`, both probe paths and `redis.enabled: false` would all be
+    // gone from every non-preview deploy. No mounted secrets means `getPropertiesVolumeSecrets` returns an
+    // empty alias map without throwing, `REDIS_URL` falls back to `config/default.json`'s localhost and the
+    // pod crash-loops — and `redis.enabled` going missing enables the ephemeral subchart in AAT and prod.
+    // A `values.${environment}.template.yaml` renders to its own file and is appended, which is the shape
+    // every override here has to keep. This fails only on a real Jenkins run, hence the test.
+    expect(
+      existsSync(path.join(CHART_DIR, "values.template.yaml")),
+      "values.template.yaml overwrites values.yaml — name it values.${environment}.template.yaml"
+    ).toBe(false);
+
+    for (const environment of ["aat", "preview"]) {
+      expect(existsSync(path.join(CHART_DIR, `values.${environment}.template.yaml`)), `no override template for ${environment}`).toBe(true);
+    }
+  });
+
   it("should not set global.environment, which helmInstall passes with --set and a values file cannot win", () => {
     // The vault name is `{product}-{env}` and `hmcts/deed-poll-infra` creates no `deed-poll-preview`, so a
     // value that did take effect would point the SecretProviderClass at a vault that does not exist and
     // leave pods in ContainerCreating.
-    for (const template of ["values.template.yaml", "values.preview.template.yaml"]) {
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
       expect(readValues(template).global?.environment, `${template} sets global.environment`).toBeUndefined();
     }
   });
@@ -87,7 +106,7 @@ describe("charts/deed-poll-web", () => {
     // `helmInstall` runs the templates through `envsubst`, which expands `$VAR` and `${VAR}` and nothing
     // else. A `${VAR:-default}` reaches Helm as that literal string, and a literal in the vault name or
     // the ingress host fails at deploy time rather than here.
-    for (const template of ["values.template.yaml", "values.preview.template.yaml"]) {
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
       // Comments are skipped: `envsubst` rewrites them too, but a mangled comment deploys perfectly well,
       // and the templates explain this rule by quoting the syntax it forbids.
       const values = readFileSync(path.join(CHART_DIR, template), "utf8")
@@ -106,7 +125,7 @@ describe("charts/deed-poll-web", () => {
   });
 
   it("should take the image and the ingress host from the variables helmInstall exports", () => {
-    for (const template of ["values.template.yaml", "values.preview.template.yaml"]) {
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
       const contents = readFileSync(path.join(CHART_DIR, template), "utf8");
 
       expect(contents).toContain("image: ${IMAGE_NAME}");
@@ -119,7 +138,7 @@ describe("charts/deed-poll-web", () => {
     // unset, and `trust proxy` is on — so without this a caller-supplied `X-Forwarded-Host` decides the
     // absolute URL handed to the card page as the applicant's return destination. It fails nowhere: the
     // happy path works, because a victim's own browser sends the right host.
-    for (const template of ["values.template.yaml", "values.preview.template.yaml"]) {
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
       const environment = readValues(template).nodejs.environment;
 
       expect(environment?.WEB_PUBLIC_URL, `${template} lets the request decide the payment return origin`).toBe("https://${SERVICE_FQDN}");

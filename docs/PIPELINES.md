@@ -72,6 +72,15 @@ Three things worth knowing:
   verification a deployed environment actually gets is `yarn test:smoke`. `src/pipeline.test.ts` asserts
   both scripts exist.
 
+- **The smoke stage collects its report from `smoke-output/`, so that is where Playwright writes it.**
+  `YarnBuilder.smokeTest()` wraps `yarn test:smoke` in `junit testResults: 'smoke-output/**/*result.xml'` and
+  `archiveArtifacts artifacts: 'smoke-output/**'`, both root-relative and both permissive about finding
+  nothing. The reporters were also gated on `CI`, which a Jenkins agent does not set — so the one check a
+  deployed environment gets produced no JUnit file, no artifacts and, with `retries` at 0, no trace either.
+  `e2e-tests/playwright.config.ts` now writes `../smoke-output/smoke-result.xml` unconditionally and points
+  `outputDir` and `trace: 'retain-on-failure'` at the same tree; `src/pipeline.test.ts` asserts the paths
+  still line up. A failing smoke test always failed the deploy — this is about being able to see why.
+
 - **The Sonar stage reads one root `lcov.info`, and only the merge step produces it.** `yarn test:coverage`
   is `turbo test test:web -- --coverage`, and vitest writes a report per workspace — `coverage/lcov.info` at
   the root for `src/`, plus one per package under `libs/` whose `SF:` paths are relative to that package. So

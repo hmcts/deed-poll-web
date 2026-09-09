@@ -368,6 +368,42 @@ recurring shape of everything in this list.
     Docker matches a pattern against the whole context-relative path. Verified by adding `libs/` to
     `.dockerignore` and watching it fail.
 
+14. **`values.template.yaml` would have deleted the vault list from every AAT and prod deploy.** Task 4's
+    premise — that `helmInstall` "requires this file to exist **before** it applies `values.template.yaml`"
+    — was half right. `vars/helmInstall.groovy` does `envsubst < values.template.yaml > values.yaml`: it
+    renders that file *over* the shared defaults rather than layering on them. So `values.yaml` had to exist
+    only to pass the check on the line above, and was then destroyed. What Helm would have received for AAT
+    was the three lines of `values.template.yaml` — `image`, `ingressHost`, `WEB_PUBLIC_URL` — with
+    `nodejs.keyVaults`, `aadIdentityName`, `applicationPort`, both probe paths and `redis.enabled: false`
+    all gone. Consequences, in order: no `keyVaults` renders no `SecretProviderClass`, so no CSI volume, so
+    `getPropertiesVolumeSecrets` returns an empty alias map *silently*, `REDIS_URL` falls back to
+    `config/default.json`'s `redis://localhost:6379`, and `getRedisClient` throws inside `createApp()` under
+    `server.ts`'s top-level `await` — CrashLoopBackOff. Had Redis resolved, `assertUsableSecret` would have
+    thrown next on the published placeholder session secret. Separately, `redis.enabled` going missing
+    leaves the subchart's `condition` unresolvable, which Helm treats as enabled — an unauthenticated,
+    non-persistent cache in AAT and prod, the exact opposite of decision 7. Preview escaped only by
+    accident: `values.preview.template.yaml` renders to its own file, is *appended*, and item 1 had already
+    made it re-declare the vault list. Fixed by renaming to `values.aat.template.yaml`, which is both what
+    an override file has to be called and what `apps/pcs/pcs-frontend` calls its own. Note the two tests
+    written for exactly this class of bug had locked it in instead — `deployment-chart.test.ts` asserted the
+    vault list and probe paths from a `values.yaml` that would not survive the deploy — so the guard added
+    with the fix asserts that no `values.template.yaml` comes back. **Prod still has no override file**, so
+    it would deploy `values.yaml`'s placeholder `deed-poll/web:latest`; that is a loud `ImagePullBackOff`
+    rather than a silent one, it matches `pcs-frontend`, and `docs/DEPLOYMENT.md` records it as the thing to
+    add before enabling a prod deploy.
+
+15. **The one check a deployed environment gets published nothing to Jenkins.** `YarnBuilder.smokeTest()`
+    wraps `yarn test:smoke` in `junit testResults: 'smoke-output/**/*result.xml'` and `archiveArtifacts
+    artifacts: 'smoke-output/**'`. `e2e-tests/playwright.config.ts` wrote its JUnit report to
+    `e2e-tests/junit-results.xml`, which matches neither glob — and gated the `junit` and `html` reporters
+    on `CI`, which a Jenkins agent does not set, so on a real run the reporter was `'list'` and no report
+    was written at all. `allowEmptyResults: true` meant this surfaced as nothing rather than as a failure.
+    With `CI` unset, `retries` is also 0, so `trace: 'on-first-retry'` could never fire either. The config
+    now writes `../smoke-output/smoke-result.xml` unconditionally, points `outputDir` at the same tree and
+    uses `trace: 'retain-on-failure'`; `src/pipeline.test.ts` asserts the paths line up. A failing smoke
+    test always did fail the deploy — this only ever cost the ability to see why. The dead `['github']`
+    reporter went with it, GitHub Actions having been deleted in task 5.
+
 **Left alone deliberately**, having been considered: the duplicated Biome fan-out at the root (`yarn lint`
 runs eight Biome processes where one would do — real, but it is the Jenkins build stage and the risk of
 rewriting it outweighs the saving); `test:a11y` as a documented no-op; `e2e-tests` being outside the Biome
