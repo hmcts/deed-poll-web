@@ -177,7 +177,7 @@ fails the stage rather than being skipped**:
 | Build | `yarn lint` — and *only* lint; the type check happens in the image build |
 | Test | `yarn test`, `yarn test:coverage`, `yarn test:a11y` |
 | Smoke, after every deploy | `yarn test:smoke` |
-| Functional, on functional-test environments incl. AAT | `yarn test:functional` — **missing** |
+| Functional, on functional-test environments incl. AAT | `yarn test:functional` — present, a documented no-op until `deed-poll-api` deploys |
 
 `docs/PIPELINES.md` carries the full gap list. Do not add a `Jenkinsfile_nightly` without being asked: a
 nightly is a separate pipeline with its own security and cross-browser stages.

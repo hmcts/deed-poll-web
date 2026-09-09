@@ -139,8 +139,8 @@ What is genuinely outstanding, in the order it has to happen:
 Key vault naming: the vault is `deed-poll-{env}` — the **product**, not the component, because all three
 deed-poll services read one vault. Well inside the 24-character cap.
 
-[`PIPELINES.md`](PIPELINES.md) carries the in-repo gaps as well (`yarn test:functional`, the Sonar
-coverage report, the bitnami chart repository).
+[`PIPELINES.md`](PIPELINES.md) carries the in-repo gaps as well (`yarn test:functional` running nothing
+until `deed-poll-api` deploys, and the bitnami chart repository).
 
 ## Content and policy
 

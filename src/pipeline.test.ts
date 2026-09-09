@@ -73,7 +73,9 @@ describe("the image the pipeline builds", () => {
 describe("the scripts the pipeline stages invoke", () => {
   // `runYarn` errors the stage on a non-zero exit, and yarn exits non-zero on a script it cannot find, so
   // none of these is optional once the pipeline runs.
-  it.each(["lint", "test", "test:coverage", "test:a11y", "test:smoke"])("should define %s", (script) => {
+  // `test:functional` is on the list for the same reason `test:a11y` is: `sectionDeployToAKS` runs it on
+  // functional-test environments (AAT among them), so its absence fails a deploy that otherwise succeeded.
+  it.each(["lint", "test", "test:coverage", "test:a11y", "test:smoke", "test:functional"])("should define %s", (script) => {
     expect(scripts()).toHaveProperty(script);
   });
 

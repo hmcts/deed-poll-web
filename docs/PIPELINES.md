@@ -52,11 +52,11 @@ properties volume mounted by the chart's `keyVaults:` block, so there is no `loa
 | Security | `yarn-audit-with-suppressions.sh`, written into the workspace by the library | n/a |
 | Sonar | `sonar-scanner`, configured by `sonar-project.properties` | yes — coverage comes from the merged root `lcov.info`, see below |
 | Smoke (after every deploy) | `yarn test:smoke` | yes — the `@smoke`-tagged Playwright subset |
-| Functional (functional-test environments) | `yarn test:functional` | **no — see the gaps below** |
+| Functional (functional-test environments) | `yarn test:functional` | yes — a documented no-op, for the same reason as `test:a11y`, see below |
 
 Three things worth knowing:
 
-- **None of the test-stage scripts is optional.** `YarnBuilder.test()` is `yarn("test")` then
+- **None of the scripts a stage names is optional.** `YarnBuilder.test()` is `yarn("test")` then
   `runYarn("test:coverage")` then `runYarn("test:a11y")`, and `runYarn` ends with
   `if (status != 0 && !task.contains('install')) steps.error(...)`. A missing script is not skipped — yarn
   exits non-zero on `Couldn't find a script named …` and the stage fails. That is why the root
@@ -65,7 +65,12 @@ Three things worth knowing:
   the journey walk), which needs browsers and a running app and so cannot run on the bare test agent. The
   script has to exist for the stage to go green. There is a second, larger a11y suite —
   `yarn test:conformance:a11y`, axe over the captured page list — and it is not wired to a stage either,
-  for the same reason plus the fixture server it needs.
+  for the same reason plus the fixture server it needs. `test:functional` is the same shape of no-op and is
+  there for the same reason: `sectionDeployToAKS` runs it on functional-test environments (AAT among them),
+  after the smoke test and inside the deploy, so a missing script fails a deploy that otherwise succeeded.
+  The suite it will one day run is the end-to-end one, which needs `deed-poll-api`; until that deploys, the
+  verification a deployed environment actually gets is `yarn test:smoke`. `src/pipeline.test.ts` asserts
+  both scripts exist.
 
 - **The Sonar stage reads one root `lcov.info`, and only the merge step produces it.** `yarn test:coverage`
   is `turbo test test:web -- --coverage`, and vitest writes a report per workspace — `coverage/lcov.info` at
@@ -122,10 +127,9 @@ which would otherwise run `yarn dev:nowatch` and so `yarn dev:up`.
 
 Inside this repo:
 
-1. **No `yarn test:functional`.** `sectionDeployToAKS` runs it on functional-test environments (AAT among
-   them), so the first AAT deploy that otherwise succeeds would fail at that step. Not added here for the
-   same reason `test:e2e` is not wired to a stage — the suite it would run needs `deed-poll-api`. When that
-   deploys, `test:functional` and the full end-to-end suite land together.
+1. **`yarn test:functional` runs nothing.** The script exists, so the stage passes, but a functional-test
+   environment gets no functional coverage beyond `test:smoke` — the suite it will run needs
+   `deed-poll-api`, and lands with it. This is a coverage gap now rather than a failing stage.
 2. **The `redis` subchart's repository is the retired Bitnami index.** `charts/deed-poll-web/Chart.yaml`
    points at `https://charts.bitnami.com/bitnami` at `27.0.18`; `pcs-frontend` has moved to
    `oci://registry-1.docker.io/bitnamicharts` at `28.0.12`. `helm dependency build` is the plausible first

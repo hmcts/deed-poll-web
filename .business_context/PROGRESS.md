@@ -90,8 +90,9 @@ is still on 22 while `.nvmrc` says 24.
 2. **The external steps in the cutover's wake**, none of which are code in this repo: a
    `cnp-jenkins-config` entry for `hmcts/deed-poll-web` (unblocked now that `Jenkinsfile_CNP` exists),
    `hmcts/deed-poll-infra` applying at least once, and the `deed-poll` namespace and HelmRelease in
-   `cnp-flux-config`. `docs/PIPELINES.md` lists the in-repo gaps too — `yarn test:functional` is missing
-   and the first AAT deploy will fail at that step, and Sonar gets no `lcov.info` it can read.
+   `cnp-flux-config`. `docs/PIPELINES.md` lists the in-repo gaps too — `yarn test:functional` exists but
+   runs nothing until `deed-poll-api` deploys, and the `redis` subchart still points at the retired
+   Bitnami index.
 
 1. ~~**Run the a11y suite.**~~ **Done 2026-09-07: 14 passed, 1 skipped, zero WCAG 2.2 AA violations.**
    The 11 remaining are 404s on pages the three deferred journeys own, so **26/26 was never reachable in
