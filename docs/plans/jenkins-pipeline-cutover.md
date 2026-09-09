@@ -111,9 +111,18 @@ admin's plan 02** — only this plan.
 - `yarn test:e2e` — by hand, at the end of tasks 3 and 4
 
 > All four, every task. `yarn test` runs vitest, which transpiles without type-checking — it passes on
-> code `yarn build` rejects. Test counts must not drop **except** where this plan deletes tests: task 2
-> removes onboarding's 72 unit tests and 5 e2e tests. Record the arithmetic — **1,255 unit → ~1,183** — so a
-> later reader can tell a deliberate deletion from a regression. Any other drop is a regression.
+> code `yarn build` rejects. Test counts must not drop **except** where this plan deletes tests. Record the
+> arithmetic so a later reader can tell a deliberate deletion from a regression; any other drop is a
+> regression. **Measured, replacing this section's original `1,255 → ~1,183` estimate, which counted only
+> `libs/onboarding`'s 72 and omitted both apps' tests:**
+>
+> | After | Unit tests | Deleted |
+> |---|---|---|
+> | baseline | 1,255 | — |
+> | task 1 | 1,207 | `@hmcts/api` 38, `@hmcts/crons` 10 |
+> | task 2 | 1,103 | `libs/onboarding` 72, `apps/web/src/pages/onboarding` 32 |
+>
+> E2E: task 2 removed 4 tests, not the 5 originally recorded.
 >
 > `yarn test:e2e` in the devcontainer needs `REDIS_URL=redis://127.0.0.1:6379` (here `localhost` resolves to
 > `::1` first while Docker publishes IPv4 only) and dependencies running. Do not use `yarn dev:up`.
@@ -130,12 +139,12 @@ admin's plan 02** — only this plan.
 
 `libs/onboarding` is template demo content, and after task 1 it is the **only remaining Prisma consumer**.
 
-- [ ] Delete `libs/onboarding/` and `apps/web/src/pages/onboarding/`
-- [ ] Delete `e2e-tests/tests/onboarding-happy-path.spec.ts` (5 tests)
-- [ ] **Remove the home-page link, and both languages' copy.** Unlike the sister repo — where onboarding became unreachable when the prototype home page went — this repo still links to it: `apps/web/src/pages/index.njk` line 114, `<a href="/onboarding/start">{{ exampleFormLinkText }}</a>`, inside an `exampleFormTitle` / `exampleFormDescription` block. Remove the whole block **and** its `en` and `cy` strings in `index.ts`. The Welsh is genuinely translated, so leaving it orphans a translated string
-- [ ] Delete `libs/postgres-prisma/` and remove `@hmcts/postgres-prisma` from every remaining `package.json`. **This replaces an earlier version of this plan's task 4**, which removed only `apps/web`'s dependency and said explicitly *not* to delete `libs/postgres-prisma` or `apps/postgres` because they were "template scaffolding other things still reference". After task 1 and this task, nothing references them
-- [ ] `yarn install --immutable` — the check that catches a lockfile disagreeing with its manifests, and the one thing here that can fail silently
-- [ ] Mark completed, recording the unit and e2e test-count delta
+- [x] Delete `libs/onboarding/` and `apps/web/src/pages/onboarding/`. Two more files went with them, both unmentioned above and both dead once the pages are gone: `apps/web/src/assets/js/onboarding.ts` and `apps/web/src/assets/css/onboarding.scss`, plus their `onboarding_js` / `onboarding_css` dev entries in `apps/web/src/app.ts`
+- [x] Delete `e2e-tests/tests/onboarding-happy-path.spec.ts`. **It held 4 tests, not 5** — one `test.describe` and four `test(` declarations, and `playwright.config.ts` declares a single `chromium` project, so the e2e delta is exactly 4
+- [x] **Remove the home-page link, and both languages' copy.** Unlike the sister repo — where onboarding became unreachable when the prototype home page went — this repo still links to it: `apps/web/src/pages/index.njk` line 114, `<a href="/onboarding/start">{{ exampleFormLinkText }}</a>`, inside an `exampleFormTitle` / `exampleFormDescription` block. Remove the whole block **and** its `en` and `cy` strings in `index.ts`. The Welsh is genuinely translated, so leaving it orphans a translated string
+- [x] Delete `libs/postgres-prisma/` and remove `@hmcts/postgres-prisma` from every remaining `package.json`. **This replaces an earlier version of this plan's task 4**, which removed only `apps/web`'s dependency and said explicitly *not* to delete `libs/postgres-prisma` or `apps/postgres` because they were "template scaffolding other things still reference". After task 1 and this task, nothing references them. Removed alongside: both `tsconfig.json` path mappings (`@hmcts/postgres-prisma`, `@hmcts/onboarding`), `apps/web/tsconfig.json`'s `libs/postgres-prisma` project reference, the root `db:generate` script (the last of the four `db:*` scripts — task 1 took the other three), and `turbo.json`'s two now-dead `**/*.prisma` input globs. **`libs/postgres-prisma/generated/` is gitignored, so `git rm` left it on disk** — it needed a separate `rm -rf`, and it is the reason a `grep` for `postgres-prisma` can look unfinished after a clean-looking deletion
+- [x] `yarn install --immutable` — the check that catches a lockfile disagreeing with its manifests, and the one thing here that can fail silently. Failed first with `YN0028` exactly as in task 1 (the lockfile still resolving two deleted workspaces) and needed `yarn install --mode=update-lockfile`; it passes now
+- [x] Mark completed, recording the unit and e2e test-count delta. **Unit tests 1,207 → 1,103**, the drop being exactly `libs/onboarding`'s 72 and `apps/web`'s 32 onboarding page tests (web 460 → 428). **E2E 4 tests removed**, not the 5 recorded above. `yarn lint`, `yarn build`, `yarn test` and `yarn install --immutable` all pass, and `yarn test:conformance:spec` is still 13/13. `libs/express-session-postgres` (23 tests) was **left in place** — it is template scaffolding for a session store this service does not use, but decision 4 names exactly five things to delete and it is not one of them; flagging rather than widening the deletion
 
 ### Task 3: Flatten apps/web to the root
 
@@ -183,6 +192,10 @@ are unchanged — they were right; only their location has moved.
 
 ### Task 6: Say so in the docs
 
+- [ ] `README.md` too, not just `CLAUDE.md` — it is the **only** remaining `postgres-prisma` / `onboarding`
+  reference outside this plan after task 2, and the success criterion "grepping for `postgres-prisma` returns
+  nothing" is repo-wide. Lines 85, 205, 209, 301 and 303 all describe deleted directories, and line 128
+  advertises Prisma Studio on `:5555`
 - [ ] `CLAUDE.md` — the **Project Structure** tree describes four apps and is wrong in most lines after task 3; rewrite it for the flat layout. Remove the **Database Operations** commands and the Prisma sections: decision 1's caveat that they "apply only to the template's leftover `onboarding` example and the `apps/postgres` runner" stops being true when both are deleted
 - [ ] Update `.business_context/PROGRESS.md`: this repo deploys via Jenkins, owns no Terraform, reads the vault created by `hmcts/deed-poll-infra` which must apply first, and record the collapse, the test-count arithmetic, the `postgresql`-subchart decision from task 4, and the Renovate hardening
 - [ ] `docs/external-dependencies.md` — authenticating this app to `deed-poll-api` is still outstanding and still external. Do not let the collapse bury it
@@ -192,8 +205,9 @@ are unchanged — they were right; only their location has moved.
 ## Success criteria
 
 - `yarn lint`, `yarn build`, `yarn test` and `yarn test:e2e` all pass, and `yarn install --immutable` succeeds.
-- **Unit tests ~1,183**, the drop being exactly onboarding's 72 and nothing else. A larger drop is a
-  regression, not a consequence.
+- **Unit tests 1,103** as of task 2 — see the table in Validation Commands for the arithmetic. This
+  supersedes the original "~1,183, the drop being exactly onboarding's 72", which omitted the deleted apps'
+  own tests. Any drop beyond what that table records is a regression, not a consequence.
 - No `apps/` directory, no `helm/`, no `infrastructure/`, no `.github/workflows/`. No `libs/onboarding`, no
   `libs/postgres-prisma`. `renovate.json` still present, now with a major-automerge rule.
 - `charts/deed-poll-web/values.yaml` exists. `charts/deed-poll-web/` has no `dependencies:` on the deleted

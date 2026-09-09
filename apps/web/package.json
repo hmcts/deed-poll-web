@@ -24,8 +24,6 @@
     "@hmcts/cookie-manager": "1.1.0",
     "@hmcts/deed-poll-api-client": "workspace:*",
     "@hmcts/deed-poll-journey": "workspace:*",
-    "@hmcts/onboarding": "workspace:*",
-    "@hmcts/postgres-prisma": "workspace:*",
     "config": "4.4.2",
     "connect-redis": "9.0.0",
     "cookie-parser": "1.4.7",

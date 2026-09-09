@@ -33,8 +33,7 @@
     "dev": "yarn dev:up && turbo watch dev",
     "dev:nowatch": "yarn dev:up && yarn mock:api & yarn workspace @hmcts/web run dev:nowatch",
     "dev:up": "docker compose up -d",
-    "dev:down": "docker compose down",
-    "db:generate": "yarn workspace @hmcts/postgres-prisma run generate"
+    "dev:down": "docker compose down"
   },
   "keywords": [],
   "author": "HMCTS",
