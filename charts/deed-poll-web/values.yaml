@@ -1,0 +1,44 @@
+# `helmInstall` requires this file to exist before it applies values.template.yaml, so it holds the
+# defaults every environment shares. Per-environment overrides live in values.template.yaml (AAT/prod)
+# and values.preview.template.yaml.
+redis:
+  enabled: false
+  architecture: standalone
+  master:
+    persistence:
+      enabled: false
+  auth:
+    enabled: false
+
+nodejs:
+  applicationPort: 3000
+  # Resolves the `deed-poll-{env}-mi` managed identity the shared key vault module creates in
+  # `hmcts/deed-poll-infra`. That identity is how the pod reads the vault below.
+  aadIdentityName: deed-poll
+  ingressHost: deed-poll-web.{{ .Values.global.environment }}.platform.hmcts.net
+  image: 'hmctsprod.azurecr.io/deed-poll/web:latest'
+  # `src/app.ts` mounts `healthcheck()`, which answers on these two paths.
+  readinessPath: /health/readiness
+  livenessPath: /health/liveness
+  # Exactly three secrets, and the names are fixed by `hmcts/deed-poll-infra`'s `key-vault.tf`,
+  # `redis.tf` and `app-insights.tf` — do not rename them here. The vault is `{product}-{env}`, so the
+  # key below is the product and not a component.
+  #
+  # The database connection secret the expressjs template read is deliberately absent: this service has
+  # no database (`CLAUDE.md` decision 1), and the chart fails on a missing secret, so naming one would
+  # make deployment depend on a resource this service must not open.
+  keyVaults:
+    deed-poll:
+      secrets:
+        - name: app-insights-connection-string
+          # The application reads this spelling, so the alias stays even though the secret itself was
+          # renamed from the expressjs template's CamelCase name to the neutral one all three deed-poll
+          # services now share.
+          alias: APPLICATION_INSIGHTS_CONNECTION_STRING
+        - name: redis-url
+          alias: REDIS_URL
+        # A different secret from the sister repo's `admin-session-secret`, on purpose: two frontends
+        # sharing one signing key would make a cookie forged against the caseworker service portable to
+        # the public one.
+        - name: web-session-secret
+          alias: SESSION_SECRET

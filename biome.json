@@ -25,7 +25,7 @@
       "!.ralphex",
       "!docs",
       "!e2e-tests",
-      "!helm",
+      "!charts",
       "!templates",
       "!test",
       "!playwright.conformance.config.ts"

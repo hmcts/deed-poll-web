@@ -1,0 +1,34 @@
+global:
+  environment: preview
+  # The redis subchart below pulls a mirrored image from `hmctsprod.azurecr.io`, which bitnami's chart
+  # treats as an unrecognised registry and refuses without this.
+  security:
+    allowInsecureImages: true
+
+nodejs:
+  # Don't modify below here — `IMAGE_NAME` and `SERVICE_FQDN` come from `helmInstall`.
+  image: ${IMAGE_NAME}
+  ingressHost: ${SERVICE_FQDN}
+  environment:
+    # Overrides the `redis-url` secret from the shared vault, which points at AAT's Terraform-managed
+    # cache. A preview environment gets the ephemeral subchart below instead, so that sessions in a PR
+    # cannot be read from or written to a shared cache. `{{ .Release.Name }}` is `deed-poll-web-pr-<n>`,
+    # which is what bitnami names its master service after.
+    REDIS_URL: "redis://{{ .Release.Name }}-redis-master:6379"
+
+# An ephemeral cache per preview environment: no persistence, no replica, no auth, and nothing in it
+# outlives the PR. This is also the answer to blocker 4 in `../deed-poll-admin/docs/PIPELINES.md` —
+# point whoever picks that up at this block rather than letting them re-derive it.
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: false
+  master:
+    persistence:
+      enabled: false
+  replica:
+    replicaCount: 0
+  image:
+    registry: hmctsprod.azurecr.io
+    repository: imported/bitnami/redis

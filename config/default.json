@@ -15,7 +15,7 @@
     "enabled": false
   },
   "applicationInsights": {
-    "serviceName": "deed-poll-web-web",
+    "serviceName": "deed-poll-web",
     "connectionString": "InstrumentationKey=your-instrumentation-key;IngestionEndpoint=https://dc.services.visualstudio.com/",
     "enabled": false
   }

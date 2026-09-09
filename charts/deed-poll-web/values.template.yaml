@@ -1,0 +1,14 @@
+# Base values template for production-like environments (AAT, Prod).
+# The Key Vault, Redis and App Insights this chart reads are managed by Terraform in
+# `hmcts/deed-poll-infra`, not by Helm, and that root must apply before this chart can deploy.
+global:
+  environment: ${ENVIRONMENT:-aat}
+
+nodejs:
+  # Don't modify below here
+  #
+  # `IMAGE_NAME` and `SERVICE_FQDN` are exported by `helmInstall` in `hmcts/cnp-jenkins-library`, so both
+  # are the pipeline's to decide rather than ours. The hand-rolled host this replaced interpolated the
+  # team name, the release name and a `-web` suffix naming a subchart that no longer exists.
+  image: ${IMAGE_NAME}
+  ingressHost: ${SERVICE_FQDN}

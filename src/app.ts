@@ -16,11 +16,14 @@ import { sessionSettings } from "./security/session.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const chartPath = path.join(__dirname, "../helm/deed-poll-web-web/values.yaml");
+const chartPath = path.join(__dirname, "../charts/deed-poll-web/values.yaml");
 const isDev = process.env.NODE_ENV !== "production" && process.env.VITE_MIDDLEWARE !== "false";
 
 export async function createApp(): Promise<Express> {
-  await getPropertiesVolumeSecrets({ chartPath, omit: ["DATABASE_URL", "REDIS_URL"] });
+  // `REDIS_URL` is omitted so the local `config/default.json` value wins over whatever the vault holds
+  // for AAT. The database connection string that used to sit alongside it is gone with the chart's
+  // secret list — this service has no database.
+  await getPropertiesVolumeSecrets({ chartPath, omit: ["REDIS_URL"] });
 
   const { default: config } = await import("config");
   const redisConnection = await getRedisClient(config);
