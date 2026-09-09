@@ -163,6 +163,7 @@ are unchanged — they were right; only their location has moved.
 - [ ] **Remove `postgres-url` / `DATABASE_URL` entirely.** This service has no database (`CLAUDE.md` decision 1). The chart fails on a missing secret, so leaving it would make deployment depend on a resource this service must not use
 - [ ] Add `web-session-secret` → `SESSION_SECRET`. Sessions are signed with it, and the sister repo reads `admin-session-secret`: two frontends must not share one signing key, or a forged cookie is portable between a public service and a caseworker one
 - [ ] Leave `redis-url` → `REDIS_URL` exactly as it is
+- [ ] **Use `${SERVICE_FQDN}` for the ingress host**, not the hand-rolled `${TEAM_NAME}-{{ .Release.Name }}-web`. `helmInstall` exports `SERVICE_FQDN` from `azPrivateDns.getHostName(aksServiceName)`, where `aksServiceName` is `product-component-imageTag` — so today's template yields `deed-poll-deed-poll-web-staging-web` (`TEAM_NAME` then `Release.Name`, then a `-web` suffix naming a subchart this plan deletes), where `${SERVICE_FQDN}` yields `deed-poll-web-staging.aat.platform.hmcts.net`. `pcs-frontend` does exactly this and nothing more: `ingressHost: ${SERVICE_FQDN}` under a `# Don't modify below here` comment. **This is simpler here than in the sister repo**: that repo's host is pinned to an IDAM `redirect_uri` registration, and this service has no login at all (`CLAUDE.md` decision 3 — the citizen is anonymous), so there is nothing to re-register and no ordering constraint. Just use it
 - [ ] Probes point at `/health/readiness` and `/health/liveness`
 - [ ] Mark completed
 
@@ -200,6 +201,7 @@ are unchanged — they were right; only their location has moved.
 - A root `Dockerfile` exists and is the one the pipeline would build.
 - Grepping the repo for `WEB_IMAGE`, `API_IMAGE`, `CRONS_IMAGE`, `POSTGRES_IMAGE`, `postgres-url`,
   `DATABASE_URL`, `ExpressJsAppInsightsConnectionString` and `postgres-prisma` returns nothing.
+- The ingress host is `${SERVICE_FQDN}`, and **`TEAM_NAME` no longer appears in a hostname**.
 - The vault list is exactly `app-insights-connection-string`, `redis-url` and `web-session-secret`.
 - `Jenkinsfile_CNP` declares `nodejs` / `deed-poll` / `web`. No `Jenkinsfile_nightly`. `yarn test:smoke` and
   `yarn test:a11y` both exist.
