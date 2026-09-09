@@ -101,7 +101,8 @@ admin's plan 02** — only this plan.
 - `web-session-secret` does not exist in the vault until the shared root applies, and it is generated
   there rather than supplied by anyone — see `key-vault.tf`. Do not invent a local placeholder.
 - **Do not run `yarn dev:up`.** It runs `docker compose up -d`, which collides with the sister repo's
-  Postgres and Redis on 5432 and 6379. See `.business_context/PROGRESS.md`.
+  Redis on 6379 (and, until the review removed it, a Postgres on 5432).
+  See `.business_context/PROGRESS.md`.
 
 ## Validation Commands
 - `yarn install --immutable`
@@ -251,6 +252,63 @@ are unchanged — they were right; only their location has moved.
 - Conformance scores unchanged — the only page this plan touches is the onboarding demo and the home-page
   link to it, so a change in SPEC, PARITY, INTEGRITY or IMPROVEMENTS means this plan did something it should
   not have.
+
+## Fixed in code review, after every task was marked complete
+
+Seven things, all found by reviewing the finished branch rather than by a task. Recorded here because three
+of them contradict a note above, and a reader comparing the two should know which is current.
+
+1. **The preview `REDIS_URL` override did not work.** Task 4 left the vault list untouched (correctly — see
+   its checkbox) and the preview template set `REDIS_URL` to the ephemeral subchart, but
+   `getPropertiesVolumeSecrets` writes every *mounted* secret to `process.env` under its chart alias
+   unconditionally: `omit` is consulted only on the local Azure-vault path, and a deployed pod is
+   `NODE_ENV=production`, which takes the mount path. The vault's `redis-url` therefore overwrote the
+   variable and every preview PR would have written applicant sessions to AAT's shared cache. Fixed by
+   re-declaring a reduced `keyVaults` list — the same three minus `redis-url` — in
+   `values.preview.template.yaml`, which is what `pcs-frontend` does. `src/deployment-chart.test.ts` now
+   pins it.
+2. **`global.environment: ${ENVIRONMENT:-aat}` in `values.template.yaml` was not valid `envsubst`.**
+   `envsubst` expands `$VAR` and `${VAR}` only, so that reached Helm as a literal and the vault would have
+   resolved to `deed-poll-${ENVIRONMENT:-aat}`. Masked in practice because `helmInstall` passes
+   `global.environment` with `--set`, which beats any `-f` — which is also why no chart in the estate sets
+   it in a values file. Removed, and a test now rejects any `${VAR:-default}` in either template.
+3. **`healthcheck` answered 200 for a DOWN check.** Task 5's checkbox flagged this and left it alone as an
+   upstream bug; that was the wrong call once `values.yaml` pointed both Kubernetes probes at it, since a
+   probe that cannot fail is decorative. Fixed in `libs/cloud-native-platform` (`res.status(…).json(result)`),
+   recorded in `docs/upstream-fixes.md`, and **Redis moved from `checks` to `readinessChecks` in
+   `src/app.ts`** — without that, the now-honest 503 would reach the liveness probe and a cache blip would
+   restart a healthy process.
+4. **`.dockerignore` patterns were root-anchored.** Docker matches them against the whole context-relative
+   path and `*` does not cross `/`, so `node_modules/`, `dist/`, `coverage/` and `*.test.ts` excluded the
+   root ones only — and the runtime stage is `FROM base`, whose `COPY . .` shipped every
+   `libs/*/node_modules`, every test file, `.business_context/`, `test/` and the tracked
+   `deed_poll_public_web/` prototype into the image. Now spelled `**/…`, with those directories named.
+   `src/pipeline.test.ts` pins the recursive spellings. Still not validated by an actual build — the base
+   image needs Jenkins' identity, exactly as task 5 records.
+5. **`docker-compose.yml` still started a Postgres**, so `yarn dev:up` brought up a database for a service
+   that must not open one, and collided on 5432 as well as 6379. Removed; `docs/PIPELINES.md`,
+   `.business_context/PROGRESS.md` and this plan's Constraints port list are all Redis-only now. **Worth
+   knowing across repos:** the container it started was the only Postgres on 5432 in the workspace —
+   `deed-poll-api`'s compose publishes its own on 5433 for exactly that reason, and `deed-poll-admin`, which
+   does have a DAL, ships no Postgres in its compose at all. If admin's local work was leaning on this one,
+   the fix belongs in admin's compose rather than in a service that must not open a database.
+6. **Inert and dead configuration.** The `architecture` / `auth` / `persistence` keys under `redis:` in
+   `values.yaml` configured a subchart that is never installed there and were duplicated verbatim in the
+   preview template, so `values.yaml` is back to `enabled: false`; `vitest.config.ts`'s
+   `exclude: ["test/conformance/**"]` became unreachable the moment the same change scoped `include` to
+   `src/**/*.test.ts`.
+7. **Documentation the cutover made stale but did not reach.** `.github/scripts/README.md` still indexed the
+   deleted job folders and two scripts that were never there; `README.md` put `osv-scanner.toml` at the root;
+   `docs/plans/01-walking-skeleton.md` named `apps/web/src/pages/` as a live decision and `libs/onboarding/`
+   as the shape to copy; `.claude/commands/{os-large,qk-implement}.md` still ruled on a directory that cannot
+   exist; and `CLAUDE.md` documented neither the `dev:up` prohibition nor the Biome blast radius that task 3
+   found the hard way — the latter being the one an agent is most likely to trip over first.
+
+**Left alone deliberately**, having been considered: the duplicated Biome fan-out at the root (`yarn lint`
+runs eight Biome processes where one would do — real, but it is the Jenkins build stage and the risk of
+rewriting it outweighs the saving); `test:a11y` as a documented no-op; `e2e-tests` being outside the Biome
+include list (that matches master, where nothing linted it either); and the template landing page at `/`,
+which wants a real start page rather than a deletion and so belongs to plan 02.
 
 ## Out of scope for this plan
 

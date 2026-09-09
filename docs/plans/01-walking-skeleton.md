@@ -1,5 +1,11 @@
 # Plan: Walking skeleton — adult own-name journey, end to end
 
+> **Paths in the completed checkboxes below predate the Jenkins cutover.** The app moved out of
+> `apps/web/` to the repo root, so `apps/web/src/…` is now `src/…`, and `libs/onboarding/` — the template's
+> demo module — was deleted. Both are left as written where they are a record of what was done; the live
+> decisions and pointers have been corrected. See
+> [`docs/plans/jenkins-pipeline-cutover.md`](jenkins-pipeline-cutover.md).
+
 ## Overview
 
 Productionise the `deed_poll_public_web` NestJS prototype as an Express 5 + Nunjucks app on the
@@ -36,7 +42,7 @@ Breadth comes in plan 02, where the work is repetitive and safe to grind through
    the registered `call_back_url`. This app only redirects the browser to `next_url` and asks the API
    for status on return. **No S2S credentials, no GOV.UK Pay keys and no Azure Service Bus consumer
    belong in this repo.**
-5. **Page structure**: one thin file per route under `apps/web/src/pages/` (so `simple-router`
+5. **Page structure**: one thin file per route under `src/pages/` (so `simple-router`
    routing, per-page `en`/`cy`, and a per-page test all follow the template's conventions), each
    delegating to a shared journey engine in `libs/deed-poll-journey/`. Field definitions, validation
    and branching are **data in the lib**, not logic in controllers.
@@ -83,7 +89,7 @@ the repo root. Moving it under `e2e-tests/` breaks that path and would mean edit
 
 ### Task 2: Journey engine lib
 
-- [x] Create `libs/deed-poll-journey/` following the template's lib conventions (see the `module-scaffold` skill and `libs/onboarding/` as the shape to copy)
+- [x] Create `libs/deed-poll-journey/` following the template's lib conventions (see the `module-scaffold` skill and, at the time, `libs/onboarding/` as the shape to copy — that demo module has since been deleted, so `libs/deed-poll-journey/` is now the example)
 - [x] Define a `PageDefinition` type — page id, URL path, field definitions (name, type, options, hint), validation rules, and a `next(answers)` function for branching. Model it on `deed_poll_public_web/src/journey/page-definition.ts` but use **zod** for validation, not `class-validator`
 - [x] Implement a session-backed answer store, namespaced under a single session key per `.claude/rules/frontend.md`. Port the semantics of `deed_poll_public_web/src/journey/journey-session.ts`
 - [x] Implement `getPageData`, `submitPage` (validate → store → resolve next page) and `getPreviousPage`, returning field-keyed errors in the shape the template's error-summary pattern expects

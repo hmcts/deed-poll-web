@@ -351,8 +351,9 @@ workspace by the library) and a Sonar stage configured by `sonar-project.propert
 [`docs/PIPELINES.md`](docs/PIPELINES.md) for what each stage runs and which gaps remain — Sonar in
 particular does not yet get a coverage report it can read.
 
-`osv-scanner.toml` is still at the root as a suppression list, but nothing invokes it now that
-`.github/workflows/` is gone. The Claude AI security scan went with those workflows too.
+`.github/osv-scanner.toml` is still there as a suppression list, but nothing invokes it now that
+`.github/workflows/` is gone — and neither does anything call `.github/scripts/setup-sonarcloud-project.sh`,
+whose caller was one of those workflows. The Claude AI security scan went with them too.
 
 In the application itself, the checks that matter most are server-side. `yarn test:conformance:integrity`
 is the suite that asks whether a crafted request can get past a required field, an upload limit or a

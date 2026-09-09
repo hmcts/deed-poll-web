@@ -11,14 +11,17 @@ export function configure(config: HealthCheckConfig = {}): RequestHandler {
   const { checks = {}, readinessChecks = checks } = config;
 
   return async (req: Request, res: Response, next: NextFunction) => {
+    // The status is set before the body: `res.json()` flushes the response, so a `.status()` chained
+    // after it is a no-op and a DOWN check answered 200 — which makes a Kubernetes probe decorative.
+    // See docs/upstream-fixes.md.
     if (req.path === "/health/liveness" || req.path === "/liveness") {
       const result = await runChecks(checks);
-      return res.json(result).status(result.status === "UP" ? 200 : 503);
+      return res.status(result.status === "UP" ? 200 : 503).json(result);
     }
 
     if (req.path === "/health" || req.path === "/health/readiness" || req.path === "/readiness") {
       const result = await runChecks(readinessChecks);
-      return res.json(result).status(result.status === "UP" ? 200 : 503);
+      return res.status(result.status === "UP" ? 200 : 503).json(result);
     }
 
     next();

@@ -94,8 +94,10 @@ over HTTP (`POST /__mock/scenario`) so one test run can walk more than one, or s
 values are item 9 above, and a plausible-looking placeholder is the kind of thing that gets copied
 into production config.
 
-`src/api/contract.test.ts` fails if `openapi.yaml` and the adapter disagree, so the contract cannot
-drift from the code that consumes it while both are maintained here.
+`libs/deed-poll-api-client/src/api/contract.test.ts` fails if `openapi.yaml` and the adapter disagree, so
+the contract cannot drift from the code that consumes it while both are maintained here. (Since the flatten
+there is also a `src/api/` at the repo root, which is this app's API *configuration* and something else
+entirely.)
 
 ## Environment variables this app reads
 
@@ -113,7 +115,7 @@ header. Setting them is chart work, and it is outstanding.
 | `PAYMENT_REDIRECT_ORIGINS` | Every deployed environment | **no** | The API's own origin | Origins the CSP names in `form-action`. See item 12 above — without it the browser silently refuses the hand-over from `POST /pay` |
 | `SESSION_SECRET` | **Production, or the app refuses to boot** | yes — `web-session-secret` | A secret published in this repo | Signs the session cookie. `src/security/session.ts` throws at boot on a published placeholder |
 | `GTM_CONTAINER_ID` | Any environment that wants analytics | **no** | Empty, so both GTM snippets stay off | Mapped in `config/custom-environment-variables.json`. `production.json` sets `gtm.enabled: true`, so this is the only thing standing between a deployed environment and loading GTM |
-| `REDIS_URL` | Every deployed environment | yes — `redis-url`, and overridden per PR by the preview template's ephemeral cache | `redis://localhost:6379` | Session store, and the only thing the readiness probe checks |
+| `REDIS_URL` | Every deployed environment | yes — `redis-url`, except in preview, where the vault list drops that secret and the template sets the variable to the ephemeral subchart instead | `redis://localhost:6379` | Session store, and the only readiness check |
 | `APPLICATION_INSIGHTS_CONNECTION_STRING` | Every deployed environment | yes — `app-insights-connection-string` | A placeholder, with `enabled: false` | Telemetry, into the App Insights resource all three deed-poll services share |
 | `DEED_POLL_API_MOCK_PORT`, `DEED_POLL_API_MOCK_SCENARIO` | Dev and test only | no | `3200`, the happy path | The mock server. Never set in a deployed environment |
 

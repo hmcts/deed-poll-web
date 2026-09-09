@@ -1,9 +1,11 @@
 # Base values template for production-like environments (AAT, Prod).
 # The Key Vault, Redis and App Insights this chart reads are managed by Terraform in
 # `hmcts/deed-poll-infra`, not by Helm, and that root must apply before this chart can deploy.
-global:
-  environment: ${ENVIRONMENT:-aat}
-
+#
+# `global.environment` is deliberately not set here. `helmInstall` passes it with `--set`, which beats any
+# `-f` file, and the templates are only run through `envsubst` — which expands `$VAR` and `${VAR}` and
+# nothing else, so a `${VAR:-default}` would reach Helm as that literal string and the vault name would
+# become `deed-poll-${ENVIRONMENT:-aat}`. No chart in the estate sets it in a values file.
 nodejs:
   # Don't modify below here
   #

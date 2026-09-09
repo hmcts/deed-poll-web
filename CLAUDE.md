@@ -38,7 +38,13 @@ measured.
 
 ```bash
 # Development
-yarn dev                        # Start all services concurrently
+yarn dev                        # Start all services concurrently. Starts with `yarn dev:up`
+                                # (`docker compose up -d`), so DO NOT run it in the shared devcontainer —
+                                # it collides with the sister repo's Redis on 6379. Start the pieces by
+                                # hand instead (docs/PIPELINES.md, "Running the same checks locally"):
+                                #   yarn build:web:dev
+                                #   yarn mock:api &
+                                #   REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false tsx src/server.ts
 
 # Testing
 yarn test                       # Run all tests across workspaces
@@ -111,6 +117,13 @@ Claude must follow these instructions strictly when contributing code. Rules and
 - **TypeScript**: Strict mode enabled, no `any` types
 - **Formatting**: Use Biome (`yarn format` before commits)
 - **Linting**: Fix all Biome warnings (`yarn lint` or `yarn lint:fix`)
+- **Biome runs at the repo root, and after every edit.** `yarn lint:fix` includes `biome check --write .`
+  over the whole tree, and `.claude/settings.json` runs it as a `PostToolUse` hook. The negations in
+  `biome.json`'s `files.includes` (`.business_context`, `deed_poll_public_web`, `docs`, `charts`, `test`,
+  `e2e-tests`, `templates`, `.devcontainer`, `.github`) are load-bearing rather than tidiness: without them
+  one edit reformats the 57 captured HTML pages every parity and a11y score is measured against. Do not
+  widen that list. Note also that each lib's own `lint` is `biome lint src/` — formatting errors in `libs/`
+  surface only at the root
 - **Module System**: Use ES modules exclusively - `"type": "module"` is set in package.json
 - **Hooks**: If hooks report failures, Claude must investigate and resolve them immediately
 - **No CommonJS**: Use `import`/`export`, never `require()`/`module.exports`

@@ -41,6 +41,40 @@ describe("charts/deed-poll-web", () => {
     }
   });
 
+  it("should resolve the chart from the path the application reads it from", () => {
+    // The path below is a private const in `src/app.ts`, so this file can only recompute it — and a test
+    // that recomputes a path asserts nothing about the application. Reading it out of the source is what
+    // makes the two move together: if `app.ts` points somewhere else, the aliases asserted here are not
+    // the ones the deployed app applies.
+    expect(readFileSync(path.join(APP_DIR, "app.ts"), "utf8")).toContain('path.join(__dirname, "../charts/deed-poll-web/values.yaml")');
+  });
+
+  it("should not mount redis-url in preview, where the ephemeral cache is set as an environment variable", () => {
+    // `getPropertiesVolumeSecrets` writes every mounted secret to `process.env` under its chart alias and
+    // consults its `omit` list only on the local Azure-vault path, so a mounted `redis-url` overwrites the
+    // `REDIS_URL` the preview template sets and points the PR at AAT's shared cache. Helm replaces a list
+    // rather than merging it, so the preview list has to be spelled out in full, minus that one entry.
+    const previewSecrets = readValues("values.preview.template.yaml").nodejs.keyVaults?.[VAULT].secrets ?? [];
+
+    expect(previewSecrets.map(({ name }) => name)).toEqual(["app-insights-connection-string", "web-session-secret"]);
+    expect(previewSecrets.map(({ alias }) => alias)).toEqual(["APPLICATION_INSIGHTS_CONNECTION_STRING", "SESSION_SECRET"]);
+  });
+
+  it("should use only the substitutions envsubst can expand", () => {
+    // `helmInstall` runs the templates through `envsubst`, which expands `$VAR` and `${VAR}` and nothing
+    // else. A `${VAR:-default}` reaches Helm as that literal string, and a literal in the vault name or
+    // the ingress host fails at deploy time rather than here.
+    for (const template of ["values.template.yaml", "values.preview.template.yaml"]) {
+      // Comments are skipped: `envsubst` rewrites them too, but a mangled comment deploys perfectly well,
+      // and the templates explain this rule by quoting the syntax it forbids.
+      const values = readFileSync(path.join(CHART_DIR, template), "utf8")
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("#"));
+
+      expect(values.join("\n"), `${template} uses a substitution envsubst leaves as a literal`).not.toMatch(/\$\{[A-Za-z_][A-Za-z0-9_]*[:\-+?]/);
+    }
+  });
+
   it("should point both probes at the paths the healthcheck middleware answers on", () => {
     const values = readValues("values.yaml");
 

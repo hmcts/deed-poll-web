@@ -1,14 +1,11 @@
 # `helmInstall` requires this file to exist before it applies values.template.yaml, so it holds the
 # defaults every environment shares. Per-environment overrides live in values.template.yaml (AAT/prod)
 # and values.preview.template.yaml.
+# Off everywhere except preview, which turns it on and sets the standalone / no-auth / no-persistence
+# shape in one place — `values.preview.template.yaml`. Repeating that shape here would configure a subchart
+# that is not installed.
 redis:
   enabled: false
-  architecture: standalone
-  master:
-    persistence:
-      enabled: false
-  auth:
-    enabled: false
 
 nodejs:
   applicationPort: 3000

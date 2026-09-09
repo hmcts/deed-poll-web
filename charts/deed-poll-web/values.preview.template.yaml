@@ -10,11 +10,25 @@ nodejs:
   image: ${IMAGE_NAME}
   ingressHost: ${SERVICE_FQDN}
   environment:
-    # Overrides the `redis-url` secret from the shared vault, which points at AAT's Terraform-managed
+    # Replaces the `redis-url` secret from the shared vault, which points at AAT's Terraform-managed
     # cache. A preview environment gets the ephemeral subchart below instead, so that sessions in a PR
     # cannot be read from or written to a shared cache. `{{ .Release.Name }}` is `deed-poll-web-pr-<n>`,
     # which is what bitnami names its master service after.
     REDIS_URL: "redis://{{ .Release.Name }}-redis-master:6379"
+  # The vault list is re-declared here, without `redis-url`, and that is what makes the override above
+  # take effect: `getPropertiesVolumeSecrets` writes every mounted secret to `process.env` under its
+  # chart alias unconditionally on the mount-point path — its `omit` list is only consulted on the local
+  # Azure-vault path (`libs/cloud-native-platform/src/properties-volume/properties.ts`). So a mounted
+  # `redis-url` would overwrite the environment variable set above and point a PR at AAT's cache. Helm
+  # replaces a list rather than merging it, so this is the whole list minus one entry — keep the other
+  # two in step with `values.yaml`, which `src/deployment-chart.test.ts` asserts.
+  keyVaults:
+    deed-poll:
+      secrets:
+        - name: app-insights-connection-string
+          alias: APPLICATION_INSIGHTS_CONNECTION_STRING
+        - name: web-session-secret
+          alias: SESSION_SECRET
 
 # An ephemeral cache per preview environment: no persistence, no replica, no auth, and nothing in it
 # outlives the PR. This is also the answer to blocker 4 in `../deed-poll-admin/docs/PIPELINES.md` —

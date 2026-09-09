@@ -16,9 +16,10 @@ import { expect, test } from "@playwright/test";
 
 test.describe("Smoke", { tag: "@smoke" }, () => {
   test("should report readiness and liveness UP", async ({ request }) => {
-    // Both bodies are checked, not just the HTTP status: `healthcheck-middleware` calls
-    // `res.json(result).status(...)`, which sets the status after the response has been sent, so a DOWN
-    // check still answers 200. The body is the only place the verdict survives.
+    // Both bodies are checked as well as the status. The status is now trustworthy — `healthcheck-middleware`
+    // used to call `res.json(result).status(...)`, setting it after the response had been sent, so a DOWN
+    // check answered 200 (see docs/upstream-fixes.md) — but the body is where the per-check verdict is, and
+    // liveness carries no checks at all, so its status alone says nothing.
     for (const path of ["/health/readiness", "/health/liveness"]) {
       const response = await request.get(path);
 

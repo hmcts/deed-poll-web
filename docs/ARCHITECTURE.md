@@ -111,7 +111,8 @@ The engine owns:
 
 ## The `deed-poll-api` boundary
 
-`libs/deed-poll-api-client` is one package with three deliberately unequal exports:
+`libs/deed-poll-api-client` is one package with three deliberately unequal exports. Paths in the table are
+relative to that package — the repo root has its own `src/api/`, which is this app's API configuration:
 
 | Part | Exported from the index? | Why |
 |---|---|---|

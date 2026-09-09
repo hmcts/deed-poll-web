@@ -94,7 +94,8 @@ yarn build        # not run by the build stage, but run inside every image build
 
 `yarn test:e2e` and `yarn test:smoke` need a running app and its dependencies. Do **not** use
 `yarn dev:up` in the devcontainer — it runs `docker compose up -d`, which collides with the sister repo's
-Postgres and Redis on 5432 and 6379. Start the pieces by hand instead:
+Redis on 6379. (The compose file no longer starts a Postgres — this service has no database, so it went
+with `apps/postgres`.) Start the pieces by hand instead:
 
 ```bash
 yarn build:web:dev

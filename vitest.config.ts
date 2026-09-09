@@ -1,4 +1,4 @@
-import { configDefaults, defineConfig } from "vitest/config";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
@@ -6,11 +6,10 @@ export default defineConfig({
     // `src/` is the application, and it is now at the repo root. Scope the include to it: each package
     // under `libs/` runs its own `vitest run` through turbo, and a repo-root default glob would run every
     // one of them a second time here — inflating the count the cutover plan measures.
+    // This is also what keeps the node:test-based conformance harness out: `test/conformance/a11y/*.spec.ts`
+    // matches vitest's default glob, and a stray root `vitest` must not try to run it. It cannot match the
+    // include above, so it needs no exclude entry of its own.
     include: ["src/**/*.test.ts"],
-    // The conformance harness is node:test-based and driven by its own scripts
-    // (yarn test:conformance*). Its a11y spec matches vitest's default spec glob, so
-    // exclude it here — a stray root `vitest` must not try to run it.
-    exclude: [...configDefaults.exclude, "test/conformance/**"],
     coverage: {
       reporter: ["lcov", "text"],
       reportsDirectory: "coverage"

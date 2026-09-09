@@ -155,6 +155,28 @@ describe("healthcheck middleware", () => {
       expect(res.status).toHaveBeenCalledWith(200);
     });
 
+    it("should set the status code before sending the body, so a DOWN check cannot answer 200", async () => {
+      // `res.json()` flushes the response, so a `.status()` chained after it is a no-op. Order is the
+      // whole assertion here: both mocks return `this`, so a chained call passes the tests above either
+      // way, while a real Express response answers 200 for a DOWN check. See docs/upstream-fixes.md.
+      Object.assign(req, { path: "/health/readiness" });
+      const calls: string[] = [];
+      const recorder: Partial<Response> = {};
+      recorder.status = vi.fn((code: number) => {
+        calls.push(`status:${code}`);
+        return recorder as Response;
+      });
+      recorder.json = vi.fn(() => {
+        calls.push("json");
+        return recorder as Response;
+      });
+
+      const middleware = configure({ checks: { redis: async () => "DOWN" } });
+      await middleware(req as Request, recorder as Response, next);
+
+      expect(calls).toEqual(["status:503", "json"]);
+    });
+
     it("should handle /readiness path", async () => {
       Object.assign(req, { path: "/readiness" });
 

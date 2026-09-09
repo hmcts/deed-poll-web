@@ -240,14 +240,14 @@ would mean it faithfully cloned all twelve known defects. See `docs/conformance.
   this build, set `HARNESS_BASE_URL=http://localhost:3000` — otherwise you get the baseline and think you
   measured the rebuild.
 - **Do not run `yarn dev`, `dev:up` or `dev:nowatch` in this devcontainer.** All three run
-  `docker compose up -d`, and this repo's compose collides with the sister repo's on 5432 and 6379. Start
+  `docker compose up -d`, and this repo's compose collides with the sister repo's Redis on 6379. Start
   the pieces directly instead — see Running things below. Redis is already served by `deed-poll-admin`'s
   compose, which is what `config/default.json` expects.
 - **`dev:nowatch` does not watch.** After changing anything the app serves, rebuild and restart it or you
   will measure the previous build and conclude your fix did nothing.
 - **Redis comes from the sister repo.** `deed-poll-admin`'s compose already serves Redis on
   `localhost:6379`, which is exactly what `config/default.json` wants, so `docker compose up`
-  is unnecessary here — and this repo's own compose would collide on 5432 and 6379.
+  is unnecessary here — and this repo's own compose (Redis only, since the cutover) would collide on 6379.
 - **Spell `REDIS_URL` as an IPv4 literal in this container**: `redis://127.0.0.1:6379`. `localhost`
   resolves to `::1` first here and Docker publishes IPv4 only, so the app looks like it cannot reach a
   Redis that is running.

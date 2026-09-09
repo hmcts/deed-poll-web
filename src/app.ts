@@ -43,9 +43,15 @@ export async function createApp(): Promise<Express> {
   // the same strict CSP a deployed environment does, in a real browser.
   app.use(configureHelmet({ formActionSources: paymentRedirectOrigins(), isDevelopment: isDev }));
   app.use(expressSessionRedis({ redisConnection, sessionOptions: sessionSettings(config.get("session.secret")) }));
+  // Redis is a readiness check and deliberately not a liveness one. Now that the middleware answers 503
+  // rather than 200 for a DOWN result, a check on `checks` reaches the liveness probe too — and a cache
+  // blip would then restart a process that is perfectly alive, instead of taking it out of the load
+  // balancer until the cache is back. `checks` is empty on purpose: liveness asks whether this process
+  // can still answer, which is what answering at all demonstrates.
   app.use(
     healthcheck({
-      checks: {
+      checks: {},
+      readinessChecks: {
         redis: hc.raw(() => redisConnection.ping())
       }
     })

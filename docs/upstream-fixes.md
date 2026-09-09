@@ -107,6 +107,30 @@ never renders, and there is no test that would notice. Its origin is also absent
 enabling it would be refused. Left exactly as found here rather than fixed on a guess about which of the
 two names is intended.
 
+## `@hmcts-cft/cloud-native-platform`
+
+### `healthcheck` answered 200 for a DOWN check, so both Kubernetes probes were decorative
+
+**Raised by:** the Jenkins cutover's code review. The cutover is what made it matter: `values.yaml` points
+`readinessPath` and `livenessPath` at these two routes, so this is the first time the middleware's status
+code decides whether a pod receives traffic.
+
+**The defect.** `healthcheck-middleware.ts` returned `res.json(result).status(result.status === "UP" ? 200
+: 503)`. `res.json()` flushes the response with whatever status code is current, so the `.status()` chained
+after it is a no-op: a readiness result of `DOWN` still answered **200**. A pod whose Redis check fails
+therefore stays `Ready` and keeps being sent requests it cannot serve, and a liveness failure never
+restarts anything. The unit tests did not catch it because the mocked `res.status` and `res.json` both
+`mockReturnThis()`, which makes either order pass — only a real Express response tells the two apart.
+
+**The change.** `res.status(...).json(result)` on both routes, plus a test that records call order rather
+than call arguments (`healthcheck-middleware.test.ts`, "should set the status code before sending the body").
+
+**Consumed by:** `src/app.ts`. Worth passing on with the PR: fixing the status code alone is not safe for a
+consumer that puts a dependency in `checks`, because `readinessChecks` defaults to `checks` and the
+now-honest 503 reaches the **liveness** probe too — a cache blip then restarts a healthy process. This app
+moved Redis to `readinessChecks` and left `checks` empty in the same change. The template's own example
+should show that split, and the lib should arguably not default `readinessChecks` to `checks` at all.
+
 ## `@hmcts-cft/express-session-redis`
 
 ### The defaults are wrong for a service holding personal data — no change made here

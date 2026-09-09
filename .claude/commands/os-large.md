@@ -188,7 +188,7 @@ PROMPT FOR AGENT:
    - Naming conventions
    - Module structure
    - Welsh translations included
-   - No business logic in apps/
+   - No business logic in `src/` — it belongs in `libs/`; the app at the repo root is pages, glue and copy
    - TypeScript strict mode
 3. Security requirements:
    - Input validation

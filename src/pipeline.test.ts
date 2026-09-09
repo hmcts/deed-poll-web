@@ -53,6 +53,21 @@ describe("the image the pipeline builds", () => {
     expect(ignored).not.toContain("charts");
     expect(ignored).not.toContain("config");
   });
+
+  it("should keep every workspace's dependencies, build output and tests out of the image", () => {
+    // Docker matches `.dockerignore` patterns against the whole context-relative path, and `*` does not
+    // cross `/`. So a bare `node_modules/` excludes the root one and leaves every `libs/*/node_modules`
+    // in the context — and the runtime stage is `FROM base`, whose `COPY . .` is what puts the context in
+    // the shipped image. Only `dist` and `libs` come from the build stage, so everything else in the
+    // image is whatever this file let through.
+    const ignored = read(".dockerignore")
+      .split("\n")
+      .map((line) => line.trim());
+
+    for (const pattern of ["**/node_modules", "**/dist", "**/coverage", "**/*.test.ts", "**/.env"]) {
+      expect(ignored, `${pattern} has to be recursive, not root-anchored`).toContain(pattern);
+    }
+  });
 });
 
 describe("the scripts the pipeline stages invoke", () => {
