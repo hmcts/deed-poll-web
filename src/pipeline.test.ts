@@ -76,6 +76,22 @@ describe("the image the pipeline builds", () => {
     expect(ignored).not.toContain("config");
   });
 
+  it("should flatten every statically copied asset into the path the compiled CSS asks for", () => {
+    // vite-plugin-static-copy 4 appends the matched file's own source directory to `dest`, so a target
+    // without a `rename` puts the GOV.UK webfonts at
+    // `dist/assets/fonts/node_modules/govuk-frontend/dist/govuk/assets/fonts/…` while the compiled CSS
+    // requests `/assets/fonts/bold-b542beb274-v2.woff2`. `configureAssets` only falls back to
+    // `node_modules` while the vite middleware is mounted, so the fonts, the crest and the favicons all
+    // 404 in the built image and nowhere else — `yarn dev` never copies at all.
+    const targets = read("vite.build.ts").split("targets: [")[1]?.split("\n      ]")[0] ?? "";
+    const perTarget = targets.split(/\bsrc:/).slice(1);
+
+    expect(perTarget.length).toBeGreaterThan(0);
+    for (const target of perTarget) {
+      expect(target, "a static-copy target without a rename keeps its source directory in the output").toContain("rename:");
+    }
+  });
+
   it("should keep every workspace's dependencies, build output and tests out of the image", () => {
     // Docker matches `.dockerignore` patterns against the whole context-relative path, and `*` does not
     // cross `/`. So a bare `node_modules/` excludes the root one and leaves every `libs/*/node_modules`

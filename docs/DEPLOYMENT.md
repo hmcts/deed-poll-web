@@ -150,9 +150,12 @@ checks Redis. It does **not** check `deed-poll-api`, so a pod comes up healthy w
 uncompletable past submission — that is intentional, but do not read a green readiness probe as "the
 service works".
 
-**Read the body, not the status code.** `healthcheck-middleware` calls `res.json(result).status(...)`, so
-the status is set after the response has been sent and a `DOWN` check still answers `200`. The verdict only
-survives in the body. `e2e-tests/tests/smoke.spec.ts` asserts both for this reason.
+**The status code is now trustworthy.** `healthcheck-middleware` used to call `res.json(result).status(...)`,
+which set the status after the response had been flushed, so a `DOWN` check still answered `200` and both
+Kubernetes probes were decorative. It now calls `res.status(...).json(result)` and answers `503` on `DOWN` —
+see `docs/upstream-fixes.md`, and note that the preview-Redis reasoning above depends on the honest `503`.
+`e2e-tests/tests/smoke.spec.ts` still asserts the body as well, because liveness carries no checks and so
+says `UP` whatever the pod can actually reach.
 
 ## Preview environments
 
