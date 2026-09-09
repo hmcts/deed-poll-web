@@ -1,3 +1,2 @@
-// Business logic exports
-// Note: Config exports (pageRoutes, apiRoutes, etc.) are in config.ts
-// to avoid circular dependencies during Prisma client generation
+// Business logic exports. Keep this an index of re-exports — no logic here.
+// Types live in the file that uses them; there is no types.ts.

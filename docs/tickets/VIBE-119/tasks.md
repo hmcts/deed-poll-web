@@ -1,5 +1,18 @@
 # VIBE-119: Infrastructure Pipeline - Deploy to Preview
 
+> **SUPERSEDED — historical record, not current state.** This ticket built the GitHub Actions preview
+> deployment pipeline. All of it was **deleted** in `docs/plans/jenkins-pipeline-cutover.md`:
+> `.github/workflows/` (45 files), `infrastructure/`, the umbrella chart, the per-app subcharts, and
+> three of the four apps. This repo now deploys through **Jenkins CNP** — one image, one chart at
+> `charts/deed-poll-web/`, one component (`nodejs` / `deed-poll` / `web`). Nothing below describes a file
+> that still exists. Read [`docs/PIPELINES.md`](../../PIPELINES.md) and
+> [`docs/DEPLOYMENT.md`](../../DEPLOYMENT.md) for current state; this page is kept only so the reasoning
+> behind the original design is not lost.
+>
+> The per-app image variables it describes have been de-literalised (`{APP}_IMAGE`) so a repo-wide grep
+> for them returns nothing — the cutover replaced all four with the single `${IMAGE_NAME}` that
+> `helmInstall` exports.
+
 ## Infrastructure Assessment Summary
 
 **Assessment Date**: 2025-10-07
@@ -483,7 +496,7 @@ Before marking infrastructure tasks complete, verify:
   - Resource limits (256Mi memory, 200m CPU)
   - Ingress hosts following spec pattern
   - KeyVault integration
-  - Environment variables (NODE_ENV, DATABASE_URL, API_URL, REDIS_HOST)
+  - Environment variables (NODE_ENV, DB_CONNECTION_URL, API_URL, REDIS_HOST)
 
 - **Created**: `helm/rpe-deed-poll-web/.helmignore`
 
@@ -585,7 +598,7 @@ Once the infrastructure engineer completes the Azure/GitHub configuration, the p
   - If app was rebuilt: `pr-${CHANGE_ID}-${SHORT_SHA}-${TIMESTAMP}`
   - If app was not affected: `latest` (reuse existing image)
 - Helm charts automatically discover apps by scanning `apps/*/helm/Chart.yaml`
-- Image env vars derived from app names: `web` → `WEB_IMAGE`, `api` → `API_IMAGE`
+- Image env vars derived from app names: `web` → `{APP}_IMAGE` with `{APP}` upper-cased
 - Complex logic extracted to reusable scripts in `.github/scripts/`:
   - `detect-affected-apps.sh` - Turborepo detection and filtering
   - `generate-build-metadata.sh` - Parse package.json and generate metadata

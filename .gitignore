@@ -51,9 +51,6 @@ test/conformance/a11y-results.json
 **/charts/*.tgz
 values.preview.yaml
 
-# Prisma generated client
-libs/postgres-prisma/generated/
-
 # ralphex run state
 .ralphex/progress/
 

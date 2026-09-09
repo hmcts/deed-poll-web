@@ -51,7 +51,7 @@ Perform a comprehensive review covering:
 - Input validation and sanitization
 - Authentication and authorization
 - Data protection (no sensitive data in logs)
-- SQL injection prevention (Prisma usage)
+- Server-side validation — a crafted POST must not get past a required field or an upload limit
 - XSS prevention (proper escaping)
 
 **Accessibility Review:**

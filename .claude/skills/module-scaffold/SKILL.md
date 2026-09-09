@@ -15,7 +15,9 @@ This skill automates creation of new feature modules in the `libs/` directory, f
 
 ## What a Module Is
 
-Modules in `libs/` contain reusable business logic — services, validation, navigation, queries — consumed by `apps/web` and `apps/api` via direct imports. Pages, routes, and templates live in the apps, not in libs.
+Modules in `libs/` contain reusable **pure** domain logic — services, validation, navigation, derivation — consumed by the app at the repo root via direct imports. Pages, routes and templates live in `src/`, not in libs. No Express, no `req`/`res`, and no persistence: this service has no database, and anything durable goes to `deed-poll-api` through the single adapter in `libs/deed-poll-api-client`.
+
+**Do not use this skill for a journey page.** Journey pages are data plus copy added to `libs/deed-poll-journey` — see `.claude/rules/frontend.md`.
 
 ## Step-by-Step Instructions
 
@@ -107,7 +109,7 @@ Templates are located in `.claude/skills/module-scaffold/assets/`:
 
 8. **Use from an app:**
    ```typescript
-   // apps/web/src/pages/payment/confirm.ts
+   // src/pages/payment/confirm.ts
    import { processPayment } from "@hmcts/payment";
    ```
 

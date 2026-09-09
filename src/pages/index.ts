@@ -95,7 +95,7 @@ const en = {
     "Comprehensive testing with Vitest and Playwright",
     "Docker multi-stage builds for production",
     "Helm charts for Kubernetes deployment",
-    "GitHub Actions CI/CD pipeline",
+    "Jenkins CNP pipeline for CI/CD",
     "Biome for fast linting and formatting"
   ],
 
@@ -205,7 +205,7 @@ const cy = {
     "Profi cynhwysfawr gyda Vitest a Playwright",
     "Adeiladau aml-gam Docker ar gyfer cynhyrchu",
     "Siartiau Helm ar gyfer defnyddio Kubernetes",
-    "Piblinell CI/CD GitHub Actions",
+    "Piblinell CI/CD Jenkins CNP",
     "Biome ar gyfer lintio a fformatio cyflym"
   ],
 

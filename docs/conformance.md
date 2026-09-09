@@ -145,7 +145,7 @@ session with no answers correctly shows none — and the page says so, with a li
 
 Fabricating rows to satisfy the assertion would mean showing someone a summary of answers they have not
 given, which is the opposite of what the pattern is for. The row set is measured instead by
-`check-answers.test.ts` in `apps/web`, which walks a complete adult own-name journey and asserts all 17
+`src/pages/(journey)/check-answers.test.ts`, which walks a complete adult own-name journey and asserts all 17
 rows the captured summary has, in order. `C-25` stays red.
 
 Every other parity row for the shared tail is green: `P-22`…`P-25` and `C-22`…`C-24` cover
@@ -157,7 +157,7 @@ Every other parity row for the shared tail is green: `P-22`…`P-25` and `C-22`�
 `govuk-warning-text` banner naming an absolute wall-clock time, plus a `govuk-timeout-warning` modal with
 `data-minutes-idle-timeout="24"`, `data-minutes-modal-visible="5"` and `data-url-redirect="/session/reset"`.
 
-Plan 01 task 11 implements the **timeout** — `apps/web/src/security/session.ts`, 24 minutes, rolling, so
+Plan 01 task 11 implements the **timeout** — `src/security/session.ts`, 24 minutes, rolling, so
 the clock runs from the last request — and none of the furniture. Nothing warns the applicant, and
 `/session/reset` is not served (the spec records it as uncaptured, so there is nothing to port it from).
 
@@ -180,7 +180,7 @@ journey plan 02 has not built yet:
   no numeric rule.
 - **`D10` passes, but not yet on the evidence that matters.** The test returns early when
   `/legalrepresentative` is not served, so nothing is being compared. The fix is in place — the two
-  email rows carry distinct labels in `apps/web/src/pages/(journey)/check-answers.ts` — and the
+  email rows carry distinct labels in `src/pages/(journey)/check-answers.ts` — and the
   assertion becomes real when plan 02 builds that branch.
 - **`D9` stays red.** It asserts against the **minor** check-answers page, which needs the minor
   journey. The label for the minor's declaration is already written, next to the one it has to be
@@ -213,7 +213,7 @@ Declared rather than hidden; `report.js` prints these on every run.
 - **One WCAG rule, on one page.** `/payment-pending` carries a `<meta http-equiv="refresh">`, which
   axe-core's `meta-refresh` rule fails as WCAG 2.2.1. It is the only exclusion in the e2e accessibility
   gate (`expectNoAccessibilityViolations(page, "/payment-pending", ["meta-refresh"])`) and the only rule
-  this service knowingly fails. The reasoning is in `apps/web/src/pages/(payment)/payment-pending.ts`:
+  this service knowingly fails. The reasoning is in `src/pages/(payment)/payment-pending.ts`:
   nothing here is a time limit on the applicant's own input, the wait is capped at `MAX_PAYMENT_CHECKS`
   after which the refresh stops, and the manual "Check your payment again" link means the page works with
   the refresh blocked or ignored — the e2e spec exercises that link rather than the refresh. **Confirm this

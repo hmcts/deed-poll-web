@@ -36,6 +36,8 @@
 - **/plan** - Start with a JIRA ticket, generate specification.md and tasks.md
 - **/implement** - Show full-stack agent orchestration
 
-## Part 7: GitHub Actions Integration
-- Automated security analysis
-- PR comment feedback
+## Part 7: Pipeline Integration (Jenkins CNP)
+- `Jenkinsfile_CNP` — `nodejs` / `deed-poll` / `web`, one chart at `charts/deed-poll-web/`
+- The stage-to-script mapping, and the gaps before a green deploy: `docs/PIPELINES.md`
+- Note the Claude-powered security analysis and PR comment feedback went with `.github/workflows/`, which
+  the Jenkins cutover deleted. There is no GitHub Actions pipeline to demo

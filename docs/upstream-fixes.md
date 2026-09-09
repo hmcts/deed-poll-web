@@ -34,7 +34,7 @@ does.
 **Files:** `libs/express-govuk-starter/src/helmet/helmet-middleware.ts`, and two cases in
 `helmet-middleware.test.ts`.
 
-**Consumed by:** `apps/web/src/app.ts`, from `apps/web/src/payment/payment-origins.ts`.
+**Consumed by:** `src/app.ts`, from `src/payment/payment-origins.ts`.
 
 **Worth suggesting alongside the PR:** the template's own e2e suite would not have caught this, because
 the onboarding example never leaves the app. A note in the template's security docs — that a service
@@ -59,7 +59,7 @@ takes `govuk-body-s govuk-!-padding-3`, and both hidden elements take the `hidde
 
 Consuming apps should pass `isDevelopment` as **"is the Vite middleware serving assets"** rather than
 letting it default to `NODE_ENV !== "production"`, so that a `dev:nowatch` run — and any e2e suite built
-on one — exercises the same policy a deployed environment gets. `apps/web/src/app.ts` does this.
+on one — exercises the same policy a deployed environment gets. `src/app.ts` does this.
 
 **Files:** `libs/express-govuk-starter/src/helmet/helmet-middleware.ts` and two cases in
 `helmet-middleware.test.ts`; `views/errors/500.njk`; `views/components/body-start-analytics.njk`;
@@ -112,7 +112,7 @@ two names is intended.
 ### The defaults are wrong for a service holding personal data — no change made here
 
 **Raised by:** plan 01 task 11. Configured from the app rather than patched, because the lib takes
-`sessionOptions` and every one of these is reachable that way — `apps/web/src/security/session.ts`.
+`sessionOptions` and every one of these is reachable that way — `src/security/session.ts`.
 Recorded because the DEFAULT is what most services will ship.
 
 Three defaults worth changing upstream:
@@ -139,10 +139,10 @@ which means every service fills them differently or not at all, and both belong 
   `libs/express-govuk-starter/src/cookies/views/cookie-preferences.njk` renders
   `<input type="hidden" name="_csrf" value="{{ csrfToken }}">` — a form field for a mechanism that does
   not exist, with `csrfToken` always undefined. That is worse than nothing, because it looks handled.
-  `apps/web/src/security/csrf.ts` is a ~90-line session-backed synchroniser token that would drop into the
+  `src/security/csrf.ts` is a ~90-line session-backed synchroniser token that would drop into the
   starter unchanged; the one thing it needs from the app is a body parser mounted before it, which is why
-  `apps/web/src/security/parse-multipart.ts` exists.
-- **Rate limiting.** No limiter, and no guidance. `apps/web/src/security/rate-limit.ts` carries two
+  `src/security/parse-multipart.ts` exists.
+- **Rate limiting.** No limiter, and no guidance. `src/security/rate-limit.ts` carries two
   limits — a tight one on unsafe methods, and a loose one on page views — renders a bilingual page rather
   than the library's plain-text sentence, and documents that the in-memory store is per-pod. The page-view
   limit is the part worth upstreaming the reasoning for, not just the code: a session-backed CSRF token is

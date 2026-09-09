@@ -21,6 +21,8 @@ in-memory mock stands in for it locally and in tests.
 | [`docs/conformance.md`](docs/conformance.md) | How the rebuild is measured, and what is deliberately not measured |
 | [`docs/external-dependencies.md`](docs/external-dependencies.md) | Environment variables, and everything blocked on someone outside the team |
 | [`docs/upstream-fixes.md`](docs/upstream-fixes.md) | Fixes made to `@hmcts-cft/*` template libs, for upstreaming |
+| [`docs/PIPELINES.md`](docs/PIPELINES.md) | The Jenkins CNP pipeline, what each stage runs, and the gaps before a green deploy |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | The chart, the vault, the three secrets, and how to debug a deployed pod |
 | [`.claude/rules/frontend.md`](.claude/rules/frontend.md) | How to add a journey page |
 
 The applicant journey starts at <http://localhost:3000/journeytype>. `/` is still the template's feature
@@ -40,7 +42,7 @@ landing page.
 - **Security Headers**: Pre-configured Helmet.js with CSP, HSTS, and nonce-based script protection
 - **Asset Pipeline**: Vite-powered asset compilation with SCSS support and production optimization
 - **Cookie Management**: Built-in support for cookie consent
-- **Session Handling**: Session management using Redis or Postgres
+- **Session Handling**: Session management using Redis (this service has no database)
 
 ### Simple Router  
 A lightweight file-system router for Express applications, inspired by Next.js routing.
@@ -52,60 +54,63 @@ A lightweight file-system router for Express applications, inspired by Next.js r
 - **Multiple Mount Points**: Mount different directories with different URL prefixes
 - **Zero Dependencies**: Lightweight implementation with no external dependencies
 
-### Monorepo Architecture
-- Single repository for multiple applications (e.g. multiple frontends sharing common code, APIs or libraries)
-- Workspace-based structure with Yarn workspaces
-- Shared libraries for common functionality
-- Testing with Vitest and Playwright
-- Helm charts for Kubernetes deployment
-- GitHub Actions CI/CD pipeline
+### One app, plus libraries
+- **One deployable application**: one image, one Helm chart, one `Jenkinsfile_CNP` component
+  (`nodejs` / `deed-poll` / `web`). The app is at the repo root
+- `libs/` is still a Yarn workspace — the journey engine and the API client earn the boundary
+- Turborepo orchestrates the per-package builds and tests
+- Testing with Vitest and Playwright, plus a conformance harness under `test/`
+- Helm chart at `charts/deed-poll-web/` for Kubernetes deployment
+- Jenkins CNP for CI/CD — see [`docs/PIPELINES.md`](docs/PIPELINES.md)
 - Biome for fast linting and formatting
+
+The template arrived with four apps (`web`, `api`, `crons`, `postgres`). Three of them were demo content
+that deployed to AKS for no reason, and they were deleted in
+[`docs/plans/jenkins-pipeline-cutover.md`](docs/plans/jenkins-pipeline-cutover.md) along with the
+onboarding example, Prisma and this repo's Terraform.
 
 ## Project Structure
 
 ```
 deed-poll-web/
-├── apps/                       # Deployable applications
-│   ├── api/                    # REST API server (Express 5.x) — template example
-│   ├── crons/                  # Cron jobs
-│   ├── postgres/               # Migration runner + Prisma Studio — template example
-│   └── web/                    # The deed-poll service (Express 5.x + Nunjucks)
-│       └── src/
-│           ├── api/            # deed-poll-api configuration (base URL, timeout)
-│           ├── journey/        # Express glue for journey pages — createJourneyPage, page copy
-│           ├── payment/        # Fee, payment hand-over, status and destination
-│           ├── security/       # CSRF, session, rate limit, multipart parsing
-│           ├── submission/     # Create + submit the application, double-submit latch
-│           └── pages/          # Routes (simple-router): (journey)/ (payment)/ (errors)/ (components)/
+├── src/                        # The deed-poll service (Express 5.x + Nunjucks)
+│   ├── api/                    # deed-poll-api configuration (base URL, timeout)
+│   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
+│   ├── payment/                # Fee, payment hand-over, status and destination
+│   ├── security/               # CSRF, session, rate limit, multipart parsing
+│   ├── submission/             # Create + submit the application, double-submit latch
+│   ├── assets/                 # SCSS and JS bundles, compiled by vite
+│   └── pages/                  # Routes (simple-router): (journey)/ (payment)/ (errors)/ (components)/
+├── config/                     # `config` package layers — default, production, env-var mapping
 ├── libs/                       # Modular packages (explicitly registered)
 │   ├── deed-poll-journey/      # Journey engine: page definitions, validation, branching, summary
 │   ├── deed-poll-api-client/   # openapi.yaml, the one adapter, and the in-memory mock
 │   ├── cloud-native-platform/  # Cloud Native Platform features
 │   ├── express-govuk-starter/  # GOV.UK Frontend integration
-│   ├── postgres-prisma/        # Database client (Prisma) — template example, unused here
+│   ├── express-session-redis/  # Redis session store
 │   ├── simple-router/          # Simple Router features
 │   └── [your-module]/          # Your feature modules
 │       └── src/
-│           ├── pages/          # Page routes (imported in web app)
-│           ├── routes/         # API routes (imported in API app)
-│           ├── locales/        # Translations (loaded by govuk-starter)
-│           └── assets/         # Module assets (compiled by vite)
-├── e2e-tests/                  # End-to-end tests (Playwright)
+│           ├── [domain]/       # Domain logic, imported by name from src/
+│           └── locales/        # Translations (loaded by govuk-starter)
+├── e2e-tests/                  # End-to-end tests (Playwright), including the @smoke subset
 ├── test/conformance/           # Conformance harness (node:test). DO NOT MOVE — it resolves
 │                               # .business_context/MoJ_forms relative to the repo root
 ├── .business_context/          # The reverse-engineered spec of the live service. DO NOT MOVE
 ├── docs/                       # Documentation, plans and ADRs
-├── helm/                       # Helm charts for Kubernetes deployment
-└── package.json                # Root configuration
+├── charts/deed-poll-web/       # The Helm chart. `charts` is literal — `helmInstall` requires that name
+├── Dockerfile                  # The root image the pipeline builds. Runs `yarn build`
+├── Jenkinsfile_CNP             # nodejs / deed-poll / web
+└── package.json                # Root configuration, and the app's own scripts (`*:web`)
 ```
 
 ## 🏁 Getting Started
 
 ### Prerequisites
 
-- Node.js 22+
+- Node.js 24 (see `.nvmrc`)
 - Yarn 4+
-- Docker (optional, for PostgreSQL)
+- Redis on `localhost:6379` — the session store, and the only runtime dependency
 
 ### Quick Setup
 
@@ -117,6 +122,10 @@ yarn install
 yarn dev
 ```
 
+`yarn dev` starts with `yarn dev:up` (`docker compose up -d`) to bring up Redis. **In the shared
+devcontainer, do not run it** — it collides with the sister repo's Redis on 6379. Start the pieces by
+hand instead, as [`docs/PIPELINES.md`](docs/PIPELINES.md) describes.
+
 ### Services
 
 | Service | URL | Description |
@@ -124,8 +133,6 @@ yarn dev
 | Web Application | http://localhost:3000 | The deed-poll service. Journey starts at `/journeytype` |
 | deed-poll-api mock | http://localhost:3200 | In-memory implementation of `libs/deed-poll-api-client/openapi.yaml`. Started by `yarn dev`, or on its own with `yarn mock:api` |
 | Conformance fixtures | http://localhost:3100 | Serves the captured pages. Started with `yarn fixtures` |
-| API Server | http://localhost:3001 | REST API backend — template example, not part of the deed-poll service |
-| Prisma Studio | http://localhost:5555 | Database management UI — template example; this service has no database |
 
 
 ## 📦 Development
@@ -159,16 +166,28 @@ yarn mock:api                   # Port 3200. DEED_POLL_API_MOCK_SCENARIO picks a
 yarn lint:fix                    # Run Biome linter
 yarn format                     # Format code with Biome
 
-# Database Operations
-yarn db:migrate                 # Apply migrations  
-yarn db:migrate:dev             # Auto apply migrations, add new migrations if necessary
-yarn db:generate                # Generate the Prisma client
-yarn db:studio                  # Open Prisma Studio
-yarn db:drop                    # Drop all tables and reset the database
-
+# What the Jenkins stages run — see docs/PIPELINES.md
+yarn lint                       # the build stage
+yarn test                       # the test stage runs test, test:coverage and test:a11y, failing on any
+yarn test:smoke                 # the @smoke-tagged Playwright subset, run after every deploy
 ```
 
+There are no database commands. This service has no database — see the Architecture decisions in
+[`CLAUDE.md`](CLAUDE.md).
+
+The root `package.json` carries both the aggregate scripts (`build`, `test`, `lint`, `format`, each a
+`turbo` invocation) and the app's own (`build:web`, `test:web`, `lint:web`, `dev:web`, …). The app's could
+not keep the plain names: turbo only runs a root-package script declared as `//#<script>` in
+`turbo.json`, so a root `//#build` running `turbo build` would recurse.
+
+
 ### Releasing a library
+
+> **Not currently wired.** The release workflow was `.github/workflows/workflow.release.yml`, deleted with
+> the rest of the GitHub Actions pipeline in the Jenkins cutover. `release-please-config.json` and
+> `.release-please-manifest.json` are still at the root, but nothing reads them — release automation is a
+> separate decision from the cutover and has not been taken. The rest of this section describes how it
+> worked, and is what a Jenkins-side or restored equivalent would have to reproduce.
 
 Published libraries (currently `@hmcts-cft/simple-router`, `@hmcts-cft/cloud-native-platform`, `@hmcts-cft/express-govuk-starter`, `@hmcts-cft/express-session-postgres`, `@hmcts-cft/express-session-redis`) ship to the HMCTS Azure Artifacts `hmcts-lib` feed via [release-please](https://github.com/googleapis/release-please). Versioning and changelogs are derived from [Conventional Commits](https://www.conventionalcommits.org/).
 
@@ -182,9 +201,9 @@ To ship a change:
    - `chore:`, `docs:`, `refactor:`, `test:` etc → no release
 3. Open and merge your PR as usual.
 
-The Release workflow (`.github/workflows/workflow.release.yml`) opens (or updates) a single **release PR** that bumps the affected `package.json` versions and appends to each `CHANGELOG.md`. Merging that PR publishes to Azure Artifacts, pushes per-package git tags, and creates GitHub releases.
+The Release workflow opened (or updated) a single **release PR** that bumped the affected `package.json` versions and appended to each `CHANGELOG.md`. Merging that PR published to Azure Artifacts, pushed per-package git tags, and created GitHub releases.
 
-The release plumbing lives in [`hmcts/cnp-githubactions-library`](https://github.com/hmcts/cnp-githubactions-library) (`npm-publish-library`) — this repo just invokes the reusable workflow with `secrets: inherit`. Auth uses the org-level `AZURE_DEVOPS_ARTIFACT_USERNAME` / `AZURE_DEVOPS_ARTIFACT_TOKEN` pair (same pair Gradle publishes use).
+The release plumbing lives in [`hmcts/cnp-githubactions-library`](https://github.com/hmcts/cnp-githubactions-library) (`npm-publish-library`) — this repo invoked the reusable workflow with `secrets: inherit`. Auth used the org-level `AZURE_DEVOPS_ARTIFACT_USERNAME` / `AZURE_DEVOPS_ARTIFACT_TOKEN` pair (same pair Gradle publishes use).
 
 Per-package configuration lives in [`release-please-config.json`](release-please-config.json); current versions are tracked in [`.release-please-manifest.json`](.release-please-manifest.json) — release-please updates the manifest each release.
 
@@ -202,11 +221,13 @@ npmScopes:
 
 Then run `az login` once before `yarn install`. The `exec:` form re-runs `az` per request so the token is always fresh, no `.npmrc` and no long-lived PAT to manage. The GUID `499b84ac-1321-427f-aa17-267ca6975798` is the Azure DevOps resource ID.
 
-To publish a library currently marked `private: true` (e.g. `onboarding`, `postgres-prisma`), drop the `"private": true` flag, rename it under the `@hmcts-cft` scope, add the same `publishConfig.registry` / `files` / `license` / `repository` fields to its `package.json` as `simple-router` has, register its path in `release-please-config.json` and seed its current version in `.release-please-manifest.json`.
+To publish a library currently marked `private: true` (the two deed-poll libs, `deed-poll-journey` and `deed-poll-api-client`, are private and should stay that way while the contract lives here), drop the `"private": true` flag, rename it under the `@hmcts-cft` scope, add the same `publishConfig.registry` / `files` / `license` / `repository` fields to its `package.json` as `simple-router` has, register its path in `release-please-config.json` and seed its current version in `.release-please-manifest.json`.
 
 ### Creating a New Feature Module
 
-Feature libs under `libs/` hold **pure domain logic** — services, queries, validation, navigation. Pages, route handlers, and assets live in the consuming apps (`apps/web/src/pages/`, `apps/api/src/routes/`, `apps/web/src/assets/`). Prisma schemas live in `libs/postgres-prisma/prisma/schema/`. There is no per-module registration metadata; apps import named functions directly.
+Feature libs under `libs/` hold **pure domain logic** — services, validation, navigation. Pages, route handlers, and assets live in the app at the repo root (`src/pages/`, `src/assets/`). There is no per-module registration metadata; the app imports named functions directly.
+
+For a journey page specifically, do **not** start here — journey pages are data plus copy, added to `libs/deed-poll-journey`, not hand-written controllers. See [`.claude/rules/frontend.md`](.claude/rules/frontend.md).
 
 1. **Create the lib**:
 ```bash
@@ -256,7 +277,7 @@ cd libs/my-feature
 }
 ```
 
-4. **Add a path mapping in the root `tsconfig.json`** — used by IDE/tsserver and by `vitest` (via `vite-tsconfig-paths`) to resolve `@hmcts/my-feature` to `src/` before `dist/` exists:
+4. **Add a path mapping in the root `tsconfig.json`** — used by `tsc` and tsserver to resolve `@hmcts/my-feature` to `src/` before `dist/` exists. Note `vitest` deliberately does **not** use these mappings (there is no `vite-tsconfig-paths` plugin): the runner resolves through the workspace symlinks, because rewriting a bare specifier inside the module under test stops it matching a `vi.mock()` registered against that same specifier:
 ```json
 {
   "compilerOptions": {
@@ -267,49 +288,43 @@ cd libs/my-feature
 }
 ```
 
-5. **Write the domain code** under `src/my-feature/` — typically `service.ts`, `queries.ts`, `validation.ts`, with co-located `*.test.ts` files. Re-export from `src/index.ts`:
+5. **Write the domain code** under `src/my-feature/` — typically `service.ts`, `validation.ts`, `navigation.ts`, with co-located `*.test.ts` files. Re-export from `src/index.ts`:
 ```typescript
 export * from "./my-feature/service.js";
-export * from "./my-feature/queries.js";
 export * from "./my-feature/validation.js";
 ```
 
-6. **Add the lib as a dependency** of each consuming app:
+6. **Add the lib as a dependency** of the app:
 ```jsonc
-// apps/web/package.json (or apps/api/package.json)
+// package.json (the root one — the app lives there)
 "dependencies": {
   "@hmcts/my-feature": "workspace:*"
 }
 ```
 Then run `yarn install` from the repo root.
 
-7. **Use it from the apps** with named imports:
+7. **Use it from the app** with named imports:
 ```typescript
-// apps/api/src/routes/my-feature/index.ts
+// src/pages/my-feature/index.ts
 import { createMyFeature } from "@hmcts/my-feature";
 
 export const POST = async (req, res) => {
   const result = await createMyFeature(req.body);
-  res.status(201).json(result);
+  res.redirect("/my-feature/confirmation");
 };
 ```
 
-That's it — no further wiring. `turbo run dev` picks the new lib up automatically and runs its `tsc --watch`; the apps' nodemon watches `../../libs/*/dist` so they restart whenever the lib emits.
+That's it — no further wiring. `turbo watch dev dev:web` picks the new lib up automatically and runs its `tsc --watch`.
 
-#### If the feature needs database tables
+#### If the feature needs to persist anything
 
-Add a Prisma model file under `libs/postgres-prisma/prisma/schema/`:
-```
-libs/postgres-prisma/prisma/schema/my-feature.prisma
-```
-Prisma's multi-file schema picks it up automatically. While `yarn dev` is running, saving a `.prisma` file regenerates the Prisma client and triggers an app restart — no manual step needed for the client side. When you're ready to land the schema change, run `yarn db:migrate:dev` to create + apply the migration (this stays a deliberate step so you control the migration name).
+It goes to `deed-poll-api`, through the single adapter in `libs/deed-poll-api-client` — add the operation to `openapi.yaml` first, then to the adapter and the in-memory mock. **This repo has no database**, and adding one would contradict the architecture decisions in [`CLAUDE.md`](CLAUDE.md). Anything that only has to survive the journey belongs in the session.
 
 #### If the feature needs pages or static assets
 
 Pages, templates, and assets are **app-scoped**, not lib-scoped:
-- **Web pages** — `apps/web/src/pages/my-feature/(group)/page.{ts,njk}`. `simple-router` discovers them; `(group)` segments don't appear in the URL.
-- **API routes** — `apps/api/src/routes/my-feature/[id].ts` (dynamic) or `apps/api/src/routes/my-feature/index.ts`.
-- **SCSS/JS bundles** — `apps/web/src/assets/css/my-feature.scss`, `apps/web/src/assets/js/my-feature.ts`. Vite picks them up from `apps/web/src/assets/`.
+- **Pages** — `src/pages/my-feature/(group)/page.{ts,njk}`. `simple-router` discovers them; `(group)` segments don't appear in the URL.
+- **SCSS/JS bundles** — `src/assets/css/my-feature.scss`, `src/assets/js/my-feature.ts`, registered as entries in `src/app.ts`. Vite picks them up from `src/assets/`.
 
 Each handler imports its lib's domain functions directly (`import { … } from "@hmcts/my-feature"`).
 
@@ -331,11 +346,17 @@ yarn test:coverage          # Coverage report
 
 ## Security
 
-The GitHub Action pipelines contain a number of security checks, including:
+The Jenkins CNP pipeline runs a security stage (`yarn-audit-with-suppressions.sh`, written into the
+workspace by the library) and a Sonar stage configured by `sonar-project.properties`. See
+[`docs/PIPELINES.md`](docs/PIPELINES.md) for what each stage runs and which gaps remain — Sonar in
+particular does not yet get a coverage report it can read.
 
-- **Dependency Scanning**: Automatically scans for vulnerabilities in dependencies
-- **SonarQube**: SAST analysis for code quality and security
-- **Claude Security Scans**: Claude AI-powered security scans for code vulnerabilities
+`osv-scanner.toml` is still at the root as a suppression list, but nothing invokes it now that
+`.github/workflows/` is gone. The Claude AI security scan went with those workflows too.
+
+In the application itself, the checks that matter most are server-side. `yarn test:conformance:integrity`
+is the suite that asks whether a crafted request can get past a required field, an upload limit or a
+missing citizenship section — an `accept` attribute is not a rule.
 
 ## License
 

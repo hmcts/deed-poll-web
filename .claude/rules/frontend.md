@@ -114,8 +114,9 @@ data plus copy:
 Shared helpers must live **outside** `pages/` — `simple-router` mounts every `.ts` under `pages/` as a
 URL. `src/journey/` is where they go.
 
-The controller pattern below is how the leftover template `onboarding/` pages work, and how a one-off
-page outside the journey (`/pay`, `/confirmation`) is written.
+The controller pattern below is how a one-off page outside the journey (`/pay`, `/confirmation`) is
+written. It is **not** how a journey page is written — the template's `onboarding/` example that used to
+demonstrate it here has been deleted.
 
 ### Every posting form must carry the CSRF token
 

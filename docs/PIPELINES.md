@@ -151,8 +151,8 @@ The `Main` workflow was **red on master**, and the same three jobs failed on eve
 - `osv-scanner` invoked with a `-fail-on-severity` flag it no longer accepts;
 - Terraform Apply failing on Azure credentials **deliberately withdrawn** when the programme moved to
   Jenkins;
-- lint failing on `PrismaConfigEnvError: Cannot resolve environment variable: DATABASE_URL` while loading
-  `libs/postgres-prisma` — fixed earlier in the cutover by deleting that package.
+- lint failing with a `PrismaConfigEnvError` — it could not resolve the database-URL environment variable
+  while loading the template's Prisma package. Fixed earlier in the cutover by deleting that package.
 
 The first two stopped existing with the workflows. `.github/workflows/workflow.release.yml` went with them,
 which leaves `release-please-config.json` and `.release-please-manifest.json` at the root with nothing
