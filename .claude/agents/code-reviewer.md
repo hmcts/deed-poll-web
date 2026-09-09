@@ -47,7 +47,7 @@ git log --oneline -5
 - **Controllers** (`*.controller.ts`): Route handling, validation, error management
 - **Templates** (`*.njk`): Accessibility, GOV.UK component usage, progressive enhancement
 - **Styles** (`*.scss`): Mobile-first responsive, BEM methodology, performance
-- **Database** (`schema.prisma`, migrations): Data integrity, performance, security
+- **The API adapter** (`libs/deed-poll-api-client/`): contract fidelity, `ApiResult` handling, no leakage of the wire shape
 - **Tests** (`*.test.ts`): Coverage, realistic scenarios, accessibility testing
 
 ### 3. Review Output Format
@@ -107,26 +107,29 @@ export const createUser = async (req: Request, res: Response, next: NextFunction
 };
 ```
 
-### Database Review
+### API Adapter Review
 ```typescript
-// ❌ HIGH PRIORITY: Potential SQL injection and no error handling  
-const user = await prisma.$queryRaw`SELECT * FROM users WHERE id = ${userId}`;
-
-// ✅ GOOD: Type-safe query with proper error handling
-const user = await prisma.user.findUnique({
-  where: { id: userId },
-  select: {
-    id: true,
-    email: true,
-    name: true,
-    // Don't select sensitive fields
-  }
-});
-
-if (!user) {
-  throw new NotFoundError('User not found');
+// ❌ HIGH PRIORITY: the adapter does not throw, so this catch is dead and the failure is unhandled
+try {
+  const application = await getApplication(id, apiConfig());
+  res.render("check-answers", { application });
+} catch {
+  res.status(500).render("errors/500");
 }
+
+// ✅ GOOD: branch on the result, and render the failure as copy
+const result = await getApplication(id, apiConfig());
+
+if (!result.ok) {
+  // `error.message` is for logs only — the page carries its own `en` and `cy` copy per outcome
+  return res.render(result.error.kind === "not-found" ? "errors/application-not-found" : "errors/try-again");
+}
+
+res.render("check-answers", { application: result.data });
 ```
+
+Also check: no `fetch` to `deed-poll-api` outside `libs/deed-poll-api-client`, nothing importing `wire.ts`
+or `src/mock/`, and no ORM, migration or database secret anywhere — this service has no database.
 
 ### Type Safety Review
 ```typescript
@@ -305,30 +308,23 @@ app.post('/search', validateSchema(SearchSchema), (req, res) => {
 
 ## Performance Review Criteria
 
-### Database Queries
+### Session and API Calls
 ```typescript
-// ❌ HIGH PRIORITY: N+1 query problem
-const users = await prisma.user.findMany();
-for (const user of users) {
-  const posts = await prisma.post.findMany({ where: { userId: user.id } });
-  // Process posts...
+// ❌ HIGH PRIORITY: one API call per item, on the request path
+const documents = [];
+for (const id of documentIds) {
+  documents.push(await getDocument(id, apiConfig()));
 }
 
-// ✅ GOOD: Efficient query with includes
-const usersWithPosts = await prisma.user.findMany({
-  include: {
-    posts: {
-      select: {
-        id: true,
-        title: true,
-        createdAt: true
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 10
-    }
-  }
-});
+// ❌ HIGH PRIORITY: storing a derived view in the session — it is serialised to Redis on every request
+req.session.checkAnswersRows = buildSummaryRows(answers);
+
+// ✅ GOOD: store the answers, derive the view when the page renders
+req.session.answers = answers;
 ```
+
+Check for: a call to `deed-poll-api` with no timeout; more than one round trip where the contract offers
+one; anything applicant-specific being cached; and a session that grows per page rather than per answer.
 
 ### Asset Optimization
 ```html

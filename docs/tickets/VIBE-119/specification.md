@@ -1,5 +1,18 @@
 # VIBE-119: Infrastructure Pipeline: Deploy to Preview
 
+> **SUPERSEDED — historical record, not current state.** This ticket built the GitHub Actions preview
+> deployment pipeline. All of it was **deleted** in `docs/plans/jenkins-pipeline-cutover.md`:
+> `.github/workflows/` (45 files), `infrastructure/`, the umbrella chart, the per-app subcharts, and
+> three of the four apps. This repo now deploys through **Jenkins CNP** — one image, one chart at
+> `charts/deed-poll-web/`, one component (`nodejs` / `deed-poll` / `web`). Nothing below describes a file
+> that still exists. Read [`docs/PIPELINES.md`](../../PIPELINES.md) and
+> [`docs/DEPLOYMENT.md`](../../DEPLOYMENT.md) for current state; this page is kept only so the reasoning
+> behind the original design is not lost.
+>
+> The per-app image variables it describes have been de-literalised (`{APP}_IMAGE`) so a repo-wide grep
+> for them returns nothing — the cutover replaced all four with the single `${IMAGE_NAME}` that
+> `helmInstall` exports.
+
 ## Overview
 
 This specification outlines the infrastructure pipeline implementation for automated deployment to Preview environments when Pull Requests are created. The pipeline will build Docker images for each application, push them to Azure Container Registry, deploy using Helm charts, and run end-to-end tests against the deployed application.
@@ -116,7 +129,7 @@ The workflow consists of the following jobs:
 - **Dynamic Image Variables**: Sets environment variables for all apps:
   - Affected apps: `{APP}_IMAGE=pr-{number}-{sha}` (with SHA to force pod recreation)
   - Unaffected apps: `{APP}_IMAGE=pr-{number}` (static PR tag)
-  - Example: `WEB_IMAGE=pr-123-abc1234`, `CRONS_IMAGE=pr-123`
+  - Example: `{APP}_IMAGE=pr-123-abc1234` for an affected app, `{APP}_IMAGE=pr-123` for an unaffected one
 - **Configuration**: Uses values.preview.template.yaml with PR-specific overrides
 - **Platform Tags**: Sets global tags for Azure resource management (teamName, applicationName, etc.)
 - **GitHub Labels**: Adds labels for automated cleanup (ns:{team}, prd:{team}, rel:{team}-{app}-pr-{number})
@@ -251,14 +264,14 @@ web:
   enabled: true
   deed-poll-web-web:
     nodejs:
-      image: "hmctspublic.azurecr.io/${TEAM_NAME}/${APPLICATION_NAME}-web:${WEB_IMAGE}"
+      image: "hmctspublic.azurecr.io/${TEAM_NAME}/${APPLICATION_NAME}-web:${APP_IMAGE}"
       ingressHost: "web-pr-${CHANGE_ID}.preview.platform.hmcts.net"
       applicationPort: 3000
       aadIdentityName: ${TEAM_NAME}
       environment:
         NODE_ENV: "preview"
         API_URL: "http://api-pr-${CHANGE_ID}:3001"
-        DATABASE_URL: "postgresql://{{ .Release.Name }}-postgresql:5432/pr-${CHANGE_ID}-${APPLICATION_NAME}"
+        DB_CONNECTION_URL: "postgresql://{{ .Release.Name }}-postgresql:5432/pr-${CHANGE_ID}-${APPLICATION_NAME}"
         REDIS_HOST: "${TEAM_NAME}-preview.redis.cache.windows.net"
       resources:
         limits:
@@ -278,13 +291,13 @@ api:
   enabled: true
   deed-poll-web-api:
     nodejs:
-      image: "hmctspublic.azurecr.io/${TEAM_NAME}/${APPLICATION_NAME}-api:${API_IMAGE}"
+      image: "hmctspublic.azurecr.io/${TEAM_NAME}/${APPLICATION_NAME}-api:${APP_IMAGE}"
       ingressHost: "${APPLICATION_NAME}-api-pr-${CHANGE_ID}.preview.platform.hmcts.net"
       applicationPort: 3001
       aadIdentityName: ${TEAM_NAME}
       environment:
         NODE_ENV: "preview"
-        DATABASE_URL: "postgresql://{{ .Release.Name }}-postgresql:5432/pr-${CHANGE_ID}-${APPLICATION_NAME}"
+        DB_CONNECTION_URL: "postgresql://{{ .Release.Name }}-postgresql:5432/pr-${CHANGE_ID}-${APPLICATION_NAME}"
         REDIS_HOST: "${TEAM_NAME}-preview.redis.cache.windows.net"
       resources:
         limits:
@@ -352,7 +365,7 @@ postgresql:
 - `TEAM_NAME`: From root chart's `annotations.team` (e.g., `rpe`)
 - `APPLICATION_NAME`: From root chart's `name` (e.g., `deed-poll-web`)
 - `GIT_REPO`: Git repository URL (converted to HTTPS format)
-- `{APP}_IMAGE`: Dynamic per-app image tags (e.g., `WEB_IMAGE`, `API_IMAGE`, `CRONS_IMAGE`)
+- `{APP}_IMAGE`: Dynamic per-app image tags (one per app, e.g. `{APP}_IMAGE` with `{APP}` upper-cased)
   - Value: `pr-{number}-{sha}-{timestamp}` for affected apps
   - Value: `latest` for unaffected apps (reuses existing images)
 

@@ -1,19 +1,98 @@
 # deed-poll-web progress — handover
 
-Last updated: **2026-09-05**. Plan: [`docs/plans/01-walking-skeleton.md`](../docs/plans/01-walking-skeleton.md).
+Last updated: **2026-09-09**. Plans: [`docs/plans/01-walking-skeleton.md`](../docs/plans/01-walking-skeleton.md)
+and [`docs/plans/jenkins-pipeline-cutover.md`](../docs/plans/jenkins-pipeline-cutover.md).
 External blockers: [`docs/external-dependencies.md`](../docs/external-dependencies.md).
 
-Productionising the `deed_poll_public_web` NestJS prototype as an Express 5 + Nunjucks app on
+Productionising the `deed_poll_public_web` NestJS prototype as an Express 5 + Nunjucks app, originally on
 `hmcts/expressjs-monorepo-template`. Sister repo to `deed-poll-admin` (caseworker back-office), which
 is further along and is the precedent for anything not decided here.
 
-**Plan 01's task phase is complete. Its review phases are not.** All 11 tasks are implemented and
-committed; `lint`, `build` and `test` all pass. Nothing has been pushed.
+**Plan 01 is complete. The Jenkins pipeline cutover is complete.** `lint`, `build`, `test` and
+`install --immutable` all pass. Nothing has been pushed.
+
+## This repo now deploys via Jenkins, and owns no Terraform
+
+Done 2026-09-08/09 by `docs/plans/jenkins-pipeline-cutover.md`. The five things a reader most needs to
+know:
+
+1. **One deployable application, not four.** The template's `apps/api`, `apps/crons` and `apps/postgres`
+   were deleted — nothing consumed them, one was a `console.log`, one had **no source files at all**, and
+   all three were deploying to AKS. `apps/web` flattened to the repo root, so the app is `src/` and the
+   root `package.json` is the app's. `libs/` stays a workspace. The template's `onboarding` demo lib and
+   its Prisma client lib are gone too, and with them the last ORM in the repo.
+2. **Jenkins CNP only.** `Jenkinsfile_CNP` declares `nodejs` / `deed-poll` / `web` against
+   `@Library("Infrastructure@2.4.4")` — the same pin as `deed-poll-infra` and `deed-poll-admin`, so the
+   product's three pipelines move together. Its body is empty deliberately. `.github/workflows/` (45
+   files) and `infrastructure/` (9 files) were deleted in full; `renovate.json`, `osv-scanner.toml`,
+   `copilot-instructions.md` and `.github/scripts/` were kept. There is **no `Jenkinsfile_nightly`**, also
+   deliberately.
+3. **One chart at `charts/deed-poll-web/`, and the directory name is not a preference.**
+   `Helm.HELM_RESOURCES_DIR` is the literal `charts`, and `helmInstall` throws
+   `No Helm charts directory found at charts` before doing anything else; it then requires
+   `charts/${product}-${component}/values.yaml`, which the old `helm/deed-poll-web/` did not have at all.
+   The umbrella collapsed to a single `nodejs` chart, the per-app image variables the deleted GitHub
+   Actions build job used to set became the one `${IMAGE_NAME}` that `helmInstall` actually exports, and the
+   ingress host became `${SERVICE_FQDN}` — so the team name no longer appears in a hostname.
+4. **This repo owns no Terraform.** The resource group, Key Vault, App Insights and Redis all live in
+   `hmcts/deed-poll-infra`, **which must apply before this repo can deploy** — nothing enforces that
+   ordering mechanically. The vault list is exactly three secrets, named there and not renameable here:
+   `app-insights-connection-string` → `APPLICATION_INSIGHTS_CONNECTION_STRING`, `redis-url` → `REDIS_URL`,
+   and `web-session-secret` → `SESSION_SECRET`. `web-session-secret` is deliberately **not** the sister
+   repo's `admin-session-secret`: two frontends sharing a signing key would make a cookie forged against
+   the caseworker service portable to the public one. The database secret came out entirely — this service
+   has no database, and the chart fails on a secret that is not in the vault.
+5. **The `postgresql` subchart was removed rather than left `enabled: false`**, so there is no toggle for a
+   later reader to wonder about. The **`redis` subchart stays**, and its preview wiring is the answer to
+   blocker 4 in `../deed-poll-admin/docs/PIPELINES.md`: `enabled: false` in `values.yaml`, `enabled: true`
+   with `architecture: standalone`, no auth, no persistence and `replicaCount: 0` in
+   `values.preview.template.yaml`, wired to `REDIS_URL: "redis://{{ .Release.Name }}-redis-master:6379"`
+   so a PR's sessions cannot touch a shared cache. **Point whoever picks up admin's blocker at that block
+   rather than letting them re-derive it.**
+
+Test-count arithmetic through the cutover, so a later reader can tell a deliberate deletion from a
+regression. Any drop beyond this is a regression:
+
+| After | Unit tests | Change |
+|---|---|---|
+| baseline | 1,255 | — |
+| task 1 | 1,207 | deleted `@hmcts/api` 38, `@hmcts/crons` 10 |
+| task 2 | 1,103 | deleted `libs/onboarding` 72, the onboarding page tests 32 |
+| task 3 | 1,103 | a pure move |
+| task 4 | 1,109 | **added** 6 — `src/deployment-chart.test.ts` |
+| task 5 | 1,119 | **added** 10 — `src/pipeline.test.ts` |
+
+E2E: 23 at baseline, 19 after task 2 deleted the onboarding spec (**4 tests, not the 5 first recorded** —
+one `describe` and four `test(` declarations, and `playwright.config.ts` declares a single `chromium`
+project), then 21 after task 5 added the two smoke tests. `test:conformance:spec` stayed 13/13 throughout,
+which is the number that proves the harness was not disturbed.
+
+Two tests exist purely because this part of the repo fails on a pipeline run rather than locally:
+`src/deployment-chart.test.ts` pins the vault list, the aliases, the probe paths and `${IMAGE_NAME}` /
+`${SERVICE_FQDN}` — because `getPropertiesVolumeSecrets` swallows a chart it cannot find and every secret
+then silently arrives under its Key Vault name instead of its alias. `src/pipeline.test.ts` pins the
+library version, the `nodejs`/`deed-poll`/`web` triple, and that `charts/` and `config/` survive
+`.dockerignore`.
+
+**Renovate was hardened while `.github/` was open:** a rule that never automerges a major (a breaking
+major could previously merge itself), and `@types/node` bounded at `<25` to match `.nvmrc`. Two managers
+were also silently dead and are fixed: the Node-version `regexManager` matched
+`^\.github/workflows/.*\.ya?ml$`, a directory that no longer exists, and the Dockerfile manager matched
+`FROM node:` while this repo's base is `hmctsprod.azurecr.io/base/node:22-alpine` — which is why the base
+is still on 22 while `.nvmrc` says 24.
 
 ## Pick up here
 
-**Plan 01 is complete — task phase, review phases and all five items of the previous list.** The only
-thing left in it is writing plan 02.
+**Plan 01 is complete, and so is the Jenkins cutover.** Two things are outstanding:
+
+1. **Write plan 02** — breadth: the minor, legal-representative and on-behalf journeys. Everything failing
+   in parity and improvements now belongs to it.
+2. **The external steps in the cutover's wake**, none of which are code in this repo: a
+   `cnp-jenkins-config` entry for `hmcts/deed-poll-web` (unblocked now that `Jenkinsfile_CNP` exists),
+   `hmcts/deed-poll-infra` applying at least once, and the `deed-poll` namespace and HelmRelease in
+   `cnp-flux-config`. `docs/PIPELINES.md` lists the in-repo gaps too — `yarn test:functional` exists but
+   runs nothing until `deed-poll-api` deploys, and the `redis` subchart still points at the retired
+   Bitnami index.
 
 1. ~~**Run the a11y suite.**~~ **Done 2026-09-07: 14 passed, 1 skipped, zero WCAG 2.2 AA violations.**
    The 11 remaining are 404s on pages the three deferred journeys own, so **26/26 was never reachable in
@@ -59,16 +138,17 @@ thing left in it is writing plan 02.
 
 | | |
 |---|---|
-| Branch | `walking-skeleton`, 11 commits ahead of `master` |
+| Branches | `walking-skeleton` (plan 01), then `jenkins-pipeline-cutover` (the cutover), both ahead of `master` |
 | `master` tip | `103d4e7` — scaffold, prototype, spec, harness, plan, Copilot hook |
 | Working tree | Clean |
-| Pushed | **No. 14 commits are local only.** Decide whether to push the branch and open a PR, or squash the scaffolding onto `master` first |
-| Size | 217 files, ~+16,000 lines on the branch |
+| Pushed | **No. Every commit on both branches is local only.** Decide whether to push and open PRs, or squash the scaffolding onto `master` first |
 
-Layout: journey pages in `apps/web/src/pages/(journey)` with `(payment)`, `(errors)` and
-`(components)` groups; supporting code in `apps/web/src/{api,journey,payment,security,submission}`; the
-API contract and its mock in `libs/deed-poll-api-client`; the journey engine in
-`libs/deed-poll-journey`; e2e specs in `e2e-tests/tests/deed-poll`.
+Layout **after the flatten** — there is no `apps/` directory: journey pages in `src/pages/(journey)` with
+`(payment)`, `(errors)` and `(components)` groups; supporting code in
+`src/{api,journey,payment,security,submission}`; `config/` for the `config` package's layers; the API
+contract and its mock in `libs/deed-poll-api-client`; the journey engine in `libs/deed-poll-journey`; e2e
+specs in `e2e-tests/tests/deed-poll` plus `e2e-tests/tests/smoke.spec.ts`; the chart in
+`charts/deed-poll-web`.
 
 ## Conformance, measured 2026-09-05 against the running app
 
@@ -105,7 +185,7 @@ would mean it faithfully cloned all twelve known defects. See `docs/conformance.
 | **D5** nationality offers a route for "none of these" | Passed in the prototype |
 | **D7** adult supporting-documents copy is person-consistent | Passed in the prototype |
 | D9, NAT-4 | **Inherited** — already failing in the prototype per `deed_poll_public_web/PHASE5-STATUS.md`. Not regressions |
-| `apps/web` still depends on `@hmcts/postgres-prisma` | Vestigial from the template and contradicts the no-database decision. Confirm nothing imports it, then drop it |
+| ~~The app still depends on the template's Prisma package~~ | **Closed by the cutover.** Nothing imported it; the package, the dependency, the path mappings and the `db:*` scripts are all gone |
 
 ## Decisions taken — do not relitigate
 
@@ -142,7 +222,12 @@ would mean it faithfully cloned all twelve known defects. See `docs/conformance.
   a time. Raise Docker memory, and do not run ralphex nested inside a Claude session.
 - **`init.sh` renames file contents but not directories.** It rewrote every workflow to point at
   `helm/deed-poll-web` while the directory was still `helm/expressjs-monorepo-template`. Helm publish and
-  deploy would both have failed. Already fixed here; it will recur on the next template-based repo.
+  deploy would both have failed. Fixed at the time, and moot here now the workflows are gone and the chart
+  is at `charts/deed-poll-web`; it will recur on the next template-based repo.
+- **The template's chart directory cannot deploy through Jenkins at all**, and this is the trap most worth
+  carrying forward. `helm/<name>/` is not where `cnp-jenkins-library` looks — `Helm.HELM_RESOURCES_DIR` is
+  the literal `charts` — and the template's chart had no `values.yaml`, which `helmInstall` requires before
+  it applies anything. Both were found by the sister repo hitting them, not by reading the library.
 - **`init.sh` also seds your documentation.** It rewrote `hmcts/expressjs-monorepo-template` inside
   `docs/plans/01-walking-skeleton.md`, in one place inverting an instruction to upstream template fixes.
   Run it before writing docs, or diff them afterwards.
@@ -155,15 +240,26 @@ would mean it faithfully cloned all twelve known defects. See `docs/conformance.
 - **The a11y suite defaults to fixture mode**, `:3100`, which measures the *captured* service. To measure
   this build, set `HARNESS_BASE_URL=http://localhost:3000` — otherwise you get the baseline and think you
   measured the rebuild.
-- **Do not run `yarn dev:up` or `dev:nowatch` from the repo root here.** Both run `docker compose up -d`,
-  and this repo's compose collides with the sister repo's on 5432 and 6379. Start the two processes
-  directly instead: `yarn mock:api`, then `yarn workspace @hmcts/web run dev:nowatch`. Redis is already
-  served by `deed-poll-admin`'s compose, which is what `apps/web/config/default.json` expects.
+- **Do not run `yarn dev`, `dev:up` or `dev:nowatch` in this devcontainer.** All three run
+  `docker compose up -d`, and this repo's compose collides with the sister repo's Redis on 6379. Start
+  the pieces directly instead — see Running things below. Redis is already served by `deed-poll-admin`'s
+  compose, which is what `config/default.json` expects.
 - **`dev:nowatch` does not watch.** After changing anything the app serves, rebuild and restart it or you
   will measure the previous build and conclude your fix did nothing.
 - **Redis comes from the sister repo.** `deed-poll-admin`'s compose already serves Redis on
-  `localhost:6379`, which is exactly what `apps/web/config/default.json` wants, so `docker compose up`
-  is unnecessary here — and this repo's own compose would collide on 5432 and 6379.
+  `localhost:6379`, which is exactly what `config/default.json` wants, so `docker compose up`
+  is unnecessary here — and this repo's own compose (Redis only, since the cutover) would collide on 6379.
+- **Spell `REDIS_URL` as an IPv4 literal in this container**: `redis://127.0.0.1:6379`. `localhost`
+  resolves to `::1` first here and Docker publishes IPv4 only, so the app looks like it cannot reach a
+  Redis that is running.
+- **Biome lints the whole repo now that the app is at the root**, and `.claude/settings.json` runs
+  `yarn lint:fix` on every edit as a `PostToolUse` hook. Before the cutover added negations to
+  `biome.json`'s `files.includes`, the first edit of the flatten rewrote **57 files of
+  `.business_context/MoJ_forms/*.html`** — the captured spec every parity and a11y score is measured
+  against — plus `deed_poll_public_web/`, `.devcontainer/` and `templates/`: 2,367 insertions and 3,038
+  deletions of pure churn, all reverted. `.business_context`, `docs`, `e2e-tests`, `charts`, `test`,
+  `templates` and `deed_poll_public_web` are all negated now. **Check `git status` after your first edit
+  in a new session anyway** — the damage is silent and the diff is large enough to scroll past.
 - **`yarn test` passes on code `yarn build` rejects**, because vitest transpiles without type-checking.
   Run all three before believing anything is done. This is why they are all three of plan 01's
   validation commands.
@@ -174,10 +270,14 @@ Corepack reaches `repo.yarnpkg.com` intermittently in this container; when it ti
 rather than fighting it. Prefix with `YARN_ENABLE_SCRIPTS=true` when a package build script must run.
 
 ```bash
-# the app, without watch mode (lighter on memory than `yarn dev`)
+# the app, by hand — do NOT use `yarn dev`/`dev:nowatch`, they run docker compose
+yarn build:web:dev                                # build the assets
 yarn mock:api &                                   # contract mock on :3200
-yarn workspace @hmcts/web run dev:nowatch         # web on :3000, ~40s to ready
-# no docker compose needed — see the Redis trap above
+REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false tsx src/server.ts &   # web on :3000
+
+# e2e. TEST_URL makes Playwright skip its own webServer, which would run yarn dev:nowatch
+TEST_URL=http://localhost:3000 yarn test:e2e      # 21 tests
+TEST_URL=http://localhost:3000 yarn test:smoke    # the 2 @smoke tests the pipeline runs
 
 # conformance, with the app on :3000
 yarn test:conformance          # full report; writes test/conformance/last-run.json

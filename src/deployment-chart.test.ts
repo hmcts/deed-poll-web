@@ -1,0 +1,191 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { load as yamlLoad } from "js-yaml";
+import { describe, expect, it } from "vitest";
+
+// `src/app.ts` resolves this path relative to its own directory, and `getPropertiesVolumeSecrets`
+// swallows a missing or unparseable chart: the aliases below are silently dropped and every secret
+// arrives under its Key Vault name instead, which only shows up as a missing env var in a deployed
+// environment. So the chart is asserted from the same relative path the application uses.
+const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+const CHART_DIR = path.join(APP_DIR, "../charts/deed-poll-web");
+const VAULT = "deed-poll";
+
+describe("charts/deed-poll-web", () => {
+  it("should read exactly the three secrets the shared vault in hmcts/deed-poll-infra creates", () => {
+    const values = readValues("values.yaml");
+
+    expect(values.nodejs.keyVaults).toEqual({
+      // The vault name the cnp-module-key-vault default resolves to, `{product}-{env}` — a product, not
+      // a component.
+      [VAULT]: {
+        secrets: [
+          { name: "app-insights-connection-string", alias: "APPLICATION_INSIGHTS_CONNECTION_STRING" },
+          { name: "redis-url", alias: "REDIS_URL" },
+          // Not the sister repo's `admin-session-secret`: a shared signing key would make a cookie
+          // forged against the caseworker service portable to this public one.
+          { name: "web-session-secret", alias: "SESSION_SECRET" }
+        ]
+      }
+    });
+  });
+
+  it("should alias every secret to an environment variable the application actually reads", () => {
+    const secrets = readValues("values.yaml").nodejs.keyVaults?.[VAULT].secrets ?? [];
+    const readByConfig = readFileSync(path.join(APP_DIR, "../config/custom-environment-variables.json"), "utf8");
+
+    expect(secrets).toHaveLength(3);
+    for (const { alias } of secrets) {
+      expect(readByConfig).toContain(`"${alias}"`);
+    }
+  });
+
+  it("should resolve the chart from the path the application reads it from", () => {
+    // The path below is a private const in `src/app.ts`, so this file can only recompute it — and a test
+    // that recomputes a path asserts nothing about the application. Reading it out of the source is what
+    // makes the two move together: if `app.ts` points somewhere else, the aliases asserted here are not
+    // the ones the deployed app applies.
+    expect(readFileSync(path.join(APP_DIR, "app.ts"), "utf8")).toContain('path.join(__dirname, "../charts/deed-poll-web/values.yaml")');
+  });
+
+  it("should not mount redis-url in preview, where the ephemeral cache is set as an environment variable", () => {
+    // `getPropertiesVolumeSecrets` writes every mounted secret to `process.env` under its chart alias and
+    // consults its `omit` list only on the local Azure-vault path, so a mounted `redis-url` overwrites the
+    // `REDIS_URL` the preview template sets and points the PR at AAT's shared cache. Helm replaces a list
+    // rather than merging it, so the preview list has to be spelled out in full, minus that one entry.
+    const previewSecrets = readValues("values.preview.template.yaml").nodejs.keyVaults?.[VAULT].secrets ?? [];
+
+    // Derived from `values.yaml` rather than spelled out again, so that a secret added there and not to
+    // the preview list fails here instead of going silently unmounted in every PR environment.
+    const expected = (readValues("values.yaml").nodejs.keyVaults?.[VAULT].secrets ?? []).filter(({ name }) => name !== "redis-url");
+
+    expect(previewSecrets).toEqual(expected);
+    expect(previewSecrets.map(({ name }) => name)).not.toContain("redis-url");
+  });
+
+  it("should override values.yaml from per-environment templates, which helmInstall appends rather than renders over it", () => {
+    // `helmInstall` in `hmcts/cnp-jenkins-library` does `envsubst < values.template.yaml > values.yaml`,
+    // so a file with that exact name *replaces* the shared defaults instead of layering on them: the vault
+    // list, `aadIdentityName`, `applicationPort`, both probe paths and `redis.enabled: false` would all be
+    // gone from every non-preview deploy. No mounted secrets means `getPropertiesVolumeSecrets` returns an
+    // empty alias map without throwing, `REDIS_URL` falls back to `config/default.json`'s localhost and the
+    // pod crash-loops — and `redis.enabled` going missing enables the ephemeral subchart in AAT and prod.
+    // A `values.${environment}.template.yaml` renders to its own file and is appended, which is the shape
+    // every override here has to keep. This fails only on a real Jenkins run, hence the test.
+    expect(
+      existsSync(path.join(CHART_DIR, "values.template.yaml")),
+      "values.template.yaml overwrites values.yaml — name it values.${environment}.template.yaml"
+    ).toBe(false);
+
+    for (const environment of ["aat", "preview"]) {
+      expect(existsSync(path.join(CHART_DIR, `values.${environment}.template.yaml`)), `no override template for ${environment}`).toBe(true);
+    }
+  });
+
+  it("should not set global.environment, which helmInstall passes with --set and a values file cannot win", () => {
+    // The vault name is `{product}-{env}` and `hmcts/deed-poll-infra` creates no `deed-poll-preview`, so a
+    // value that did take effect would point the SecretProviderClass at a vault that does not exist and
+    // leave pods in ContainerCreating.
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
+      expect(readValues(template).global?.environment, `${template} sets global.environment`).toBeUndefined();
+    }
+  });
+
+  it("should give the preview redis a probe budget that survives Dynatrace instrumentation", () => {
+    // HDPI-8155: the chart-default 2s exec-probe budget leaves redis Running-but-not-Ready on preview, and
+    // a master missing from its Service endpoints crash-loops the web pod — `getRedisClient` is awaited
+    // during `createApp()` under a top-level `await`. `apps/pcs/pcs-frontend` measured 3.4-4.1s.
+    const master = readValues("values.preview.template.yaml").redis?.master;
+
+    expect(master?.readinessProbe?.timeoutSeconds).toBeGreaterThanOrEqual(10);
+    expect(master?.livenessProbe?.timeoutSeconds).toBeGreaterThanOrEqual(10);
+  });
+
+  it("should use only the substitutions envsubst can expand", () => {
+    // `helmInstall` runs the templates through `envsubst`, which expands `$VAR` and `${VAR}` and nothing
+    // else. A `${VAR:-default}` reaches Helm as that literal string, and a literal in the vault name or
+    // the ingress host fails at deploy time rather than here.
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
+      // Comments are skipped: `envsubst` rewrites them too, but a mangled comment deploys perfectly well,
+      // and the templates explain this rule by quoting the syntax it forbids.
+      const values = readFileSync(path.join(CHART_DIR, template), "utf8")
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("#"));
+
+      expect(values.join("\n"), `${template} uses a substitution envsubst leaves as a literal`).not.toMatch(/\$\{[A-Za-z_][A-Za-z0-9_]*[:\-+?]/);
+    }
+  });
+
+  it("should point both probes at the paths the healthcheck middleware answers on", () => {
+    const values = readValues("values.yaml");
+
+    expect(values.nodejs.readinessPath).toBe("/health/readiness");
+    expect(values.nodejs.livenessPath).toBe("/health/liveness");
+  });
+
+  it("should take the image and the ingress host from the variables helmInstall exports", () => {
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
+      const contents = readFileSync(path.join(CHART_DIR, template), "utf8");
+
+      expect(contents).toContain("image: ${IMAGE_NAME}");
+      expect(contents).toContain("ingressHost: ${SERVICE_FQDN}");
+    }
+  });
+
+  it("should fix the payment return origin rather than let a request header decide it", () => {
+    // `paymentReturnUrl` falls back to `${req.protocol}://${req.get("host")}` when `WEB_PUBLIC_URL` is
+    // unset, and `trust proxy` is on — so without this a caller-supplied `X-Forwarded-Host` decides the
+    // absolute URL handed to the card page as the applicant's return destination. It fails nowhere: the
+    // happy path works, because a victim's own browser sends the right host.
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
+      const environment = readValues(template).nodejs.environment;
+
+      expect(environment?.WEB_PUBLIC_URL, `${template} lets the request decide the payment return origin`).toBe("https://${SERVICE_FQDN}");
+    }
+  });
+
+  it("should depend on nodejs and redis, and on none of the deleted template applications", () => {
+    const chart = yamlLoad(readFileSync(path.join(CHART_DIR, "Chart.yaml"), "utf8")) as Chart;
+
+    // Redis survives the collapse deliberately: a preview environment needs a cache of its own.
+    expect(chart.dependencies.map(({ name }) => name)).toEqual(["nodejs", "redis"]);
+    // A `file://` dependency on a directory that no longer exists fails `helm dependency build`.
+    expect(chart.dependencies.every(({ repository }) => !repository.startsWith("file://"))).toBe(true);
+  });
+
+  it("should enable redis only for preview, where it is ephemeral and unauthenticated", () => {
+    expect(readValues("values.yaml").redis?.enabled).toBe(false);
+
+    const preview = readValues("values.preview.template.yaml");
+    expect(preview.redis?.enabled).toBe(true);
+    expect(preview.redis?.master?.persistence?.enabled).toBe(false);
+    expect(preview.nodejs.environment?.REDIS_URL).toBe("redis://{{ .Release.Name }}-redis-master:6379");
+  });
+});
+
+function readValues(file: string): Values {
+  return yamlLoad(readFileSync(path.join(CHART_DIR, file), "utf8")) as Values;
+}
+
+interface Values {
+  global?: { environment?: string };
+  nodejs: {
+    readinessPath?: string;
+    livenessPath?: string;
+    environment?: Record<string, string>;
+    keyVaults?: Record<string, { secrets: { name: string; alias?: string }[] }>;
+  };
+  redis?: {
+    enabled?: boolean;
+    master?: {
+      persistence?: { enabled?: boolean };
+      readinessProbe?: { timeoutSeconds?: number };
+      livenessProbe?: { timeoutSeconds?: number };
+    };
+  };
+}
+
+interface Chart {
+  dependencies: { name: string; repository: string }[];
+}

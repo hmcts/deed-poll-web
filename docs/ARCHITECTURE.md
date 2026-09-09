@@ -1,418 +1,232 @@
-# Architecture Overview
+# Architecture
 
-Note that this is an example architecture document for the deed-poll-web. It should be adapted to fit the specific architecture of your project.
+`deed-poll-web` is the public-facing **"Change your name by deed poll"** service: an Express 5 +
+Nunjucks server-rendered application on the GOV.UK Design System, deployed to AKS as a single component.
 
-## Executive Summary
+It is a **frontend calling an API**. It holds no database, and the citizen is anonymous. Everything an
+applicant enters lives in the session until they submit, at which point it goes to `deed-poll-api` through
+one adapter. See [`../CLAUDE.md`](../CLAUDE.md) for the architecture decisions and
+[`conformance.md`](conformance.md) for how the rebuild is measured against the captured spec.
 
-The HMCTS Express Monorepo Template is a production-ready, cloud-native application platform designed to deliver accessible, secure, and scalable UK government digital services. Built on Express.js 5.x with TypeScript, it implements the GOV.UK Design System and provides comprehensive tooling for building HMCTS (HM Courts & Tribunals Service) applications.
-
-## System Architecture
-
-### High-Level Architecture
+## Shape
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│                         Client Layer                             │
-│                    (Browser / Mobile Device)                     │
-└─────────────────────────────┬────────────────────────────────────┘
-                              │ HTTPS
-┌─────────────────────────────┴────────────────────────────────────┐
-│                      Application Layer                           │
-│  ┌─────────────────────────────────────────────────────────┐     │
-│  │         Web Frontend (@hmcts/web)                       │     │
-│  │  - Express 5.x + Nunjucks                               │     │
-│  │  - GOV.UK Design System                                 │     │
-│  │  - Port: 3000                                           │     │
-│  └──────────────────────────┬──────────────────────────────┘     │
-│                             │                                    │
-│  ┌──────────────────────────┴──────────────────────────────┐     │
-│  │         REST API (@hmcts/api)                           │     │
-│  │  - Express 5.x                                          │     │
-│  │  - JSON API                                             │     │
-│  │  - Port: 3001                                           │     │
-│  └─────────────────────────────────────────────────────────┘     │
-└─────────────────────────────┬───────────────────────────────────┘
-                              │
-┌─────────────────────────────┴────────────────────────────────────┐
-│                         Data Layer                               │
-│    ┌────────────────────┐           ┌─────────────────────┐      │
-│    │  PostgreSQL        │           │     Redis           │      │
-│    │  - Port: 5432      │           │  - Port: 6379       │      │
-│    │  - Prisma ORM      │           │  - Session Store    │      │
-│    └────────────────────┘           └─────────────────────┘      │
-└──────────────────────────────────────────────────────────────────┘
+│                          Citizen's browser                       │
+└──────────────────────────────┬───────────────────────────────────┘
+                               │ HTTPS, no login
+┌──────────────────────────────┴───────────────────────────────────┐
+│  deed-poll-web  (this repo — one image, one chart, port 3000)     │
+│                                                                   │
+│  src/pages/          simple-router file routes                    │
+│  src/journey/        Express glue: createJourneyPage, page copy    │
+│  src/payment/        hand-over to the card page, and the return    │
+│  src/security/       CSRF, session, rate limit, multipart          │
+│  src/submission/     create + submit, double-submit latch          │
+│                                                                   │
+│  libs/deed-poll-journey     the journey as data: fields,          │
+│                             validation, branching, summary         │
+│  libs/deed-poll-api-client  openapi.yaml + the ONE adapter         │
+└───────────┬────────────────────────────────────┬─────────────────┘
+            │ session read/write                 │ HTTP, ServiceAuthorization
+┌───────────┴──────────┐          ┌──────────────┴──────────────────┐
+│  Redis               │          │  deed-poll-api  (does not exist  │
+│  the only runtime    │          │  yet — an in-memory mock stands  │
+│  dependency          │          │  in on :3200)                    │
+└──────────────────────┘          │                                  │
+                                  │  owns: persistence, references,  │
+                                  │  fee resolution, Fees & Pay,     │
+                                  │  documents to CDAM               │
+                                  └──────────────────────────────────┘
 ```
 
-## Monorepo Structure
+There is no data layer in this diagram on purpose. No PostgreSQL, no ORM, no migrations. The template
+this repo was scaffolded from had all three, and they were deleted — see
+[`plans/jenkins-pipeline-cutover.md`](plans/jenkins-pipeline-cutover.md).
 
-The project uses Yarn Workspaces with Turborepo for efficient monorepo management:
+## Repository layout
+
+One application at the repo root, plus a `libs/` workspace:
 
 ```
 deed-poll-web/
-├── apps/                       # Deployable applications
-│   ├── api/                    # REST API service
-│   ├── crons/                  # Scheduled jobs (CronJob)
-│   ├── postgres/               # Prisma Studio & migration runner
-│   └── web/                    # Web frontend application
-│       └── src/
-│           ├── pages/          # File-based page routes (auto-discovered)
-│           └── locales/        # App-level translations
-├── libs/                       # Reusable packages
-│   ├── cloud-native-platform/  # Azure integration & monitoring
-│   ├── express-govuk-starter/  # GOV.UK Design System integration
-│   ├── postgres-prisma/        # Prisma client library
-│   ├── simple-router/          # File-based routing system
-│   └── [feature-module]/       # Feature modules (e.g. onboarding)
-│       └── src/
-│           └── [domain]/       # Reusable functions consumed by apps
-├── helm/                       # Helm charts
-│   └── deed-poll-web/  # Umbrella chart
-├── e2e-tests/                  # Playwright E2E tests
-└── docs/                       # Documentation
+├── src/                        # the application
+│   ├── app.ts                  # composition root: middleware order, asset entries, chart path
+│   ├── server.ts               # listen
+│   ├── api/                    # deed-poll-api configuration (base URL, timeout)
+│   ├── journey/                # Express glue for journey pages
+│   ├── payment/                # fee, hand-over, status, destination
+│   ├── security/               # CSRF, session, rate limit, multipart parsing
+│   ├── submission/             # create + submit, double-submit latch
+│   ├── assets/                 # SCSS and JS bundles
+│   └── pages/                  # routes: (journey)/ (payment)/ (errors)/ (components)/ __conformance/
+├── config/                     # `config` layers: default, production, custom-environment-variables
+├── libs/                       # workspaces, imported by name
+├── e2e-tests/                  # Playwright, including the @smoke subset
+├── test/conformance/           # the conformance harness (node:test) — DO NOT MOVE
+├── .business_context/          # the captured spec of the live service — DO NOT MOVE
+├── charts/deed-poll-web/       # the Helm chart
+├── Dockerfile                  # the root image the pipeline builds
+└── Jenkinsfile_CNP             # nodejs / deed-poll / web
 ```
 
-### File-Based Routing
+Turborepo drives the per-package builds and tests. The app's own scripts are suffixed `:web`
+(`build:web`, `test:web`, `lint:web`) and declared in `turbo.json` as `//#…` tasks, because turbo only
+runs a root-package script under that spelling and a root `//#build` running `turbo build` would recurse.
 
-The web application uses Simple Router for automatic route discovery from the `apps/web/src/pages/` directory:
+## Routing
 
-1. **Route Discovery**: All `.ts`/`.js` files under `pages/` are scanned recursively
-2. **URL Mapping**:
-   - `pages/onboarding/name.ts` → `/onboarding/name`
-   - `pages/onboarding/(group)/page.ts` → `/onboarding/page` (parenthetical dirs are route groups — stripped from URL)
-   - `pages/onboarding/confirmation/[id].ts` → `/onboarding/confirmation/:id`
-3. **HTTP Methods**: Files export named functions (`GET`, `POST`) per HTTP method
-4. **Views**: Nunjucks templates co-located with controllers; `(group)` directories are added as view paths so templates remain discoverable
+`simple-router` discovers routes from `src/pages/` — every `.ts` file is scanned recursively and its
+exported `GET` / `POST` functions mounted:
 
-## Core Components
+- `src/pages/(journey)/journeytype.ts` → `/journeytype` — `(group)` segments are stripped from the URL but
+  added as Nunjucks view paths, so co-located templates stay discoverable
+- `src/pages/(payment)/payment-pending.ts` → `/payment-pending`
+- `src/pages/[id].ts` → `/:id`
 
-### 1. Web Frontend (`apps/web`)
+The groups are how the app is organised: `(journey)` the applicant's path, `(payment)` the hand-over and
+return, `(errors)` the error and dead-end pages, `(components)` shared partials, and `__conformance/` a
+development-only diagnostic route.
 
-**Purpose**: User-facing web application with GOV.UK Design System
+## Journey pages are data, not controllers
 
-**Key Technologies**:
-- Express 5.x server
-- Nunjucks templating engine
-- GOV.UK Frontend 5.11.2
-- Vite for asset bundling
-- SCSS for styling
-- Redis for session management
+The load-bearing decision. A journey page is a definition in `libs/deed-poll-journey` — its fields, their
+validation, the copy in `en` and `cy`, and where answering it leads — plus a thin file under `src/pages/`
+that calls `createJourneyPage`. Adding a page means adding data, not writing a controller.
 
-**Features**:
-- Server-side rendering
-- Internationalization (English & Welsh)
-- WCAG 2.1 AA accessibility compliance
-- Content Security Policy (CSP) with nonces
-- Cookie consent management
-- Progressive enhancement
+`.claude/rules/frontend.md` is the reference, and it is mandatory rather than advisory: a hand-written
+controller for a journey page will pass review nowhere.
 
-**Architecture Decisions**:
-- File-based routing using Simple Router
-- Page-specific content in controllers
-- Shared content in locale files
-- Co-located page templates and controllers
-- Business logic imported from `libs/` feature modules
+The engine owns:
 
-### 2. REST API (`apps/api`)
+- **Field definitions and server-side validation.** Validation is not a template concern — an `accept`
+  attribute or a `required` marker is not a rule, and `yarn test:conformance:integrity` is the suite that
+  asks whether a crafted request gets past one.
+- **Branching.** Which page follows which answer, including the routes to
+  `/cannot-use-this-service`.
+- **The summary.** `/check-answers` is derived from the same definitions, so a new field appears there
+  without being added twice.
+- **The citizenship derivation**, whose legal mapping is explicitly **not** validated by any test here —
+  the harness asserts structure only. Do not encode legal rules before sign-off.
 
-**Purpose**: Backend API service for data operations
+## The `deed-poll-api` boundary
 
-**Key Technologies**:
-- Express 5.x
-- TypeScript with strict mode
-- Prisma ORM for database access
-- CORS support
+`libs/deed-poll-api-client` is one package with three deliberately unequal exports. Paths in the table are
+relative to that package — the repo root has its own `src/api/`, which is this app's API configuration:
 
-**Features**:
-- RESTful endpoints
-- File-based routing
-- Compression middleware
-- Health check endpoints
-- Error handling
+| Part | Exported from the index? | Why |
+|---|---|---|
+| `openapi.yaml` | n/a | The contract, as the consumer sees it. `src/api/contract.test.ts` fails if it and the adapter drift |
+| `src/api/client.ts` | **yes** — the only entry point | The adapter. Everything above it sees domain types |
+| `wire.ts` | **no** | The snake_case wire shape. Nothing above the adapter may know the API's spelling |
+| `src/mock/` | **no** | An in-memory implementation for local work and tests, on `:3200` |
 
-**API Structure**:
-```
-/api/
-├── users/          # User management
-├── users/[id]      # Dynamic routing
-└── [resource]/     # Additional resources
-```
+Two properties of the adapter shape everything that consumes it:
 
-### 3. Database Layer
+- **It returns `ApiResult<T>`, a discriminated union, and never throws.** A rejected call, a timeout or an
+  unreachable API is an ordinary journey state that a page renders as copy — not an exception, and not a
+  500.
+- **It is the only thing that knows the API exists.** A page never constructs a URL, a header or a wire
+  payload.
 
-**Purpose**: Data persistence, schema management, and database inspection
+`deed-poll-api` does not exist yet; `openapi.yaml` is the consumer's draft and needs agreeing with whoever
+implements it. Authenticating this app **to** that API is outstanding and tracked in
+[`external-dependencies.md`](external-dependencies.md) — a real credential, not an optional one.
 
-The database layer is split into two components:
+## State: the session, and nothing else
 
-#### Database Client (`libs/postgres-prisma`)
-- Provides Prisma ORM client for type-safe database queries
-- Owns all Prisma schemas — feature modules do not define their own
-- Exports Prisma client for use across applications
-- Snake_case database naming convention
-- CamelCase TypeScript interface mapping
-- Database connection pooling
+Answers live in an Express session backed by Redis (`@hmcts-cft/express-session-redis`), signed with
+`SESSION_SECRET`, on a 24-minute rolling timeout. Consequences worth stating:
 
-#### Prisma Studio Service (`apps/postgres`)
-- Long-running service providing database inspection interface
-- Runs database migrations on pod startup
-- Hosts Prisma Studio on port 5556 (proxied via port 5555)
-- Health proxy for Kubernetes health checks
-- Accessible via ingress in preview/production environments
-- Deployed using HMCTS `nodejs` Helm chart
+- **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks.
+- **The session is serialised on every request.** Store answers, not derived views.
+- **Nothing applicant-specific is cached anywhere else**, and nothing is written to disk.
+- Payment is a redirect out and back. `src/payment/return-url.ts` derives the return origin from
+  `X-Forwarded-*` when `WEB_PUBLIC_URL` is unset, which is tolerable and not preferred — the file says so.
+  That fallback is the local path only: both values templates set `WEB_PUBLIC_URL` to `https://${SERVICE_FQDN}`,
+  so in a deployed environment a caller-supplied header cannot decide where a paying applicant returns to.
 
-**Database Schema**:
-- **User**: Authentication and user management
-- **Case**: Case management system
-- **Document**: File attachments
-- **CaseNote**: Audit trail
-- **UserSession**: Session persistence
+## Shared libraries
 
-### 4. Prisma Studio Service (`apps/postgres`)
+| Package | What it provides |
+|---|---|
+| `libs/deed-poll-journey` | The journey engine — the largest lib, and ours |
+| `libs/deed-poll-api-client` | The contract, the one adapter, and the mock |
+| `libs/cloud-native-platform` | Properties volume (Key Vault), App Insights, health checks |
+| `libs/express-govuk-starter` | Nunjucks setup, Vite assets, Helmet/CSP, cookie manager, error pages, filters |
+| `libs/express-session-redis` | The session store this app uses |
+| `libs/express-session-postgres` | Template scaffolding for a store this service does **not** use |
+| `libs/simple-router` | File-based routing |
 
-**Purpose**: Database inspection and migration management
+The four `@hmcts-cft/*` packages are the template's and are published; fixes made to them here are queued
+for upstreaming in [`upstream-fixes.md`](upstream-fixes.md). The two `deed-poll-*` packages are ours and
+are private.
 
-**Key Features**:
-- Runs database migrations on startup via `prisma migrate deploy`
-- Provides web-based Prisma Studio interface for database inspection
-- Health proxy server (port 5555) for Kubernetes health checks
-- Proxies traffic to Prisma Studio (port 5556)
-- Long-running service deployed using HMCTS `nodejs` chart
+Secrets and health checks are wired in `src/app.ts`:
 
-**Architecture Pattern**:
-The health proxy solves the HMCTS `nodejs` chart v3.2.0 limitation that forces HTTP health checks:
-- HTTP server on port 5555 responds to K8s probes
-- All other traffic proxied to Prisma Studio on port 5556
-- Both run continuously as a single pod
-
-**Access**:
-- Preview: `https://<team>-<release>-postgres.preview.platform.hmcts.net`
-- Production: Via configured ingress host
-
-### 5. Session Store (Redis)
-
-**Purpose**: High-performance session storage
-
-**Features**:
-- Express session integration
-- Distributed session support
-- TTL-based expiration
-- Append-only persistence
-
-## Shared Libraries
-
-### Cloud Native Platform (`libs/cloud-native-platform`)
-
-**Purpose**: Azure cloud integration and monitoring
-
-**Features**:
-- **Properties Volume**: Kubernetes ConfigMap/Secret mounting
-- **Azure Key Vault**: Secret management integration
-- **Application Insights**: Telemetry and monitoring
-- **Health Checks**: Kubernetes readiness/liveness probes
-
-**Implementation**:
 ```typescript
-// Automatic configuration loading
-await configurePropertiesVolume(config, { 
-  chartPath: path.join(__dirname, "../helm/values.yaml") 
-});
+const chartPath = path.join(__dirname, "../charts/deed-poll-web/values.yaml");
 
-// Health check endpoints
-app.use(healthcheck()); // /health, /health/readiness, /health/liveness
+// Aliases come from the chart's keyVaults: block. This call fails *silently* if it cannot find or parse
+// the chart — see DEPLOYMENT.md, and src/deployment-chart.test.ts, which is why the list is pinned.
+// REDIS_URL is omitted so the local config/default.json value wins over whatever the vault holds.
+await getPropertiesVolumeSecrets({ chartPath, omit: ["REDIS_URL"] });
+
+app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } }));
 ```
 
-### Express GOV.UK Starter (`libs/express-govuk-starter`)
+## Security posture
 
-**Purpose**: GOV.UK Design System integration
+- **No login, so no authorisation model.** An application is reachable only through the session that
+  created it, which is why the session boundary is the security boundary. Application ids from the API must
+  be unguessable — the contract says so — because `GET /applications/{id}` returns personal data.
+- **CSRF**: a session-backed synchroniser token, `src/security/csrf.ts`.
+- **CSP**: Helmet with nonces, and `form-action` naming the card page's origin — without which the browser
+  silently refuses the hand-over from `POST /pay`. The strict policy applies in `dev:nowatch` too, so the
+  e2e suite runs under it.
+- **Rate limiting**: `src/security/rate-limit.ts`.
+- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits.
+- **Applicant data never leaves the session, the API call and Redis.** It is not logged, and
+  `__conformance/` returns no `state.answers` and 404s under `NODE_ENV=production`.
 
-**Components**:
-- **Nunjucks Configuration**: Template engine setup
-- **Asset Management**: Vite integration for SCSS/JS
-- **Security Headers**: Helmet.js with CSP
-- **Session Stores**: Redis and PostgreSQL adapters
-- **Cookie Manager**: GDPR-compliant cookie consent
-- **Error Handling**: User-friendly error pages
-- **Filters**: Date, currency, time formatting
+## Deployment
 
-### Simple Router (`libs/simple-router`)
+One image, one chart, one `Jenkinsfile_CNP` component (`nodejs` / `deed-poll` / `web`), no Terraform in
+this repo — the vault, App Insights and Redis are all created by `hmcts/deed-poll-infra`, which must apply
+before this repo can deploy. Preview environments get an ephemeral Redis subchart.
 
-**Purpose**: File-based routing system
+The details, including the three-secret vault list and how a missing chart fails silently, are in
+[`DEPLOYMENT.md`](DEPLOYMENT.md); the pipeline is in [`PIPELINES.md`](PIPELINES.md).
 
-**Features**:
-- Automatic route discovery
-- Dynamic parameters (`[id].ts`)
-- HTTP method exports
-- Middleware composition
-- Zero configuration
-- Multi-directory mounting support
+## Testing
 
-**Example**:
-```typescript
-// apps/api/src/routes/users/[id].ts
-export const GET = async (req, res) => {
-  const user = await getUser(req.params.id);
-  res.json(user);
-};
-```
+| Type | Tool | Location |
+|---|---|---|
+| Unit / integration | Vitest | co-located `*.test.ts` |
+| End-to-end | Playwright | `e2e-tests/` — runs in no pipeline stage yet, and `PIPELINES.md` says why |
+| Smoke | Playwright, `@smoke` | `e2e-tests/tests/smoke.spec.ts` — the subset that can run after a deploy |
+| Accessibility | Axe-core + Playwright | inside the e2e suite, on every page of the journey walk |
+| Conformance | node:test + Playwright | `test/conformance/` — measures the rebuild against the captured spec |
 
-**Usage**:
-```typescript
-// apps/web/src/app.ts
-app.use(await createSimpleRouter({ path: `${__dirname}/pages` }));
-```
+`yarn test` runs Vitest, which transpiles without type-checking, so it passes on code `yarn build`
+rejects. Run both. The Jenkins build stage is `yarn lint` and nothing else — the type check happens inside
+the image build, because the `Dockerfile` runs `yarn build`.
 
-## Helm Chart Structure
+Never average the conformance suites: a build can score 100% parity and 0% improvements, meaning it
+faithfully cloned every known defect. [`conformance.md`](conformance.md) explains what each measures.
 
-The project uses an umbrella Helm chart pattern for coordinated deployment of all services.
+## Technology
 
-### Umbrella Chart (`helm/deed-poll-web/`)
-
-**Purpose**: Coordinates deployment of all applications and dependencies
-
-**Structure**:
-```
-helm/deed-poll-web/
-├── Chart.yaml                      # Parent chart with dependencies
-├── values.yaml                     # Default values
-└── values.preview.template.yaml    # Preview environment values
-```
-
-**Dependencies**:
-- `deed-poll-web-postgres`: Database migration and Prisma Studio service
-- `deed-poll-web-web`: Web frontend application
-- `deed-poll-web-api`: REST API service
-- `deed-poll-web-crons`: Scheduled jobs
-- `redis`: Session store (Bitnami chart)
-- `postgresql`: Database provisioning (HMCTS chart)
-
-**Key Features**:
-- Each app can be enabled/disabled via conditions
-- Dynamic image tag substitution for preview deployments
-- Team metadata in annotations for multi-team monorepos
-- Environment-specific value overrides
-
-### Per-App Charts (`apps/*/helm/`)
-
-Each deployable application has its own Helm chart:
-- Uses HMCTS standard charts (`nodejs`, `job`)
-- Contains app-specific configuration
-- Referenced as file-based dependency in umbrella chart
-
-## Preview Deployment Architecture
-
-### Overview
-
-Automated preview environments are created for each pull request, allowing teams to test changes in isolation before merging.
-
-### GitHub Actions Workflow
-
-**Trigger**: Pull requests to `master` branch
-
-**Concurrency**: One deployment per PR (cancels in-progress runs)
-
-**Jobs**:
-
-1. **Detect Affected Apps** (`.github/scripts/detect-affected-apps.sh`)
-   - Uses Turborepo to detect which apps changed
-   - Returns JSON arrays of affected apps and all Helm apps
-   - Only apps with changes are rebuilt
-
-2. **Build & Publish** (Matrix job)
-   - Builds Docker images only for affected apps
-   - Tags with timestamp: `pr-{id}-{sha}-{timestamp}`
-   - Also tags with static tag: `pr-{id}` (for unaffected apps)
-   - Pushes to Azure Container Registry
-
-3. **Deploy to Preview**
-   - Reads metadata from Helm charts (team, app names)
-   - Sets dynamic image variables for each app:
-     - Affected apps: Use new timestamped tag
-     - Unaffected apps: Use `latest` tag
-   - Deploys umbrella chart with `--atomic` and retry logic
-   - Handles Helm lock errors from cancelled workflows
-   - Provisions PostgreSQL database and Redis per PR
-
-4. **Get Preview URLs**
-   - Retrieves ingress URLs from Kubernetes
-   - Posts URLs to PR as comment
-   - Tags PR for cleanup tracking
-
-5. **E2E Tests**
-   - Runs Playwright tests against preview environment
-   - Uses app-specific URL environment variables
-   - Posts test results to PR
-   - Uploads artifacts on failure
-
-### Deployment Scripts
-
-**detect-affected-apps.sh**:
-- Uses `turbo ls --affected` to detect changed apps
-- Filters to apps with Dockerfiles
-- Returns JSON for matrix build strategy
-
-**generate-build-metadata.sh**:
-- Extracts team/app names from Helm Chart.yaml
-- Generates timestamp and short SHA
-- Constructs image tags and registry paths
-
-**set-image-variables.sh**:
-- Sets `{APP}_IMAGE` environment variables
-- Affected apps get timestamped tags
-- Unaffected apps use `latest`
-
-**deploy-preview.sh**:
-- Checks Helm release status and recovers from stuck states
-- Implements retry logic with exponential backoff
-- Handles "another operation in progress" errors
-- Rolls back or uninstalls stuck releases
-
-**get-deployment-urls.sh**:
-- Waits for ingress resources to be ready
-- Extracts URLs from Kubernetes ingress objects
-- Returns JSON mapping app names to URLs
-
-### Infrastructure Components
-
-**Per-Preview Resources**:
-- PostgreSQL database: `{release-name}`
-- Redis instance: `{release-name}-redis-master`
-- Kubernetes namespace: `{team-name}`
-- Ingress hosts: `{team}-{release}-{app}.preview.platform.hmcts.net`
-
-**Shared Resources**:
-- Azure Flexible PostgreSQL Server: `deed-poll-preview`
-- AKS Cluster: `cft-preview-01-aks`
-- Azure Container Registry: `hmctsprod.azurecr.io`
-
-### Cleanup
-
-Preview environments are tagged for cleanup:
-- `ns:{team-name}`: Kubernetes namespace
-- `prd:{team-name}`: Product name
-- `rel:{release-name}`: Specific release identifier
-
-Cleanup is triggered when PRs are closed (handled by HMCTS platform).
-
-## Scalability Design
-
-- Stateless application design
-- Redis-backed sessions for distribution
-- Kubernetes HPA support
-
-## Technology Stack Summary
-
-| Layer | Technology |
-|-------|------------|
-| Runtime | Node.js |
-| Framework | Express.js |
-| Language | TypeScript |
-| Database | PostgreSQL |
-| ORM | Prisma |
-| Cache | Redis |
-| Template Engine | Nunjucks |
-| UI Framework | GOV.UK Frontend |
-| Build Tool | Turbo |
-| Bundler | Vite |
-| Testing | Vitest, Playwright |
-| Container | Docker (Multi-stage Alpine) |
-| Orchestration | Kubernetes + Helm |
-
+| Layer | Choice |
+|---|---|
+| Runtime | Node.js 24 (`.nvmrc`; the container base image is still 22 — a known mismatch) |
+| Framework | Express 5 |
+| Language | TypeScript, strict, ES modules only |
+| Templating | Nunjucks + GOV.UK Frontend |
+| Session store | Redis |
+| Persistence | **None here** — `deed-poll-api` |
+| Build | Turborepo + Vite, `tsc` for the libs |
+| Lint / format | Biome |
+| Testing | Vitest, Playwright, node:test |
+| Container | Docker, multi-stage, HMCTS Alpine base |
+| Orchestration | Kubernetes + Helm on AKS, via Jenkins CNP |

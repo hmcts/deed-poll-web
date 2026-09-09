@@ -70,7 +70,7 @@ Work through each task in the Testing Tasks section of tasks.md:
 3. Verify all tests are passing
 
 **IMPORTANT NOTES:**
-- Follow the @CLAUDE.md guidelines (use libs/ for features, not apps/)
+- Follow the @CLAUDE.md guidelines (features go in `libs/`, not in the app at the repo root — there is no `apps/`)
 - Update tasks.md as you complete each task to track progress
 - Write comprehensive tests for all new functionality
 - Fix any issues immediately before moving to the next task"

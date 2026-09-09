@@ -1,16 +1,11 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": [
-    "**/.env",
-    "**/.env.*",
-    "**/helm/**",
-    "**/Dockerfile"
-  ],
+  "globalDependencies": ["**/.env", "**/.env.*", "**/charts/**", "**/Dockerfile"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**", "build/**"],
-      "inputs": ["**/*.ts", "**/*.njk", "**/*.prisma", "package.json"]
+      "inputs": ["**/*.ts", "**/*.njk", "package.json"]
     },
     "dev": {
       "cache": false,
@@ -21,7 +16,7 @@
     },
     "test": {
       "outputs": ["coverage/**"],
-      "inputs": ["package.json", "**/*.ts", "**/*.prisma"],
+      "inputs": ["package.json", "**/*.ts"],
       "cache": false
     },
     "lint": {
@@ -37,13 +32,32 @@
       "dependsOn": ["^build"],
       "outputs": []
     },
-    "db:generate": {
-      "outputs": ["node_modules/.prisma/**"],
+    "//#build:web": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": ["src/**", "config/**", "vite.build.ts", "tsconfig.json", "package.json"]
+    },
+    "//#dev:web": {
+      "cache": false,
+      "persistent": true,
+      "interruptible": true,
+      "dependsOn": ["^build"],
+      "inputs": ["src/**/*.ts", "config/**", "package.json"]
+    },
+    "//#test:web": {
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"],
+      "inputs": ["src/**", "config/**", "vitest.config.ts", "package.json"],
       "cache": false
     },
-    "db:migrate": {
-      "dependsOn": ["db:generate"],
-      "cache": false
+    "//#lint:web": {
+      "outputs": []
+    },
+    "//#lint:fix:web": {
+      "outputs": []
+    },
+    "//#format:web": {
+      "outputs": []
     }
   }
 }

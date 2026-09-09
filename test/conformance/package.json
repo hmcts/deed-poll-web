@@ -1,0 +1,6 @@
+{
+  "//": "Not a workspace — the root `workspaces` globs are `e2e-tests` and `libs/*`, and this is neither. It exists for one field: `type`. The harness is CommonJS `node:test`, and the application flattening to the repo root made the root package.json `type: module`, which would otherwise reinterpret every `.js` file here as ESM and break `require`. Node resolves `type` from the nearest package.json, so this pins the harness back to CommonJS without moving or rewriting it — `CLAUDE.md` marks test/conformance DO NOT MOVE.",
+  "name": "deed-poll-web-conformance",
+  "private": true,
+  "type": "commonjs"
+}

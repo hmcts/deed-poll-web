@@ -17,14 +17,14 @@
  */
 import type { z } from "zod";
 import {
+  WIRE_SCHEMAS,
   type WireApplication,
   type WireCreatedPayment,
   type WireDocument,
   type WireFee,
   type WirePaymentStatus,
   type WirePaymentStatusValue,
-  type WireSubmittedApplication,
-  WIRE_SCHEMAS
+  type WireSubmittedApplication
 } from "./wire.js";
 
 /**

@@ -1,7 +1,7 @@
 # Performance Optimization Guide for HMCTS Monorepo
 
 ## Overview
-This comprehensive guide provides detailed checklists and best practices for optimizing performance across the Node.js/Express/Prisma/PostgreSQL stack with Yarn workspaces.
+Checklists and practices for optimizing this service: Node.js, Express, Nunjucks and Vite, with Yarn workspaces and Turborepo. **There is no database and no ORM** — the sections the template carried for Prisma and PostgreSQL were removed, because tuning a query plan that does not exist is wasted effort. The latency here is in `deed-poll-api` calls, the Redis session round trip, and the asset bundle.
 
 ## Quick Analysis Command
 To quickly analyze code for performance issues, provide the specific file or module:
@@ -57,111 +57,32 @@ To quickly analyze code for performance issues, provide the specific file or mod
   const CACHE_TTL = 60000; // 1 minute
   ```
 
-## 🗄️ Prisma ORM Optimization Checklist
+## 🗄️ Data and API Optimization Checklist
 
-### Query Optimization
-- [ ] **Use select to limit fields** - Only fetch needed columns
-  ```typescript
-  await prisma.user.findMany({
-    select: { id: true, name: true } // Don't fetch all fields
-  });
-  ```
-- [ ] **Implement pagination correctly**:
-  - Use cursor-based for large datasets (scales better)
-  - Use offset for small, filtered datasets
-  ```typescript
-  // Cursor-based (recommended)
-  await prisma.post.findMany({
-    take: 20,
-    cursor: { id: lastId },
-    orderBy: { id: 'asc' }
-  });
-  ```
+**There is no database in this repo**, so there is no ORM, no query plan and no connection pool to tune.
+The two things that cost real latency here are `deed-poll-api` calls and the session round trip to Redis.
 
-### Batch Operations
-- [ ] **Use bulk operations** - createMany, updateMany, deleteMany
-  ```typescript
-  await prisma.user.createMany({
-    data: users,
-    skipDuplicates: true
-  });
-  ```
-- [ ] **Batch findUnique queries** - Prisma auto-batches in same tick
-- [ ] **Use transactions for related operations**
-  ```typescript
-  const [posts, totalCount] = await prisma.$transaction([
-    prisma.post.findMany({ take: 10 }),
-    prisma.post.count()
-  ]);
-  ```
+### `deed-poll-api` calls
+- [ ] **Every call has a timeout.** `DEED_POLL_API_TIMEOUT_MS`, and an unparseable value must fall back
+      rather than becoming `NaN`
+- [ ] **One round trip per page, not several.** If a page needs two things the contract can return
+      together, change `openapi.yaml` rather than calling twice
+- [ ] **No call in a loop.** A per-item fetch on the request path is the shape to look for
+- [ ] **A failed or slow call renders as copy**, not a 500. The adapter returns `ApiResult` and never
+      throws, so a page can degrade rather than fail
+- [ ] **Nothing applicant-specific is cached.** Caching a fee or a country list is fine; caching an
+      application is not
 
-### Avoiding N+1 Problems
-- [ ] **Use include wisely** - Fetch related data in single query
-  ```typescript
-  const users = await prisma.user.findMany({
-    include: { posts: true } // Avoid separate queries per user
-  });
-  ```
-- [ ] **Use findMany with IN clause** instead of multiple findUnique
+### The session
+- [ ] **Store answers, not derived views.** The whole session is serialised to Redis on every request, so a
+      cached summary costs on every page, not just the one that shows it
+- [ ] **No large blobs.** Uploads go to the API, not into the session
+- [ ] **Namespace keys per feature** so two features cannot collide
 
-### Connection Management
-- [ ] **Configure connection pool** - Set appropriate pool size
-  ```typescript
-  datasource db {
-    provider = "postgresql"
-    url      = env("DATABASE_URL") // Add ?connection_limit=10 to URL
-  }
-  ```
-- [ ] **Enable query logging in development** only
-  ```typescript
-  const prisma = new PrismaClient({
-    log: process.env.NODE_ENV === 'development' ? ['query'] : []
-  });
-  ```
-- [ ] **Use Prisma Accelerate** for edge deployments
-- [ ] **Enable Prisma Optimize** for query analysis
-
-### Schema Optimization
-- [ ] **Add appropriate indexes** - On frequently queried fields
-  ```prisma
-  model User {
-    email String @unique
-    name  String
-    @@index([name]) // Add index for frequent name searches
-  }
-  ```
-- [ ] **Use composite indexes** for multi-field queries
-- [ ] **Implement soft deletes** with indexes on deletedAt
-
-## 🐘 PostgreSQL Optimization Checklist
-
-### Index Optimization
-- [ ] **Audit existing indexes** - Remove unused ones
-  ```sql
-  SELECT schemaname, tablename, indexname, idx_scan
-  FROM pg_stat_user_indexes
-  WHERE idx_scan = 0;
-  ```
-- [ ] **Create appropriate index types**:
-  - B-tree: Default, for equality and range
-  - Hash: Equality only
-  - GIN: Full-text search, arrays
-  - GiST: Geometric data
-- [ ] **Use partial indexes** for filtered queries
-  ```sql
-  CREATE INDEX idx_active_users ON users(email)
-  WHERE deleted_at IS NULL;
-  ```
-- [ ] **Monitor index bloat** - Reindex if > 30% bloated
-
-### Query Performance
-- [ ] **Use EXPLAIN ANALYZE** - Identify slow queries
-- [ ] **Enable pg_stat_statements** - Track query statistics
-- [ ] **Implement query timeouts** - Prevent long-running queries
-  ```sql
-  SET statement_timeout = '30s';
-  ```
-- [ ] **Optimize JOIN operations** - Ensure foreign keys are indexed
+### Rendering
+- [ ] **Derive at render time** from the journey definitions — `/check-answers` is built from the same data
+      as the pages, which is why a new field appears there without being added twice
+- [ ] **Do no work for a page the applicant will be redirected away from.** Check the branch first
 
 ## 📦 Yarn Workspaces & Monorepo Optimization
 
@@ -170,7 +91,7 @@ To quickly analyze code for performance issues, provide the specific file or mod
   ```json
   {
     "workspaces": {
-      "packages": ["apps/*", "libs/*"],
+      "packages": ["libs/*", "e2e-tests"],
       "nohoist": ["**/react-native", "**/react-native/**"]
     }
   }
@@ -188,7 +109,7 @@ To quickly analyze code for performance issues, provide the specific file or mod
 ### Build Optimization
 - [ ] **Implement selective builds** - Only build changed packages
   ```bash
-  yarn workspaces focus @hmcts/api --production
+  yarn workspaces focus --production
   ```
 - [ ] **Use Turborepo or Nx** for build caching
 - [ ] **Parallelize builds** - Configure concurrent builds
@@ -225,21 +146,20 @@ To quickly analyze code for performance issues, provide the specific file or mod
 
 ## 🎯 Quick Wins (Implement First)
 
-1. **Add database indexes** - Can improve query speed 10-100x
-2. **Implement Redis caching** - Reduce database load
-3. **Use PM2 cluster mode** - Utilize all CPU cores
-4. **Configure Prisma select** - Reduce data transfer
-5. **Set up connection pooling** - Handle more concurrent users
-6. **Remove synchronous operations** - Prevent blocking
-7. **Optimize middleware order** - Reduce processing overhead
-8. **Enable HTTP/2** - Improve loading times
+1. **Give every `deed-poll-api` call a timeout** - and make sure an unparseable value falls back
+2. **Keep the session small** - it is serialised to Redis on every request
+3. **Remove synchronous operations** - Prevent blocking
+4. **Optimize middleware order** - Reduce processing overhead
+5. **Cache the fee and the country list, never an application**
+6. **Check the asset bundle size** - Vite reports it; unstyled pages usually mean a missing manifest
+7. **Enable HTTP/2** - Improve loading times
 
 ## 🔧 Debugging Slow Performance
 
 When analyzing performance issues:
 
 1. **Profile the application** - Identify bottlenecks
-2. **Check database queries** - Use EXPLAIN ANALYZE
+2. **Count the `deed-poll-api` calls per page** - one is usually enough
 3. **Review network calls** - Look for waterfall effects
 4. **Analyze memory usage** - Check for leaks
 5. **Monitor CPU usage** - Identify hot paths
@@ -253,11 +173,10 @@ Before merging performance-related changes:
 
 - [ ] No synchronous I/O operations
 - [ ] Proper error handling with try/catch
-- [ ] Efficient database queries (no N+1)
-- [ ] Appropriate caching implemented
+- [ ] No `deed-poll-api` call in a loop, and every call has a timeout
+- [ ] Appropriate caching implemented, and nothing applicant-specific is cached
 - [ ] Memory leaks prevented (cleanup listeners/timers)
-- [ ] Connection pools properly configured
-- [ ] Indexes added for new query patterns
+- [ ] Nothing derived stored in the session
 - [ ] Load tested with realistic data
 - [ ] Monitoring/metrics added
 - [ ] Documentation updated

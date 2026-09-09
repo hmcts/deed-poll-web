@@ -8,6 +8,17 @@ The sister repo's experience is the reason this file exists: on `deed-poll-admin
 completion and then waited on IDAM registration and four Azure secrets that nobody had asked for
 early enough.
 
+**Two items are the ones most likely to be lost, so they are named up front.** Neither was changed by the
+Jenkins cutover, and both are still owed:
+
+- **Authenticating this app to `deed-poll-api`** — `openapi.yaml` requires a `ServiceAuthorization` header
+  on every operation and the adapter does not yet send one. This needs an S2S microservice name for
+  `deed-poll-web` itself, which is a **different** credential from the one `deed-poll-api` needs for Fees
+  & Pay. See the `deed-poll-api` table below; it is not optional, and it cannot be closed with a static
+  token in an environment variable.
+- **A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`** — see Platform and deployment below. It could
+  not be raised before `Jenkinsfile_CNP` existed; that file now exists, so it is the next external step.
+
 ## Fees & Pay (Ways2Pay card payments)
 
 `deed-poll-api` is the integrating service, not this app, so most of these are requested in its name.
@@ -83,39 +94,53 @@ over HTTP (`POST /__mock/scenario`) so one test run can walk more than one, or s
 values are item 9 above, and a plausible-looking placeholder is the kind of thing that gets copied
 into production config.
 
-`src/api/contract.test.ts` fails if `openapi.yaml` and the adapter disagree, so the contract cannot
-drift from the code that consumes it while both are maintained here.
+`libs/deed-poll-api-client/src/api/contract.test.ts` fails if `openapi.yaml` and the adapter disagree, so
+the contract cannot drift from the code that consumes it while both are maintained here. (Since the flatten
+there is also a `src/api/` at the repo root, which is this app's API *configuration* and something else
+entirely.)
 
 ## Environment variables this app reads
 
-None of these are set in `apps/web/helm/values.yaml` or mapped in
-`apps/web/config/custom-environment-variables.json` today except where noted, and every default below is
-a **local development** default. A deployed pod with none of them set talks to `http://localhost:3200`
-for the API and derives its payment return URL from a caller-supplied `Host` header.
+Three arrive from the vault, because `charts/deed-poll-web/values.yaml` names them: `REDIS_URL`,
+`SESSION_SECRET` and `APPLICATION_INSIGHTS_CONNECTION_STRING`. `WEB_PUBLIC_URL` is set directly by both
+values templates. **The rest are set nowhere**, and every default below is a **local development** default —
+so a deployed pod as the chart stands today talks to `http://localhost:3200` for the API. Setting the
+remainder is chart work, and it is outstanding.
 
-| Variable | Required where | Default | What it decides |
-|---|---|---|---|
-| `DEED_POLL_API_URL` | Every deployed environment | `http://localhost:3200` — the local mock | Base URL of `deed-poll-api`. Read in `apps/web/src/api/deed-poll-api.ts` |
-| `DEED_POLL_API_TIMEOUT_MS` | Optional | The adapter's own default | Per-call timeout. An unset or unparseable value falls back rather than becoming `NaN` |
-| `WEB_PUBLIC_URL` | Every deployed environment | Derived from `X-Forwarded-*` | Origin the card page returns the applicant to. See `apps/web/src/payment/return-url.ts` for why deriving it is tolerable but not preferred |
-| `PAYMENT_REDIRECT_ORIGINS` | Every deployed environment | The API's own origin | Origins the CSP names in `form-action`. See item 12 above — without it the browser silently refuses the hand-over from `POST /pay` |
-| `SESSION_SECRET` | **Production, or the app refuses to boot** | A secret published in this repo | Signs the session cookie. `apps/web/src/security/session.ts` throws at boot on a published placeholder |
-| `GTM_CONTAINER_ID` | Any environment that wants analytics | Empty, so both GTM snippets stay off | Mapped in `custom-environment-variables.json`. `production.json` sets `gtm.enabled: true`, so this is the only thing standing between a deployed environment and loading GTM |
-| `REDIS_URL` | Every deployed environment | `redis://localhost:6379` | Session store |
-| `DEED_POLL_API_MOCK_PORT`, `DEED_POLL_API_MOCK_SCENARIO` | Dev and test only | `3200`, the happy path | The mock server. Never set in a deployed environment |
+| Variable | Required where | Set in the chart? | Default | What it decides |
+|---|---|---|---|---|
+| `DEED_POLL_API_URL` | Every deployed environment | **no** | `http://localhost:3200` — the local mock | Base URL of `deed-poll-api`. Read in `src/api/deed-poll-api.ts` |
+| `DEED_POLL_API_TIMEOUT_MS` | Optional | no | The adapter's own default | Per-call timeout. An unset or unparseable value falls back rather than becoming `NaN` |
+| `WEB_PUBLIC_URL` | Every deployed environment | yes — `https://${SERVICE_FQDN}` in both values templates | Derived from `X-Forwarded-*` | Origin the card page returns the applicant to. See `src/payment/return-url.ts` for why deriving it is tolerable but not preferred. `src/deployment-chart.test.ts` asserts both templates set it, so the derived fallback is now the local path only |
+| `PAYMENT_REDIRECT_ORIGINS` | Every deployed environment | **no** | The API's own origin | Origins the CSP names in `form-action`. See item 12 above — without it the browser silently refuses the hand-over from `POST /pay` |
+| `SESSION_SECRET` | **Production, or the app refuses to boot** | yes — `web-session-secret` | A secret published in this repo | Signs the session cookie. `src/security/session.ts` throws at boot on a published placeholder |
+| `GTM_CONTAINER_ID` | Any environment that wants analytics | **no** | Empty, so both GTM snippets stay off | Mapped in `config/custom-environment-variables.json`. `production.json` sets `gtm.enabled: true`, so this is the only thing standing between a deployed environment and loading GTM |
+| `REDIS_URL` | Every deployed environment | yes — `redis-url`, except in preview, where the vault list drops that secret and the template sets the variable to the ephemeral subchart instead | `redis://localhost:6379` | Session store, and the only readiness check |
+| `APPLICATION_INSIGHTS_CONNECTION_STRING` | Every deployed environment | yes — `app-insights-connection-string` | A placeholder, with `enabled: false` | Telemetry, into the App Insights resource all three deed-poll services share |
+| `DEED_POLL_API_MOCK_PORT`, `DEED_POLL_API_MOCK_SCENARIO` | Dev and test only | no | `3200`, the happy path | The mock server. Never set in a deployed environment |
 
 ## Platform and deployment
 
-Not needed until plan 04, but the sister repo's list is the template and the lead times were the
-problem there, not the work.
+**This section changed materially in the Jenkins cutover.** This repo owns no Terraform and no GitHub
+Actions, so the Azure federated credentials and repository secrets the sister repo needed are **not
+wanted here** — Jenkins authenticates as its own managed identity, and the resources are created by
+`hmcts/deed-poll-infra`. Do not raise an `azure-github-federation-config` PR for this repo.
 
-| Item | Notes |
-|---|---|
-| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` repository secrets | Created by an `azure-github-federation-config` PR, then **set as secrets by hand** — the PR does not do the second half |
-| `AZURE_CREDENTIALS_CFT_PREVIEW` / `_AAT` | Both needed. Note the trap on the sister repo: `job.terraform.yml` passes `_PREVIEW` regardless of environment, so provisioning only `_AAT` leaves Terraform failing |
-| `deed-poll` Kubernetes namespace | Already needed by the sister repo; which repo declares it was still unconfirmed there. Ask once, reuse the answer |
-| Public-facing ingress, DNS and WAF | **This differs from the sister repo**, which is an internal caseworker service on `platform.hmcts.net`. A citizen-facing service needs a public hostname and WAF rules, so do not copy admin's ingress wholesale |
-| Key vault | `deed-poll-web-{env}` is 13 characters, inside the 24-character cap |
+What is genuinely outstanding, in the order it has to happen:
+
+| # | Item | Owner | Notes |
+|---|---|---|---|
+| 1 | **`hmcts/deed-poll-infra` applies at least once** | Deed-poll team | Creates the vault, App Insights and Redis. `web-session-secret` is **generated** there, not supplied by anyone. **Nothing enforces this ordering mechanically** — a deploy before it fails on a missing secret |
+| 2 | **A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`** | PR to `hmcts/cnp-jenkins-config` | Could not be raised before `Jenkinsfile_CNP` existed, which is why it had not been. That file now exists (`nodejs` / `deed-poll` / `web`), so this is unblocked and is the next external step |
+| 3 | `deed-poll` Kubernetes namespace, and a HelmRelease | PR to `hmcts/cnp-flux-config` | Shared with the sister repo; which repo declares it was still unconfirmed there. Ask once, reuse the answer |
+| 4 | Public-facing ingress, DNS and WAF | Platform | **This differs from the sister repo**, which is an internal caseworker service on `platform.hmcts.net`. A citizen-facing service needs a public hostname and WAF rules, so do not copy admin's ingress wholesale. Plan 04, and narrower than it was — the Terraform half belongs to `deed-poll-infra` |
+| 5 | The remaining environment variables above set in the chart | Deed-poll team | In this repo, so not strictly external — listed here because a deploy that is otherwise green still points at `localhost:3200` without it |
+
+Key vault naming: the vault is `deed-poll-{env}` — the **product**, not the component, because all three
+deed-poll services read one vault. Well inside the 24-character cap.
+
+[`PIPELINES.md`](PIPELINES.md) carries the in-repo gaps as well (`yarn test:functional` running nothing
+until `deed-poll-api` deploys, and the bitnami chart repository).
 
 ## Content and policy
 

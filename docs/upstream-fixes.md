@@ -34,7 +34,7 @@ does.
 **Files:** `libs/express-govuk-starter/src/helmet/helmet-middleware.ts`, and two cases in
 `helmet-middleware.test.ts`.
 
-**Consumed by:** `apps/web/src/app.ts`, from `apps/web/src/payment/payment-origins.ts`.
+**Consumed by:** `src/app.ts`, from `src/payment/payment-origins.ts`.
 
 **Worth suggesting alongside the PR:** the template's own e2e suite would not have caught this, because
 the onboarding example never leaves the app. A note in the template's security docs — that a service
@@ -59,7 +59,7 @@ takes `govuk-body-s govuk-!-padding-3`, and both hidden elements take the `hidde
 
 Consuming apps should pass `isDevelopment` as **"is the Vite middleware serving assets"** rather than
 letting it default to `NODE_ENV !== "production"`, so that a `dev:nowatch` run — and any e2e suite built
-on one — exercises the same policy a deployed environment gets. `apps/web/src/app.ts` does this.
+on one — exercises the same policy a deployed environment gets. `src/app.ts` does this.
 
 **Files:** `libs/express-govuk-starter/src/helmet/helmet-middleware.ts` and two cases in
 `helmet-middleware.test.ts`; `views/errors/500.njk`; `views/components/body-start-analytics.njk`;
@@ -107,12 +107,36 @@ never renders, and there is no test that would notice. Its origin is also absent
 enabling it would be refused. Left exactly as found here rather than fixed on a guess about which of the
 two names is intended.
 
+## `@hmcts-cft/cloud-native-platform`
+
+### `healthcheck` answered 200 for a DOWN check, so both Kubernetes probes were decorative
+
+**Raised by:** the Jenkins cutover's code review. The cutover is what made it matter: `values.yaml` points
+`readinessPath` and `livenessPath` at these two routes, so this is the first time the middleware's status
+code decides whether a pod receives traffic.
+
+**The defect.** `healthcheck-middleware.ts` returned `res.json(result).status(result.status === "UP" ? 200
+: 503)`. `res.json()` flushes the response with whatever status code is current, so the `.status()` chained
+after it is a no-op: a readiness result of `DOWN` still answered **200**. A pod whose Redis check fails
+therefore stays `Ready` and keeps being sent requests it cannot serve, and a liveness failure never
+restarts anything. The unit tests did not catch it because the mocked `res.status` and `res.json` both
+`mockReturnThis()`, which makes either order pass — only a real Express response tells the two apart.
+
+**The change.** `res.status(...).json(result)` on both routes, plus a test that records call order rather
+than call arguments (`healthcheck-middleware.test.ts`, "should set the status code before sending the body").
+
+**Consumed by:** `src/app.ts`. Worth passing on with the PR: fixing the status code alone is not safe for a
+consumer that puts a dependency in `checks`, because `readinessChecks` defaults to `checks` and the
+now-honest 503 reaches the **liveness** probe too — a cache blip then restarts a healthy process. This app
+moved Redis to `readinessChecks` and left `checks` empty in the same change. The template's own example
+should show that split, and the lib should arguably not default `readinessChecks` to `checks` at all.
+
 ## `@hmcts-cft/express-session-redis`
 
 ### The defaults are wrong for a service holding personal data — no change made here
 
 **Raised by:** plan 01 task 11. Configured from the app rather than patched, because the lib takes
-`sessionOptions` and every one of these is reachable that way — `apps/web/src/security/session.ts`.
+`sessionOptions` and every one of these is reachable that way — `src/security/session.ts`.
 Recorded because the DEFAULT is what most services will ship.
 
 Three defaults worth changing upstream:
@@ -139,10 +163,10 @@ which means every service fills them differently or not at all, and both belong 
   `libs/express-govuk-starter/src/cookies/views/cookie-preferences.njk` renders
   `<input type="hidden" name="_csrf" value="{{ csrfToken }}">` — a form field for a mechanism that does
   not exist, with `csrfToken` always undefined. That is worse than nothing, because it looks handled.
-  `apps/web/src/security/csrf.ts` is a ~90-line session-backed synchroniser token that would drop into the
+  `src/security/csrf.ts` is a ~90-line session-backed synchroniser token that would drop into the
   starter unchanged; the one thing it needs from the app is a body parser mounted before it, which is why
-  `apps/web/src/security/parse-multipart.ts` exists.
-- **Rate limiting.** No limiter, and no guidance. `apps/web/src/security/rate-limit.ts` carries two
+  `src/security/parse-multipart.ts` exists.
+- **Rate limiting.** No limiter, and no guidance. `src/security/rate-limit.ts` carries two
   limits — a tight one on unsafe methods, and a loose one on page views — renders a bilingual page rather
   than the library's plain-text sentence, and documents that the in-memory store is per-pod. The page-view
   limit is the part worth upstreaming the reasoning for, not just the code: a session-backed CSRF token is

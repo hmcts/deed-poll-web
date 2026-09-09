@@ -1,22 +1,12 @@
+# Redis only. This service holds no database (`CLAUDE.md` decision 1) — all persistence belongs to
+# `deed-poll-api` — so the template's `postgres:18-alpine` went with `apps/postgres` and
+# `libs/postgres-prisma` rather than being left bound to 5432 for nothing. Nothing in this repo opened it:
+# `deed-poll-api`'s compose brings its own Postgres (published on 5433 precisely because something here
+# held 5432), and the tracked `deed_poll_public_web` prototype runs its own `deedpoll-pg` container. If
+# `deed-poll-admin` wants one for local work, it belongs in that repo's compose, which currently has none.
+#
+# A container from an earlier `yarn dev:up` outlives this change: `docker compose down --remove-orphans`.
 services:
-  postgres:
-    image: postgres:18-alpine
-    container_name: deed-poll-postgres
-    environment:
-      POSTGRES_USER: hmcts
-      POSTGRES_HOST_AUTH_METHOD: trust
-      POSTGRES_DB: postgres
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U hmcts -d postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-
   redis:
     image: redis:8-alpine
     container_name: deed-poll-redis
@@ -33,5 +23,4 @@ services:
     command: redis-server --appendonly yes
 
 volumes:
-  postgres_data:
   redis_data:

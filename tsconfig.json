@@ -3,17 +3,11 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "paths": {
-      "@hmcts/api": ["./apps/api/src"],
-      "@hmcts/crons": ["./apps/crons/src"],
-      "@hmcts/postgres": ["./apps/postgres/src"],
-      "@hmcts/postgres-prisma": ["./libs/postgres-prisma/src"],
-      "@hmcts/web": ["./apps/web/src"],
       "@hmcts-cft/express-govuk-starter": ["./libs/express-govuk-starter/src"],
       "@hmcts-cft/express-session-redis": ["./libs/express-session-redis/src"],
       "@hmcts-cft/express-session-postgres": ["./libs/express-session-postgres/src"],
       "@hmcts-cft/cloud-native-platform": ["./libs/cloud-native-platform/src"],
       "@hmcts-cft/simple-router": ["./libs/simple-router/src"],
-      "@hmcts/onboarding": ["./libs/onboarding/src"],
       "@hmcts/deed-poll-journey": ["./libs/deed-poll-journey/src"],
       "@hmcts/deed-poll-api-client": ["./libs/deed-poll-api-client/src"]
     },
@@ -21,6 +15,12 @@
     "forceConsistentCasingInFileNames": true,
     "strict": true,
     "skipLibCheck": true,
-    "allowImportingTsExtensions": false
-  }
+    "allowImportingTsExtensions": false,
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "composite": true
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "src/assets/**/*"],
+  "references": [{ "path": "./libs/express-govuk-starter" }, { "path": "./libs/express-session-redis" }, { "path": "./libs/cloud-native-platform" }]
 }
