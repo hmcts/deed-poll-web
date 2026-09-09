@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoriseCountry, COUNTRIES, countryOptionCopy, countryOptions, isKnownCountry } from "./countries.js";
+import { COUNTRIES, categoriseCountry, countryOptionCopy, countryOptions, isKnownCountry } from "./countries.js";
 
 describe("categoriseCountry", () => {
   it("should not categorise Ukraine as UK-born, which substring matching did", () => {

@@ -3,7 +3,6 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "paths": {
-      "@hmcts/web": ["./apps/web/src"],
       "@hmcts-cft/express-govuk-starter": ["./libs/express-govuk-starter/src"],
       "@hmcts-cft/express-session-redis": ["./libs/express-session-redis/src"],
       "@hmcts-cft/express-session-postgres": ["./libs/express-session-postgres/src"],
@@ -16,6 +15,12 @@
     "forceConsistentCasingInFileNames": true,
     "strict": true,
     "skipLibCheck": true,
-    "allowImportingTsExtensions": false
-  }
+    "allowImportingTsExtensions": false,
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "composite": true
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "src/assets/**/*"],
+  "references": [{ "path": "./libs/express-govuk-starter" }, { "path": "./libs/express-session-redis" }, { "path": "./libs/cloud-native-platform" }]
 }

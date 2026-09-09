@@ -26,7 +26,7 @@
  * citizen-facing English inside a lib.
  */
 import type { Answers, JourneyState } from "./answer-store.js";
-import { categoriseCountry, type CountryCategory } from "./countries.js";
+import { type CountryCategory, categoriseCountry } from "./countries.js";
 
 /** "I don't know" — the answer that must never block an applicant (NAT-6, NAT-8). */
 export const DONT_KNOW = "I don't know";
@@ -219,12 +219,7 @@ function single(answers: Answers, field: string): string | undefined {
  * explicit `awaiting-caseworker` marker ... never blank". Renamed rather than aliased, because two
  * spellings of one state is the ambiguity the fixed vocabulary exists to prevent.
  */
-export type Provenance =
-  | "derived"
-  | "derived-confirmed"
-  | "applicant-asserted"
-  | "caseworker-determined"
-  | "awaiting-caseworker";
+export type Provenance = "derived" | "derived-confirmed" | "applicant-asserted" | "caseworker-determined" | "awaiting-caseworker";
 
 /**
  * One fact the derivation rests on, as a code the page's copy renders.

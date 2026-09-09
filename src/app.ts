@@ -16,7 +16,7 @@ import { sessionSettings } from "./security/session.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const chartPath = path.join(__dirname, "../helm/values.yaml");
+const chartPath = path.join(__dirname, "../helm/deed-poll-web-web/values.yaml");
 const isDev = process.env.NODE_ENV !== "production" && process.env.VITE_MIDDLEWARE !== "false";
 
 export async function createApp(): Promise<Express> {

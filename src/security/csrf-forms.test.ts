@@ -23,7 +23,7 @@ const PAGES_DIR = path.join(HERE, "../pages");
  * Resolved from the workspace rather than from `node_modules`, so an edit to the lib is what the test
  * reads.
  */
-const STARTER_VIEWS_DIR = path.join(HERE, "../../../../libs/express-govuk-starter/src");
+const STARTER_VIEWS_DIR = path.join(HERE, "../../libs/express-govuk-starter/src");
 
 const CSRF_INCLUDE = '{% include "csrf-token.njk" %}';
 

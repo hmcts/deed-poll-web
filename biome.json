@@ -7,7 +7,29 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!**/*.js", ".claude/hooks/**/*.js", "scripts/**/*.js", "!**/coverage/**", "!**/dist/**", "!**/build/**", "!**/node_modules/**", "!**/.turbo/**", "!**/generated/**"]
+    "includes": [
+      "**",
+      "!**/*.js",
+      ".claude/hooks/**/*.js",
+      "scripts/**/*.js",
+      "!**/coverage",
+      "!**/dist",
+      "!**/build",
+      "!**/node_modules",
+      "!**/.turbo",
+      "!**/generated",
+      "!.business_context",
+      "!deed_poll_public_web",
+      "!.devcontainer",
+      "!.github",
+      "!.ralphex",
+      "!docs",
+      "!e2e-tests",
+      "!helm",
+      "!templates",
+      "!test",
+      "!playwright.conformance.config.ts"
+    ]
   },
   "formatter": {
     "enabled": true,

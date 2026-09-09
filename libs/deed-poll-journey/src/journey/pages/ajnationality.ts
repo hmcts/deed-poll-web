@@ -47,6 +47,5 @@ export const ajnationality: PageDefinition = {
   // can produce a section for someone in no category, so carrying on would ask several more questions
   // to arrive at nothing. Same destination as an out-of-scope place of birth, deliberately — it is the
   // same answer to the same problem.
-  next: (answers: Answers) =>
-    answers.ajnationality_radios_1 === NATIONALITY_NONE_OF_THESE ? "/cannot-use-this-service" : "/naturalisation"
+  next: (answers: Answers) => (answers.ajnationality_radios_1 === NATIONALITY_NONE_OF_THESE ? "/cannot-use-this-service" : "/naturalisation")
 };

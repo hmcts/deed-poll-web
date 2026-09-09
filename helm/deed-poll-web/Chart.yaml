@@ -9,7 +9,7 @@ home: https://github.com/hmcts/deed-poll-web
 dependencies:
   - name: deed-poll-web-web
     version: 0.0.1
-    repository: "file://../../apps/web/helm"
+    repository: "file://../deed-poll-web-web"
     condition: web.enabled
   - name: redis
     version: 27.0.18

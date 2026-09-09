@@ -23,7 +23,7 @@ const VIEW_PATHS = [
   GOVUK_FRONTEND,
   path.join(HERE, "../pages/(journey)"),
   path.join(HERE, "../pages/(components)"),
-  path.join(HERE, "../../../../libs/express-govuk-starter/src/govuk-frontend/views")
+  path.join(HERE, "../../libs/express-govuk-starter/src/govuk-frontend/views")
 ];
 
 /**

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Answers, JourneyState } from "./answer-store.js";
 import {
-  deriveCitizenshipSection,
   DONT_KNOW,
+  deriveCitizenshipSection,
   isSectionElevenCandidate,
   isSectionOneCandidate,
   parseDateParts,
@@ -131,7 +131,9 @@ describe("deriveCitizenshipSection", () => {
     ];
 
     for (const answered of cases) {
-      expect(["derived", "derived-confirmed", "applicant-asserted", "caseworker-determined", "awaiting-caseworker"]).toContain(deriveCitizenshipSection(answered).provenance);
+      expect(["derived", "derived-confirmed", "applicant-asserted", "caseworker-determined", "awaiting-caseworker"]).toContain(
+        deriveCitizenshipSection(answered).provenance
+      );
     }
   });
 });

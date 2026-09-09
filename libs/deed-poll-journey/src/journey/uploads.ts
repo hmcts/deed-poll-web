@@ -128,6 +128,6 @@ export interface HeldFile {
  * `unreadable` is not produced by `checkUpload` — it is what the body parser reports when the multipart
  * body itself could not be read, for a reason that is neither a size nor a count. Named so those causes
  * are not reported as a size problem, which sends the applicant off to shrink a file that was never too
- * big. See `apps/web/src/security/parse-multipart.ts`.
+ * big. See `src/security/parse-multipart.ts`.
  */
 export type UploadRejection = "too-many-files" | "too-large" | "disallowed-type" | "empty" | "unreadable";

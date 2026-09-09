@@ -13,12 +13,14 @@ RUN yarn build
 
 # ---- Runtime image ----
 FROM base AS runtime
-COPY --from=build /opt/app/apps/web/dist ./apps/web/dist
+COPY --from=build /opt/app/dist ./dist
 COPY --from=build /opt/app/libs ./libs
 
-RUN yarn workspaces focus @hmcts/web --production
+# No workspace name: the application is now the root workspace, so `focus` resolves to it and pulls
+# the `libs/*` workspace dependencies with it.
+RUN yarn workspaces focus --production
 ENV NODE_ENV=production
 
-WORKDIR /opt/app/apps/web
+WORKDIR /opt/app
 EXPOSE 3000
 CMD ["node", "dist/server.js"]
