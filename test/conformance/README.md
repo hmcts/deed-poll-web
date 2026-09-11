@@ -7,15 +7,14 @@ Measures a rebuilt "Change your name by deed poll" against the reverse-engineere
 
 It measures the **spec**, not any one implementation. It reads `.business_context/MoJ_forms/`, serves
 the 57 captures as fixtures, and reaches its target purely over HTTP via `HARNESS_BASE_URL` — so the
-same harness can score `deed_poll_public_web/`, `power_app_nest/`, or the Express prototype without
-modification.
+same harness can score `power_app_nest/` or this app without modification.
 
 Putting it inside a service directory would couple a spec-measuring tool to one implementation and
 force a second copy for any second implementation. (Contrast `power_app_nest/test/conformance/`, which
 *does* live inside its project — but that one imports Prisma schema and NestJS services directly, so
 it belongs there. This one never imports the build.)
 
-Port convention: **3000** Express prototype · **3100** fixture mode · **4000** `deed_poll_public_web`.
+Port convention: **3000** this app · **3100** fixture mode.
 
 ## The two-signal design
 
@@ -45,7 +44,6 @@ npm run fixtures            # in one terminal (port 3100)
 HARNESS_BASE_URL=http://localhost:3100 npm run test:conformance
 
 # 3. Against a real build
-npm run test:conformance:web      # deed_poll_public_web on :4000
 npm run test:conformance:proto    # Express prototype on :3000
 HARNESS_BASE_URL=http://host:port npm run test:conformance   # anything else
 
