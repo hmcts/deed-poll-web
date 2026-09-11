@@ -75,6 +75,10 @@ describe("charts/deed-poll-web", () => {
     // every override here has to keep. This fails only on a real Jenkins run, hence the test.
     expect(
       existsSync(path.join(CHART_DIR, "values.template.yaml")),
+      // The `${environment}` below is the literal filename pattern being described, not an interpolation.
+      // As a template literal it would resolve against a variable and the message would stop naming the
+      // convention it is telling you to follow.
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: literal filename pattern, see above
       "values.template.yaml overwrites values.yaml — name it values.${environment}.template.yaml"
     ).toBe(false);
 
@@ -128,7 +132,12 @@ describe("charts/deed-poll-web", () => {
     for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
       const contents = readFileSync(path.join(CHART_DIR, template), "utf8");
 
+      // The chart file contains this text literally. `IMAGE_NAME` and `SERVICE_FQDN` are exported by
+      // `helmInstall` and substituted by the pipeline, so the assertion is that the placeholder is still
+      // there for it to substitute — interpolating here would assert the opposite.
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: literal pipeline placeholder, see above
       expect(contents).toContain("image: ${IMAGE_NAME}");
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: as above — a literal pipeline placeholder.
       expect(contents).toContain("ingressHost: ${SERVICE_FQDN}");
     }
   });
@@ -141,6 +150,10 @@ describe("charts/deed-poll-web", () => {
     for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
       const environment = readValues(template).nodejs.environment;
 
+      // The expected value is literal — the chart holds `https://${SERVICE_FQDN}` for the pipeline to
+      // substitute. The `${template}` in the failure message on the same line is a real interpolation,
+      // which is why the rule cannot tell the two apart and has to be suppressed rather than satisfied.
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: literal pipeline placeholder, see above
       expect(environment?.WEB_PUBLIC_URL, `${template} lets the request decide the payment return origin`).toBe("https://${SERVICE_FQDN}");
     }
   });
