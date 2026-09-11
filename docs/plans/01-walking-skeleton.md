@@ -21,7 +21,7 @@ Breadth comes in plan 02, where the work is repetitive and safe to grind through
 | What | Where |
 |---|---|
 | Reverse-engineered spec: 25 pages, 43 fields, 11 routing edges, exact field names/hints/validation | `.business_context/MoJ_forms/journey-map.md` §4–§6 |
-| The prototype being ported (NestJS, PARITY 138/138) | `deed_poll_public_web/src/` |
+| The prototype being ported (NestJS, PARITY 138/138) | **removed 2026-09-11 once it had served its purpose — in git history, last touched in `a157387`.** Four outstanding criteria below (NAT-5, D3, D5, D7) say "Passed in the prototype"; that evidence is now a `git show` away rather than a directory |
 | Why the prototype is shaped as it is; decisions not to relitigate | `deed_poll_public_web/DECISIONS.md` |
 | Conformance harness (HTTP-based, implementation-agnostic) | `test/conformance/` — see the note in Task 1 on why it is not under `e2e-tests/` |
 | Page/controller/template conventions, Welsh, validation, a11y | `.claude/rules/frontend.md` |

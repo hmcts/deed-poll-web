@@ -1,7 +1,7 @@
 /**
  * Derives the British Nationality Act 1981 section from facts the applicant can actually answer.
  *
- * Ported from `deed_poll_public_web/src/journey/citizenship-derivation.service.ts`, which replaced
+ * Ported from the NestJS prototype's `src/journey/citizenship-derivation.service.ts`, which replaced
  * the captured `/ajnationalityact` section picker. Asking a member of the public to self-classify
  * under the Act is the highest-risk comprehension point in the service
  * (`.business_context/MoJ_forms/journey-map.md` §6), and the redesign acceptance criteria NAT-1..NAT-8
@@ -24,6 +24,9 @@
  * them into the "how we worked this out" explanation, so a derived answer is explained in the
  * applicant's language. The prototype returned HTML strings from the service, which put
  * citizen-facing English inside a lib.
+ *
+ * <p>The prototype was `deed_poll_public_web/` in this repo until it was removed as served; it is in git
+ * history, and `docs/plans/01-walking-skeleton.md` records what was ported from it and why.
  */
 import type { Answers, JourneyState } from "./answer-store.js";
 import { type CountryCategory, categoriseCountry } from "./countries.js";

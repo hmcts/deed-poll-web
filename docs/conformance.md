@@ -89,10 +89,10 @@ would break that path and require editing the harness.
 
 More fundamentally, it measures the **specification**, not this implementation. It never imports
 application code — it reaches its target purely over HTTP via `HARNESS_BASE_URL`, so the same
-harness can score this app, the `deed_poll_public_web` NestJS prototype, or any future rebuild
-without modification. Do not couple it to this repo.
+harness can score this app or any future rebuild without modification. Do not couple it to this repo.
 
-Port convention: **3000** this app · **3100** fixture mode · **4000** `deed_poll_public_web`.
+Port convention: **3000** this app · **3100** fixture mode. (**4000** was the `deed_poll_public_web`
+NestJS prototype, removed once it had served its purpose; it is in git history.)
 
 ## It is deliberately not in the validation commands
 

@@ -99,7 +99,6 @@ async function main() {
     console.log('');
     console.log('  Nothing was measured. Start a target first:');
     console.log('    npm run fixtures                     # captures on :3100');
-    console.log('    (cd deed_poll_public_web && npm run dev)   # new service on :4000');
     console.log('    npm run dev                          # Express prototype on :3000');
     console.log('');
     console.log('  The spec parsers can be checked with no server at all:');

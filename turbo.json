@@ -1,6 +1,20 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": ["**/.env", "**/.env.*", "**/charts/**", "**/Dockerfile"],
+
+  // Every environment variable the application reads must be declared here, or Turborepo can serve a
+  // cached result produced under a different value. Biome enforces it — `lint/suspicious/noUndeclaredEnvVars`
+  // reads this file — so an undeclared `process.env.X` fails `yarn lint`, and `lint` is one of the six
+  // scripts `Jenkinsfile_CNP` fails the stage on.
+  //
+  // `globalEnv` puts the value in the cache key: changing it invalidates the cache, which is what you want
+  // for anything that can change a build or a test result.
+  "globalEnv": ["DEED_POLL_API_URL", "DEED_POLL_API_TIMEOUT_MS", "PAYMENT_REDIRECT_ORIGINS", "WEB_PUBLIC_URL"],
+
+  // `PORT` is passed through instead: `src/server.ts` reads it when the server starts, so it cannot change
+  // what a build or a test produces, and putting it in `globalEnv` would invalidate the cache on a purely
+  // local choice of port.
+  "globalPassThroughEnv": ["PORT"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

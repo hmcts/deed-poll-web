@@ -2,7 +2,7 @@
 # `deed-poll-api` — so the template's `postgres:18-alpine` went with `apps/postgres` and
 # `libs/postgres-prisma` rather than being left bound to 5432 for nothing. Nothing in this repo opened it:
 # `deed-poll-api`'s compose brings its own Postgres (published on 5433 precisely because something here
-# held 5432), and the tracked `deed_poll_public_web` prototype runs its own `deedpoll-pg` container. If
+# held 5432). The `deed_poll_public_web` prototype that ran its own `deedpoll-pg` container is gone. If
 # `deed-poll-admin` wants one for local work, it belongs in that repo's compose, which currently has none.
 #
 # A container from an earlier `yarn dev:up` outlives this change: `docker compose down --remove-orphans`.

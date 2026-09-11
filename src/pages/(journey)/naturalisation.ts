@@ -1,7 +1,7 @@
 import { createJourneyPage } from "../../journey/journey-page.js";
 
 // Not a captured page — the first of the factual questions that replace the `/ajnationalityact`
-// section picker (NAT-1). Copy is drafted from `deed_poll_public_web/src/journey/citizenship-questions.pages.ts`.
+// section picker (NAT-1). Copy is drafted from the NestJS prototype's `src/journey/citizenship-questions.pages.ts`.
 const en = {
   title: "Do you have a certificate of naturalisation or registration?",
   fields: {

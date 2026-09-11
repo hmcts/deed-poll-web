@@ -2,7 +2,7 @@
  * `/naturalisation` — does the applicant hold a certificate of naturalisation or registration?
  *
  * Not a captured page. The first of the factual questions that replace the `/ajnationalityact`
- * section picker (NAT-1), ported from `deed_poll_public_web/src/journey/citizenship-questions.pages.ts`.
+ * section picker (NAT-1), ported from the NestJS prototype's `src/journey/citizenship-questions.pages.ts`.
  *
  * Asked first because "yes" settles the section on its own, so an applicant who holds a certificate
  * is never asked where or when they were born.

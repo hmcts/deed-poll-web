@@ -119,8 +119,8 @@ Claude must follow these instructions strictly when contributing code. Rules and
 - **Linting**: Fix all Biome warnings (`yarn lint` or `yarn lint:fix`)
 - **Biome runs at the repo root, and after every edit.** `yarn lint:fix` includes `biome check --write .`
   over the whole tree, and `.claude/settings.json` runs it as a `PostToolUse` hook. The negations in
-  `biome.json`'s `files.includes` (`.business_context`, `deed_poll_public_web`, `docs`, `charts`, `test`,
-  `e2e-tests`, `templates`, `.devcontainer`, `.github`) are load-bearing rather than tidiness: without them
+  `biome.json`'s `files.includes` (`.business_context`, `docs`, `charts`, `test`, `e2e-tests`, `templates`,
+  `smoke-output`, `.devcontainer`, `.github`) are load-bearing rather than tidiness: without them
   one edit reformats the 57 captured HTML pages every parity and a11y score is measured against. Do not
   widen that list. Note also that each lib's own `lint` is `biome lint src/` — formatting errors in `libs/`
   surface only at the root

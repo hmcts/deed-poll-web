@@ -52,10 +52,6 @@ e2e-tests/*
 test/
 .business_context/
 
-# A separate NestJS prototype that happens to be tracked here. It is not part of this application, is not
-# in the Yarn workspace, and carries its own `node_modules`.
-deed_poll_public_web/
-
 # IDE
 .vscode/
 .idea/
