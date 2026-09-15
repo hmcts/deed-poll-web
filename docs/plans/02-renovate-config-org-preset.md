@@ -85,7 +85,7 @@ written here so nobody treats them as a regression.
 
 ### Task 1: Extend the org preset
 
-- [ ] In `.github/renovate.json`, change `"extends": ["config:recommended"]` to:
+- [x] In `.github/renovate.json`, change `"extends": ["config:recommended"]` to:
 
       ```json
       "extends": [
@@ -96,13 +96,20 @@ written here so nobody treats them as a regression.
 
       Preset first, per decision 2. **Change nothing else in the file** — not `automerge`, not `node`, not
       `regexManagers`, not `packageRules`, not `constraints`
-- [ ] Confirm the file is still valid JSON:
+
+      Done as a single-line array (`["local>hmcts/.github:renovate-config", "config:recommended"]`) because
+      Biome formats it that way; the entries and their order are as specified. `git diff --stat` is
+      `1 file changed, 1 insertion(+), 1 deletion(-)` — nothing else moved
+- [x] Confirm the file is still valid JSON:
       `node -e "JSON.parse(require('fs').readFileSync('.github/renovate.json','utf8')); console.log('valid')"`
-- [ ] Confirm nothing else was lost:
+      — printed `valid`
+- [x] Confirm nothing else was lost:
       `node -e "const c=require('./.github/renovate.json'); console.log(c.regexManagers.length, c.packageRules.length)"`
-      must print `2 5`, the counts on `master` before this change
-- [ ] Run the validation commands
-- [ ] Mark completed
+      must print `2 5`, the counts on `master` before this change — printed `2 5`, and the same command run
+      against `git show master:.github/renovate.json` also printed `2 5`
+- [x] Run the validation commands — `yarn lint` 8/8 tasks, no fixes applied; `yarn build` 8/8 tasks;
+      `yarn test` 14/14 tasks, 458 web tests and 124 cloud-native-platform tests passing, 0 failures
+- [x] Mark completed
 
 ### Task 2: Prove it passes the check the pipeline actually runs
 
