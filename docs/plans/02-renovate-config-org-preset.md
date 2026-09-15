@@ -1,0 +1,158 @@
+# Plan: Extend the mandatory HMCTS renovate preset
+
+## Overview
+
+This repo's **first master build has never succeeded**, and this is the only thing stopping it. Build #1
+(2026-09-14 18:12) failed inside `checkoutScm`, before any application code ran:
+
+```
++ grep -iq 'local>hmcts/.github:renovate-config' .github/renovate.json
++ echo 'Renovate config should extend local>hmcts/.github:renovate-config'
++ exit 1
+
+Please note Renovate config is now mandatory in every repo extending default org level config without using
+enabledManagers. This change is enforced from 23/09/2023
+```
+
+The check is a literal `grep` for the string `local>hmcts/.github:renovate-config` in
+`.github/renovate.json` or `renovate.json`. Our file extends `config:recommended` instead, so it fails.
+
+**The fix is one array entry.** It is written down as a plan rather than done ad hoc because adopting the
+org preset **changes Renovate's behaviour**, and that consequence deserves to be recorded rather than
+discovered next Monday morning.
+
+**Why this matters now.** `hmcts/deed-poll-infra` applied for the first time on 2026-09-15, so the AAT Key
+Vault, Postgres and Redis exist. The remaining gate on a first deployment is that no component has ever
+published an image or Helm chart — and a component's **first master build** is what publishes them.
+
+### Source material — read these, do not re-derive them
+
+| What | Where |
+|---|---|
+| The failing check itself | `warnAboutRenovateConfig.groovy` and `renovate-config-check.sh` in `hmcts/cnp-jenkins-library` |
+| **What the preset actually does** | `hmcts/.github`, `renovate-config.json` — read it, do not assume |
+| A repo of ours that already passes | `../deed-poll-infra/renovate.json` |
+| The sibling repo with the same failure and a drifted config | `../deed-poll-admin/.github/renovate.json` — see Task 3 |
+| CNP's own guidance | <https://hmcts.github.io/cloud-native-platform/guides/automated-dependency-updates.html> |
+
+### Decisions already taken — implement these, do not revisit
+
+1. **Add the preset; do not replace this file.** `deed-poll-infra`'s `renovate.json` is four lines because
+   Terraform needs nothing else. This repo's config carries deliberate, commented rules — the Node grouping,
+   the `@types/node` ceiling, never-automerge-a-major — and every one has a stated reason. **Keep them all.**
+2. **The preset goes first in `extends`.** Renovate merges in order and later entries win, so listing it
+   first keeps our own overrides authoritative. That is the intent: adopt the org baseline, keep our rules.
+3. **Keep `config:recommended` as well.** The preset extends `config:base`, which is the older name for
+   broadly the same thing; dropping `config:recommended` is a behaviour change this plan is not making.
+   Two overlapping presets are harmless — the check cares only that the org one is present.
+4. **Do not "fix" the `regexManagers` spelling in this task.** It is deprecated in favour of
+   `customManagers`, and `deed-poll-admin` already uses the newer form — but that is a separate concern with
+   its own risk, and Task 3 records it rather than doing it.
+
+### Two consequences of adopting the preset — expected, not defects
+
+Read `hmcts/.github`'s `renovate-config.json` before starting. Adopting it brings:
+
+- **A schedule.** `"schedule": "after 7am and before 11am every weekday"`. Renovate currently opens PRs
+  whenever it likes; afterwards it will only do so on weekday mornings. Also `"timezone": "Europe/London"`
+  and a `dependencies` label on every PR.
+- **A dependency dashboard issue** (`:dependencyDashboard`), which Renovate will open in this repo. That is
+  a new GitHub issue appearing by itself — expected.
+
+Neither is a reason not to do this: the preset is mandatory and the build cannot pass without it. They are
+written here so nobody treats them as a regression.
+
+### Constraints
+
+- **No application code, no test changes, no dependency upgrades.** This plan edits exactly one file.
+- **Valid JSON matters more than tidiness.** A malformed `renovate.json` fails the same build differently.
+- The check accepts `.github/renovate.json` **or** `renovate.json`. Ours is at `.github/renovate.json`;
+  leave it there and do not add a second one.
+
+## Validation Commands
+
+- `yarn lint`
+- `yarn build`
+- `yarn test`
+
+> Every task. **None of them reads `renovate.json`**, so this plan must not change their result — they are
+> the guard against a task straying beyond its scope, not proof the fix works. Take the baseline counts from
+> `master` before Task 1 and compare, rather than assuming a number.
+>
+> Proof the fix works is Task 2's `grep`, which is exactly what the pipeline runs.
+
+## Tasks
+
+### Task 1: Extend the org preset
+
+- [ ] In `.github/renovate.json`, change `"extends": ["config:recommended"]` to:
+
+      ```json
+      "extends": [
+        "local>hmcts/.github:renovate-config",
+        "config:recommended"
+      ]
+      ```
+
+      Preset first, per decision 2. **Change nothing else in the file** — not `automerge`, not `node`, not
+      `regexManagers`, not `packageRules`, not `constraints`
+- [ ] Confirm the file is still valid JSON:
+      `node -e "JSON.parse(require('fs').readFileSync('.github/renovate.json','utf8')); console.log('valid')"`
+- [ ] Confirm nothing else was lost:
+      `node -e "const c=require('./.github/renovate.json'); console.log(c.regexManagers.length, c.packageRules.length)"`
+      must print `2 5`, the counts on `master` before this change
+- [ ] Run the validation commands
+- [ ] Mark completed
+
+### Task 2: Prove it passes the check the pipeline actually runs
+
+- [ ] Run the pipeline's own test verbatim — this is the whole point of the plan:
+
+      ```bash
+      grep -iq 'local>hmcts/.github:renovate-config' .github/renovate.json && echo PASS || echo FAIL
+      ```
+
+      It must print `PASS`
+- [ ] Run the other branch of the same script, which decides *whether* the check applies:
+      `grep -iq enabledManagers .github/renovate.json && echo "skipped" || echo "check applies"`.
+      Expect **`check applies`** — we are passing the check, not opting out of it. If a task ever makes this
+      print `skipped`, it has taken the wrong route: `enabledManagers` narrows Renovate to named managers and
+      would silently stop most updates
+- [ ] Record in this plan that the fix is **unverified against a real build**, and that this is expected:
+      `build.hmcts.net` is behind Azure AD App Proxy and unreachable from the devcontainer, so triggering and
+      reading the master build is Steve's. **Do not attempt it**
+- [ ] Mark completed
+
+### Task 3: Record what was deliberately not changed
+
+No code changes. This task exists because the next reader of these two files will notice the difference and
+should not have to work out whether it is significant.
+
+- [ ] Append a short note to this plan comparing this file with
+      `../deed-poll-admin/.github/renovate.json`. Both have the same intent and the same two custom
+      managers, but they use **different Renovate API vintages**:
+
+      | | this repo | `deed-poll-admin` |
+      |---|---|---|
+      | managers key | `regexManagers` | `customManagers` (with `"customType": "regex"`) |
+      | file matching | `fileMatch` | `managerFilePatterns` |
+
+      `regexManagers`/`fileMatch` are the **deprecated** spellings. They still work, which is why this is a
+      note and not a task
+- [ ] State the risk of aligning them, so a future decision is informed rather than cosmetic: the newer
+      `managerFilePatterns` takes **regex-delimited** strings (`"/^\\.nvmrc$/"`) where `fileMatch` takes bare
+      ones (`"^\\.nvmrc$"`). Copying a pattern across without the delimiters silently matches nothing, and a
+      manager that matches nothing **fails open** — no error, just no Node updates. That is why it is not
+      being done inside a plan whose validation commands cannot detect it
+- [ ] Note that `packageRules` here references `"matchManagers": ["regex", "nvm"]`, so any future move to
+      `customManagers` must check whether `regex` is still the right manager name to match on
+- [ ] Mark completed
+
+## Deliberately not in this plan
+
+- **The ACR registry nagger.** It fails `deed-poll-api`, not this repo — this repo's Dockerfile and chart
+  already use `hmctsprod`. It has its own plan there.
+- **Migrating `regexManagers` to `customManagers`.** See Task 3 for why, and for the specific trap.
+- **Dropping `config:recommended`,** or otherwise tuning what the preset brings in. Decision 3.
+- **Reconciling the schedule or the dashboard issue.** Expected consequences, documented above.
+- **Triggering or verifying the master build.** Not possible from here.
