@@ -113,22 +113,40 @@ written here so nobody treats them as a regression.
 
 ### Task 2: Prove it passes the check the pipeline actually runs
 
-- [ ] Run the pipeline's own test verbatim — this is the whole point of the plan:
+- [x] Run the pipeline's own test verbatim — this is the whole point of the plan:
 
       ```bash
       grep -iq 'local>hmcts/.github:renovate-config' .github/renovate.json && echo PASS || echo FAIL
       ```
 
-      It must print `PASS`
-- [ ] Run the other branch of the same script, which decides *whether* the check applies:
+      It must print `PASS` — printed `PASS`
+- [x] Run the other branch of the same script, which decides *whether* the check applies:
       `grep -iq enabledManagers .github/renovate.json && echo "skipped" || echo "check applies"`.
       Expect **`check applies`** — we are passing the check, not opting out of it. If a task ever makes this
       print `skipped`, it has taken the wrong route: `enabledManagers` narrows Renovate to named managers and
-      would silently stop most updates
-- [ ] Record in this plan that the fix is **unverified against a real build**, and that this is expected:
+      would silently stop most updates — printed `check applies`
+- [x] Record in this plan that the fix is **unverified against a real build**, and that this is expected:
       `build.hmcts.net` is behind Azure AD App Proxy and unreachable from the devcontainer, so triggering and
-      reading the master build is Steve's. **Do not attempt it**
-- [ ] Mark completed
+      reading the master build is Steve's. **Do not attempt it** — recorded below, and not attempted
+- [x] Mark completed
+
+#### Verification status
+
+The fix is **verified against the check, unverified against a real build**, and that is the intended end
+state of this plan.
+
+- **Verified here.** Both branches of `renovate-config-check.sh` were run verbatim against
+  `.github/renovate.json` on this branch: the preset grep prints `PASS`, and the `enabledManagers` grep
+  prints `check applies` — so the check runs and we satisfy it rather than opting out. That grep pair *is*
+  the gate that failed build #1 inside `checkoutScm`; nothing else in that step reads this file.
+- **Not verified here.** No master build has run with this change. `build.hmcts.net` sits behind Azure AD
+  App Proxy and is unreachable from the devcontainer, so triggering the build and reading its log is Steve's
+  — deliberately **not attempted** from here. Until that build runs, "the first master build now gets past
+  `checkoutScm`" is an inference from the check's source, not an observation.
+- **The validation commands prove nothing about this fix.** `yarn lint` (8/8, no fixes applied),
+  `yarn build` (8/8) and `yarn test` (14/14 — 458 web, 124 cloud-native-platform, 0 failures) all pass and
+  none of them reads `renovate.json`. They are the guard against scope creep, as the Validation Commands
+  section says.
 
 ### Task 3: Record what was deliberately not changed
 
