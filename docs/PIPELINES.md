@@ -110,7 +110,11 @@ Three things worth knowing:
   rewritten and the image ships versions nothing pins. It also constrains `.dockerignore`, which is why
   `e2e-tests` is excluded by contents (`e2e-tests/*` plus `!e2e-tests/package.json`) rather than wholesale —
   it is a declared workspace, and a context missing it entirely fails the install with `YN0028`. Both halves
-  are pinned by `src/pipeline.test.ts`.
+  are pinned by `src/pipeline.test.ts`. Root and workspace build/dependency directories are also excluded
+  separately: ACR's legacy Docker builder does not match root `node_modules` with `**/node_modules`. If the
+  root install enters the context, Yarn sees its copied install-state file and can leave host-created
+  package links unresolved; the resulting image build then fails TypeScript module resolution despite a
+  successful `yarn install --immutable`.
 
 - **`yarn test:e2e` runs in no pipeline stage, and that is a deliberate limitation rather than an
   oversight.** The journey specs drive the in-memory `deed-poll-api` mock through its control endpoint on

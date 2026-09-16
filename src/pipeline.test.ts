@@ -126,8 +126,13 @@ describe("the image the pipeline builds", () => {
       .split("\n")
       .map((line) => line.trim());
 
-    for (const pattern of ["**/node_modules", "**/dist", "**/coverage", "**/*.test.ts", "**/.env"]) {
-      expect(ignored, `${pattern} has to be recursive, not root-anchored`).toContain(pattern);
+    for (const directory of ["node_modules", "dist", "build", "coverage", "test-results", "playwright-report", ".turbo"]) {
+      expect(ignored, `${directory} must be excluded at the context root`).toContain(directory);
+      expect(ignored, `${directory} must also be excluded inside workspaces`).toContain(`**/${directory}`);
+    }
+
+    for (const pattern of ["**/*.test.ts", "**/.env"]) {
+      expect(ignored, `${pattern} must remain recursive`).toContain(pattern);
     }
   });
 });
