@@ -17,12 +17,12 @@ One application. One image, one chart, one `Jenkinsfile_CNP` component:
 | Product / component | `deed-poll` / `web` |
 | Image | `hmctsprod.azurecr.io/deed-poll/web` — the **root** `Dockerfile`, built by `az acr build … .` |
 | Chart | [`charts/deed-poll-web/`](../charts/deed-poll-web) |
-| Base chart | HMCTS `nodejs` 3.2.1, from `oci://hmctsprod.azurecr.io/helm` |
+| Base chart | HMCTS `nodejs` 3.3.1, from `oci://hmctsprod.azurecr.io/helm` |
 | Port | 3000 |
 | Namespace | `deed-poll` |
 | Ingress host | `${SERVICE_FQDN}`, set by the pipeline. The team name does not appear in a hostname |
 | Vault | `deed-poll-${env}`, created by [`hmcts/deed-poll-infra`](https://github.com/hmcts/deed-poll-infra) |
-| Managed identity | `deed-poll-{env}-mi`, resolved from the chart's `aadIdentityName: deed-poll` |
+| Managed identity | `deed-poll-{env}-mi`, federated to `system:serviceaccount:deed-poll:deed-poll` |
 
 The template arrived with an umbrella chart over four subcharts (`web`, `api`, `crons`, `postgres`) plus a
 `postgresql` dependency. All of that is gone: the three template apps were deleted, the `web` subchart is
@@ -46,15 +46,21 @@ charts/deed-poll-web/
 
 Both overrides are named for their environment on purpose. `helmInstall` does
 `envsubst < values.template.yaml > values.yaml` — a file called `values.template.yaml` is rendered *over*
-the shared defaults rather than appended to them, which would drop the vault list, `aadIdentityName`,
-`applicationPort`, both probe paths and `redis.enabled: false` from every non-preview deploy. Each
-`values.${environment}.template.yaml` renders to its own `values.${environment}.yaml` and is appended after
-`values.yaml`. Prod has no override file yet, so it would deploy `values.yaml`'s placeholder
+the shared defaults rather than appended to them, which would drop the vault list, both workload-identity
+switches, `applicationPort`, both probe paths and `redis.enabled: false` from every non-preview deploy.
+Each `values.${environment}.template.yaml` renders to its own `values.${environment}.yaml` and is appended
+after `values.yaml`. Prod has no override file yet, so it would deploy `values.yaml`'s placeholder
 `deed-poll/web:latest`; add `values.prod.template.yaml` before enabling a prod deploy.
 
 `values.yaml` has to exist for `helmInstall` to run at all, so it carries everything shared: the port, the
 identity, the image default, the two probe paths and the three secrets. The two templates carry only what
 the pipeline substitutes, under a `# Don't modify below here` marker.
+
+The pod uses Azure workload identity rather than the retired AAD Pod Identity path. `useWorkloadIdentity`
+adds the workload-identity label and `saEnabled` selects the namespace-named `deed-poll` service account.
+The federated credential and service-account annotation are managed by
+[`hmcts/cnp-flux-config#47543`](https://github.com/hmcts/cnp-flux-config/pull/47543); the chart and Flux
+changes are both required before the Key Vault CSI mount can authenticate.
 
 ### The `redis` subchart, and why it is only in preview
 

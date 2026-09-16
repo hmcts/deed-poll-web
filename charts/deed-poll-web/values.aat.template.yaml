@@ -5,9 +5,9 @@
 # The name is load-bearing, and `values.template.yaml` is the wrong one. `helmInstall` in
 # `hmcts/cnp-jenkins-library` does `envsubst < values.template.yaml > values.yaml` — it renders that file
 # *over* `values.yaml` rather than layering on top of it, so a `values.template.yaml` holding only the two
-# pipeline-owned values would delete the vault list, `aadIdentityName`, `applicationPort`, both probe paths
-# and `redis.enabled: false` from every non-preview deploy. A `values.${environment}.template.yaml` renders
-# to its own `values.${environment}.yaml` and is *appended*, which is what an override file has to do.
+# pipeline-owned values would delete the vault list, both workload-identity switches, `applicationPort`,
+# both probe paths and `redis.enabled: false` from every non-preview deploy. A
+# `values.${environment}.template.yaml` renders to its own `values.${environment}.yaml` and is *appended*.
 # `apps/pcs/pcs-frontend` is named the same way. `src/deployment-chart.test.ts` asserts no
 # `values.template.yaml` comes back.
 #

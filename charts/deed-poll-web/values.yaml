@@ -14,9 +14,10 @@ redis:
 
 nodejs:
   applicationPort: 3000
-  # Resolves the `deed-poll-{env}-mi` managed identity the shared key vault module creates in
-  # `hmcts/deed-poll-infra`. That identity is how the pod reads the vault below.
-  aadIdentityName: deed-poll
+  # The Flux federated credential binds `system:serviceaccount:deed-poll:deed-poll` to the
+  # `deed-poll-{env}-mi` identity created by `hmcts/deed-poll-infra`.
+  useWorkloadIdentity: true
+  saEnabled: true
   ingressHost: deed-poll-web.{{ .Values.global.environment }}.platform.hmcts.net
   image: 'hmctsprod.azurecr.io/deed-poll/web:latest'
   # `src/app.ts` mounts `healthcheck()`, which answers on these two paths.

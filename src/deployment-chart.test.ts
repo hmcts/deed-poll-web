@@ -41,6 +41,14 @@ describe("charts/deed-poll-web", () => {
     }
   });
 
+  it("should run as the service account bound to the deed-poll workload identity", () => {
+    const nodejs = readValues("values.yaml").nodejs;
+
+    expect(nodejs.useWorkloadIdentity).toBe(true);
+    expect(nodejs.saEnabled).toBe(true);
+    expect(nodejs.aadIdentityName).toBeUndefined();
+  });
+
   it("should resolve the chart from the path the application reads it from", () => {
     // The path below is a private const in `src/app.ts`, so this file can only recompute it — and a test
     // that recomputes a path asserts nothing about the application. Reading it out of the source is what
@@ -67,10 +75,11 @@ describe("charts/deed-poll-web", () => {
   it("should override values.yaml from per-environment templates, which helmInstall appends rather than renders over it", () => {
     // `helmInstall` in `hmcts/cnp-jenkins-library` does `envsubst < values.template.yaml > values.yaml`,
     // so a file with that exact name *replaces* the shared defaults instead of layering on them: the vault
-    // list, `aadIdentityName`, `applicationPort`, both probe paths and `redis.enabled: false` would all be
-    // gone from every non-preview deploy. No mounted secrets means `getPropertiesVolumeSecrets` returns an
-    // empty alias map without throwing, `REDIS_URL` falls back to `config/default.json`'s localhost and the
-    // pod crash-loops — and `redis.enabled` going missing enables the ephemeral subchart in AAT and prod.
+    // list, both workload-identity switches, `applicationPort`, both probe paths and
+    // `redis.enabled: false` would all be gone from every non-preview deploy. No mounted secrets means
+    // `getPropertiesVolumeSecrets` returns an empty alias map without throwing, `REDIS_URL` falls back to
+    // `config/default.json`'s localhost and the pod crash-loops — and `redis.enabled` going missing enables
+    // the ephemeral subchart in AAT and prod.
     // A `values.${environment}.template.yaml` renders to its own file and is appended, which is the shape
     // every override here has to keep. This fails only on a real Jenkins run, hence the test.
     expect(
@@ -163,6 +172,7 @@ describe("charts/deed-poll-web", () => {
 
     // Redis survives the collapse deliberately: a preview environment needs a cache of its own.
     expect(chart.dependencies.map(({ name }) => name)).toEqual(["nodejs", "redis"]);
+    expect(chart.dependencies.find(({ name }) => name === "nodejs")?.version).toBe("3.3.1");
     // A `file://` dependency on a directory that no longer exists fails `helm dependency build`.
     expect(chart.dependencies.every(({ repository }) => !repository.startsWith("file://"))).toBe(true);
   });
@@ -184,6 +194,9 @@ function readValues(file: string): Values {
 interface Values {
   global?: { environment?: string };
   nodejs: {
+    aadIdentityName?: string;
+    useWorkloadIdentity?: boolean;
+    saEnabled?: boolean;
     readinessPath?: string;
     livenessPath?: string;
     environment?: Record<string, string>;
@@ -200,5 +213,5 @@ interface Values {
 }
 
 interface Chart {
-  dependencies: { name: string; repository: string }[];
+  dependencies: { name: string; version: string; repository: string }[];
 }
