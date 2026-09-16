@@ -29,4 +29,33 @@ def component = "web"
 // There is no `Jenkinsfile_nightly`, also deliberately — a nightly is a separate pipeline with its own
 // security and cross-browser stages, and adding one that has never run lands two untested things at once.
 withPipeline(type, product, component) {
+  afterSuccess('checkout') {
+    withAcrClient('nonprod') {
+      def repositoryExists = sh(
+        script: '''
+          registry="${TEAM_CONTAINER_REGISTRY:-$REGISTRY_NAME}"
+          env AZURE_CONFIG_DIR="/opt/jenkins/.azure-${DEPLOYMENT_ENVIRONMENT}" \
+            az acr repository show \
+              --name "$registry" \
+              --subscription "$REGISTRY_SUBSCRIPTION" \
+              --repository deed-poll/web >/dev/null 2>&1
+        ''',
+        returnStatus: true
+      ) == 0
+
+      if (!repositoryExists) {
+        sh '''
+          registry="${TEAM_CONTAINER_REGISTRY:-$REGISTRY_NAME}"
+          env AZURE_CONFIG_DIR="/opt/jenkins/.azure-${DEPLOYMENT_ENVIRONMENT}" \
+            az acr import \
+              --force \
+              --name "$registry" \
+              --resource-group "$REGISTRY_RESOURCE_GROUP" \
+              --subscription "$REGISTRY_SUBSCRIPTION" \
+              --source hmctsprod.azurecr.io/base/node:22-alpine \
+              --image deed-poll/web:bootstrap
+        '''
+      }
+    }
+  }
 }

@@ -33,6 +33,19 @@ describe("Jenkinsfile_CNP", () => {
     // `charts/${product}-${component}/values.yaml` before it applies any template.
     expect(read(path.join("charts", `${PRODUCT}-${COMPONENT}`, "values.yaml"))).toContain("nodejs:");
   });
+
+  it("should bootstrap the image repository before the shared library queries its tags", () => {
+    // Infrastructure 2.4.4 calls `az acr repository show-tags` before the first image build. Its intended
+    // catch does not recover when Azure reports that a new repository does not exist, so the first build
+    // needs one harmless tag to get as far as the real container build.
+    const jenkinsfile = read("Jenkinsfile_CNP");
+    const checkoutCallback = jenkinsfile.split("afterSuccess('checkout')")[1]?.split("\n  }")[0] ?? "";
+
+    expect(checkoutCallback).toContain("az acr repository show");
+    expect(checkoutCallback).toContain("returnStatus: true");
+    expect(checkoutCallback).toContain("az acr import");
+    expect(checkoutCallback).toContain("--image deed-poll/web:bootstrap");
+  });
 });
 
 describe("the image the pipeline builds", () => {
