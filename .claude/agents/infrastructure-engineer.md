@@ -53,7 +53,7 @@ One component. Product `deed-poll`, component `web`.
 # charts/deed-poll-web/Chart.yaml — no `file://` dependencies, no umbrella
 dependencies:
   - name: nodejs
-    version: 3.2.1
+    version: 3.3.1
     repository: 'oci://hmctsprod.azurecr.io/helm'
   - name: redis            # preview only — see below
     version: 27.0.18
@@ -65,7 +65,8 @@ dependencies:
 # charts/deed-poll-web/values.yaml — the defaults every environment shares
 nodejs:
   applicationPort: 3000
-  aadIdentityName: deed-poll
+  useWorkloadIdentity: true
+  saEnabled: true
   image: 'hmctsprod.azurecr.io/deed-poll/web:latest'
   readinessPath: /health/readiness
   livenessPath: /health/liveness
