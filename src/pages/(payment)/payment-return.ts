@@ -13,13 +13,30 @@
  *     until the API's own callback says otherwise. Coming back later, or reloading this URL a day
  *     later, asks the same question again and gets the current answer.
  */
-import { getJourney } from "@hmcts/deed-poll-journey";
+import { getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
+import { clearPaymentBinding, readPaymentBinding, restoreBoundApplication } from "../../payment/payment-binding.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
 import { paymentOutcome } from "../../payment/payment-status.js";
 
 export const GET: RequestHandler = async (req, res) => {
-  const outcome = await paymentOutcome(getJourney(req.session));
+  const state = getJourney(req.session);
+
+  // The session idles out at 24 minutes and a GOV.UK Pay session lasts 90, so an applicant can easily
+  // return to a journey that has forgotten what they were paying for. The binding cookie outlives it and
+  // is read only here — see `payment-binding.ts` for why it restores the id and the reference and nothing
+  // else.
+  if (!isSubmitted(state)) {
+    const boundApplicationId = readPaymentBinding(req);
+    if (boundApplicationId !== null) await restoreBoundApplication(state, boundApplicationId);
+  }
+
+  const outcome = await paymentOutcome(state);
+
+  // Spent once the API says the money is in: there is nothing left for a later visit to resolve, and a
+  // binding that outlives its purpose is one more thing sitting in a shared browser. `not-paid` keeps it,
+  // because another attempt against the same application is allowed.
+  if (outcome === "paid") clearPaymentBinding(res);
 
   res.redirect(pageForOutcome(outcome));
 };

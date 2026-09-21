@@ -18,10 +18,11 @@
  * payment.
  */
 import type { ApiErrorKind } from "@hmcts/deed-poll-api-client";
-import { CHECK_ANSWERS_PATH, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
+import { CHECK_ANSWERS_PATH, getJourney, isSubmitted, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { RequestHandler, Response } from "express";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { type FeeOutcome, feeToPay, startPayment } from "../../payment/pay-for-application.js";
+import { setPaymentBinding } from "../../payment/payment-binding.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
 import { FEE_PATH, PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
 import { paymentOutcome, resetPaymentChecks } from "../../payment/payment-status.js";
@@ -117,6 +118,10 @@ export const POST: RequestHandler = async (req, res) => {
     case "redirect":
       // A new attempt gets the holding page's full allowance of checks back.
       resetPaymentChecks(state);
+      // Set as the applicant leaves, because this is the last request before the session's 24 minutes
+      // start running out against GOV.UK Pay's 90. `isSubmitted` holds here — `startPayment` answers
+      // `not-submitted` otherwise — and narrowing it is what gives us the id.
+      if (isSubmitted(state)) setPaymentBinding(res, state.applicationId);
       // 303 so the browser leaves with a GET, and so a reload of this page cannot start a second
       // payment against an application that is already at the card page.
       res.redirect(303, outcome.nextUrl);
