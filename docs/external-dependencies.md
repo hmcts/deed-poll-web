@@ -13,14 +13,59 @@ Jenkins cutover, and both are still owed:
 
 - **Registering `deed_poll_web` with S2S** — `openapi.yaml` requires a `ServiceAuthorization` header on
   every operation. **The code half is done** (2026-09-21): the adapter sends the header whenever a token
-  provider is configured, and `src/api/service-auth-token.ts` leases one. What is still owed is external
-  and cannot be written here — an S2S microservice name registered with `service-auth-provider-api` for
-  `deed-poll-web` **itself**, which is a **different** credential from the one `deed-poll-api` needs for
-  Fees & Pay. Until it exists the app runs with no provider and no header, which only the in-memory mock
-  accepts. It cannot be closed with a static token in an environment variable.
+  provider is configured, and `src/api/service-auth-token.ts` leases one. **The registration is raised as
+  a draft** — see "How S2S registration actually works" below, because the route was unknown until
+  2026-09-21 and three plausible-looking repos are the wrong answer. Until it merges the app runs with no
+  provider and no header, which only the in-memory mock accepts. It cannot be closed with a static token in
+  an environment variable.
 - **The S2S variables set in the chart** — in this repo, so not external, but listed here because the
   provider is absent unless all three are set, and nothing yet fails startup when they are missing. See
   the environment table below and plan `fees-and-pay-2-web-cutover.md` Task 5.
+
+## How S2S registration actually works
+
+Recorded because this file called it an unidentified path for weeks, and because the three places a
+reasonable person looks first are all the wrong answer.
+
+**It is a pull request to [`hmcts/service-auth-provider-app`](https://github.com/hmcts/service-auth-provider-app),
+which we raise ourselves** — not a ticket to IDAM. Specifically `charts/rpe-service-auth-provider/values.yaml`,
+plus a bump to the **last** digit of that chart's `Chart.yaml` version (`0.3.138` → `0.3.139`, despite the
+README saying "minor"):
+
+```yaml
+      - name: microservicekey-deed-poll-web     # kebab-case
+        alias: microserviceKeys.deed_poll_web   # snake_case
+```
+
+Where it is **not**:
+
+| Looks right | Why it is not |
+|---|---|
+| `platops/idam-access-config` | Its `services.yaml` is IDAM **OAuth2 clients** — `client_id`, `redirect_uris`. No TOTP secret, no S2S in the model. This is what `#993` registered for `deed-poll-admin` |
+| `cnp-flux-config` `apps/rpe/rpe-service-auth-provider/` | Carries only an image tag and replica count |
+| A match for a microservice name anywhere in flux | Those are **consumers** allowlisting trusted callers — a different change, e.g. the RAS allowlist |
+| `hmcts/rpe-service-auth-provider` | Does not exist. The repo is `service-auth-provider-app` |
+
+**The ordering is the trap.** The secret must be in *every* `s2s-{env}` vault **before** the PR is raised:
+the PR template asks you to attest to it, and a merge publishes the chart and **auto-deploys to AAT and
+production**. An entry whose vault secret is missing points the pod every CFT service authenticates through
+at a secret that is not there.
+
+**Do not run `./bin/set-secret-in-all-vaults` from this devcontainer.** It generates each secret with
+`python3`, which is not installed, and it discards output and checks no exit codes — so it writes **empty**
+secrets to all six vaults and says nothing. Replicate it instead: `head -c 10 /dev/urandom | base32` gives
+exactly the 16-character unpadded BASE32 value, one per environment *and* per microservice, then
+`az keyvault secret set … -o none` — without `-o none`, `az` echoes the secret into its own output.
+
+**State as at 2026-09-21:** [`service-auth-provider-app#1140`](https://github.com/hmcts/service-auth-provider-app/pull/1140)
+registers `deed_poll_web` **and** `deed_poll_api`, following `#1118`'s `pt_frontend`/`pt_api` precedent. It
+is a **draft**, and will stay one until somebody with production access acts: `s2s-prod` is not visible from
+any of our 40 subscriptions, so the two production secrets cannot be written here. The other five vaults —
+`sandbox`, `demo`, `aat`, `perftest`, `ithc` — hold both secrets already, verified.
+
+Afterwards the secret is copied into the product's own vault by Terraform, which is `deed-poll-infra` work:
+a `data.azurerm_key_vault_secret` against `s2s-${var.env}` in resource group
+`rpe-service-auth-provider-${var.env}`.
 
 ## Fees & Pay (Ways2Pay card payments)
 
@@ -29,7 +74,7 @@ Source for all of it: [`apps/payment/docs/how-to/integrate-from-a-service.md`](.
 
 | # | Item | Owner | Notes |
 |---|---|---|---|
-| 1 | S2S microservice name registered with `service-auth-provider-api` | IDAM / S2S team | Needed before any payment call authenticates |
+| 1 | S2S microservice name registered with `service-auth-provider-api` | **Us**, by PR — not the IDAM team | **Raised 2026-09-21 as `service-auth-provider-app#1140`**, which registers `deed_poll_api` *and* `deed_poll_web`. Draft until the production secrets exist. Needed before any payment call authenticates. See "How S2S registration actually works" above — the owner column said IDAM for weeks and that was the reason this sat unstarted |
 | 2 | S2S name added to `trusted.s2s.service.names` in `ccpay-payment-app` | PR to `hmcts/ccpay-payment-app` | Also `TRUSTED_S2S_SERVICE_NAMES` in `charts/payment-api/values.yaml`, and bump `Chart.yaml` |
 | 3 | S2S name added to **each environment's** Flux config | PR to `hmcts/cnp-flux-config` | The Flux value **replaces** the application default rather than extending it, and the per-environment lists are already out of step with each other. A caller trusted in AAT can be rejected in demo. Check every environment you deploy to, not the application default |
 | 4 | GOV.UK Pay service account created | F&P Service Manager / PO | Name format `"HMCTS <Service Name>"`; WorldPay provider; Apple/Google Pay on |
@@ -81,7 +126,7 @@ None of this blocks this app, which only consumes `deed-poll-api`'s own contract
 | Reference numbers | Assumed generated by the API in the format `KBDP{year}-{serial}`. The format is load-bearing — a second *implementation* of the counter is safe, a second *format* is not |
 | Application state on submit | Open: does an application become `Received` on submit, or only once paid? This app renders no confirmation for an unpaid application, which assumes the latter |
 | Documents | Assumed to go through the API to CDAM on the decentralised path, matching the sister repo's decision. This app uploads to the API, never to CDAM directly |
-| **Authenticating this app to the API** | **Code done 2026-09-21; the registration is not.** `openapi.yaml` requires a `ServiceAuthorization` header on every operation, because every one of them stores or returns an applicant's full personal data, allocates a legal reference or starts a payment. The adapter now sends it: `src/api/service-auth-token.ts` leases a token per expiry rather than holding a static secret, caches it, collapses concurrent refreshes, and returns a classified `auth` failure instead of throwing. **What remains is outside this repo** — the S2S microservice name for `deed-poll-web` itself (item 1 above covers `deed-poll-api`, not this app) and the chart variables that carry it. Until both land the provider is absent and the header omitted, which only the in-repo mock accepts. Do not close this by putting a static token in an environment variable |
+| **Authenticating this app to the API** | **Code done 2026-09-21; registration raised as a draft the same day.** `openapi.yaml` requires a `ServiceAuthorization` header on every operation, because every one of them stores or returns an applicant's full personal data, allocates a legal reference or starts a payment. The adapter now sends it: `src/api/service-auth-token.ts` leases a token per expiry rather than holding a static secret, caches it, collapses concurrent refreshes, and returns a classified `auth` failure instead of throwing. **Two things remain.** `service-auth-provider-app#1140` must merge — it is a draft pending the production secrets, see "How S2S registration actually works" above — and the `S2S_*` variables must be set in the chart. Until both land the provider is absent and the header omitted, which only the in-repo mock accepts. Do not close this by putting a static token in an environment variable |
 | Application ids | Must be unguessable — the contract now says so. `GET /applications/{id}` returns the applicant's personal data, so a sequential id would make the store enumerable to any caller holding a token |
 
 ### Until it exists: the mock
