@@ -941,6 +941,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@noble/hashes@npm:2.4.0":
+  version: 2.4.0
+  resolution: "@noble/hashes@npm:2.4.0"
+  checksum: 10c0/f5820a38c52886073a69722a030688ad188bbacb822d01554545371259961c2b916266c57c013c2ce5a0d78aec977142fc68fd2a79be4c97b0644fcee9bb35f6
+  languageName: node
+  linkType: hard
+
 "@noble/hashes@npm:^1.1.5":
   version: 1.8.0
   resolution: "@noble/hashes@npm:1.8.0"
@@ -3558,6 +3565,7 @@ __metadata:
     js-yaml: "npm:4.3.2"
     multer: "npm:2.3.0"
     nunjucks: "npm:3.2.4"
+    otpauth: "npm:9.5.2"
     redis: "npm:6.0.0"
     sass: "npm:1.102.0"
     supertest: "npm:7.2.2"
@@ -5422,6 +5430,15 @@ __metadata:
     is-inside-container: "npm:^1.0.0"
     wsl-utils: "npm:^0.1.0"
   checksum: 10c0/5a36d0c1fd2f74ce553beb427ca8b8494b623fc22c6132d0c1688f246a375e24584ea0b44c67133d9ab774fa69be8e12fbe1ff12504b1142bd960fb09671948f
+  languageName: node
+  linkType: hard
+
+"otpauth@npm:9.5.2":
+  version: 9.5.2
+  resolution: "otpauth@npm:9.5.2"
+  dependencies:
+    "@noble/hashes": "npm:2.4.0"
+  checksum: 10c0/74ac9b5ed11d0f48939ba6d4a93f2a8d061717555d194a46cf4d94f6d62277891c66c4afbf185eb22bcd957afd7c4c8b0b9d425f9149f44fa1dbd3bb12721240
   languageName: node
   linkType: hard
 

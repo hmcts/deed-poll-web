@@ -54,6 +54,9 @@ const en = {
     unavailable: "We could not reach the payment service. Try again in a few minutes. Your application has been sent and is waiting for payment.",
     timeout: "The payment service did not respond in time. Try again in a few minutes. Your application has been sent and is waiting for payment.",
     "invalid-response": "We could not start your payment because of a technical problem. Try again in a few minutes. Your application has been sent.",
+    // This service could not authenticate itself to the API. Nothing about permission or signing in:
+    // the applicant is anonymous, and no action of theirs can affect it.
+    auth: "We could not start your payment because of a technical problem. Try again in a few minutes. Your application has been sent and is waiting for payment.",
     unknown: "We could not start your payment. Try again in a few minutes. Your application has been sent and is waiting for payment."
   } satisfies Record<ApiErrorKind, string>
 };
@@ -72,6 +75,7 @@ const cy: typeof en = {
     unavailable: "Ni allem gysylltu â'r gwasanaeth talu. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
     timeout: "Ni ymatebodd y gwasanaeth talu mewn pryd. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
     "invalid-response": "Ni allem ddechrau eich taliad oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon.",
+    auth: "Ni allem ddechrau eich taliad oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
     unknown: "Ni allem ddechrau eich taliad. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad."
   } satisfies Record<ApiErrorKind, string>
 };
