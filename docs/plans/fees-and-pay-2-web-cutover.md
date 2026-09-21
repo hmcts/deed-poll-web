@@ -216,17 +216,42 @@ Do not use `yarn dev` in the shared devcontainer; follow `CLAUDE.md` and start t
 
 ## Task 3: Harden the external redirect boundary
 
-- [ ] Validate `nextUrl` as an absolute HTTPS URL whose origin is in `PAYMENT_REDIRECT_ORIGINS`; permit the
-      explicit local HTTP mock origin only outside production
-- [ ] Refuse an unapproved destination as `invalid-response` and render the existing technical-failure path
-      rather than redirecting
-- [ ] Keep the return URL free of references, amounts and statuses and sourced from `WEB_PUBLIC_URL` in
-      deployed environments
-- [ ] Confirm CSP `form-action`/navigation policy permits every approved lower and production GOV.UK Pay
-      origin and no wildcard
-- [ ] Add unit and Playwright coverage for allowed redirect, wrong scheme, lookalike hostname, path-bearing
-      configured origin, malformed URL and unapproved origin
+- [x] Validate `nextUrl` as an absolute HTTPS URL whose origin is in `PAYMENT_REDIRECT_ORIGINS`; permit the
+      explicit local HTTP mock origin only outside production — `approvePaymentRedirect` in
+      `src/payment/payment-origins.ts`, enforced in `startPayment` before the `303` is written
+- [x] Refuse an unapproved destination as `invalid-response` and render the existing technical-failure path
+      rather than redirecting — the page's existing `failed` branch already keeps the applicant on `/pay`
+      with a retry, so no page change was needed
+- [x] Keep the return URL free of references, amounts and statuses and sourced from `WEB_PUBLIC_URL` in
+      deployed environments — **verified, not changed.** `return-url.ts` already did all three and
+      `return-url.test.ts` already pinned all three
+- [x] Confirm CSP `form-action`/navigation policy permits every approved lower and production GOV.UK Pay
+      origin and no wildcard — **with one caveat, below.** A wildcard can no longer reach either consumer,
+      and the `app.ts` wiring is now pinned
+- [~] Add unit and Playwright coverage for allowed redirect, wrong scheme, lookalike hostname, path-bearing
+      configured origin, malformed URL and unapproved origin — **unit coverage done for all six** (21 new
+      tests, plus subdomain, non-default port, `javascript:`, relative and empty). **Playwright not done**
 - [ ] Mark completed
+
+**Partially done 2026-09-21.** 1,181 unit tests pass, up from 1,160. Three things a later reader needs:
+
+1. **A wildcard was silently accepted, and that was the real find.** `https://*.payments.service.gov.uk`
+   is a **legal CSP source expression**, and `*` is a legal hostname character, so `new URL()` parsed it
+   and handed back an origin. The two consumers of the list then disagreed in the worst direction: the
+   CSP would have permitted the whole subtree while the server-side check compared origins literally and
+   permitted nothing — payment broken, with a log naming an origin that looks entirely correct. A
+   wildcard host is now dropped at the single point both consumers read, with a message saying so at boot.
+2. **"Permits every approved GOV.UK Pay origin" cannot actually be confirmed yet**, and ticking it would
+   be false comfort. Nobody has told us the origins: they are item 12 of
+   `docs/external-dependencies.md`, owned per environment by the Fees & Pay team, and the chart sets
+   `PAYMENT_REDIRECT_ORIGINS` nowhere. What *is* confirmed is the mechanism — several origins are carried
+   through, `'self'` is kept, a wildcard cannot get in, and `app.ts` demonstrably passes the list to
+   helmet.
+3. **Why Playwright was left.** For a *refusal* a browser proves nothing the unit tests do not: the server
+   never issues the redirect, so there is no navigation to observe. The browser-only failure in this area
+   is the CSP blocking an **allowed** hand-over, which the existing payment journey spec already walks.
+   Driving the six refusals through a browser would need six new mock scenarios returning bad `next_url`s.
+   Worth doing when the real contract lands and the mock is rebuilt from it (Task 2), not before.
 
 ## Task 4: Reconcile real payment behaviour with the pages
 
