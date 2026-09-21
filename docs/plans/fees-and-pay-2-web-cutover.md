@@ -1,0 +1,282 @@
+# Fees & Pay 2 — cut the citizen web journey over to the real API
+
+## Overview
+
+Replace the in-memory `deed-poll-api` mock as the deployed payment dependency while preserving the browser
+journey already built in plan 01: show the API-resolved fee, redirect to GOV.UK Pay, return without trusting
+query parameters, hold while status is unresolved, allow retry after an unpaid terminal outcome, and show
+confirmation only after the API says payment succeeded.
+
+This is not a direct Fees & Pay integration. The backend plan
+[`deed-poll-api/docs/plans/fees-and-pay-1-ways-to-pay-card.md`](../../../deed-poll-api/docs/plans/fees-and-pay-1-ways-to-pay-card.md)
+owns Fee Register, Ways2Pay, GOV.UK Pay credentials, payment references, callbacks and reconciliation. This
+repo owns the anonymous applicant's browser and authenticates only to `deed-poll-api`.
+
+## Dependencies
+
+Do not start the deployed cutover until the backend plan has:
+
+- published the `/citizen/**` OpenAPI contract;
+- accepted and secured the exact registered `deed_poll_web` inbound S2S name;
+- implemented draft, submit, fee, create-payment and payment-status operations;
+- supplied deterministic WireMock/mock fixtures for success, pending, terminal failure, retry and outage;
+- confirmed the real API ingress/internal URL and the GOV.UK Pay redirect origins per environment.
+
+Local contract-client work may start earlier against a pinned published draft, but it must not invent shapes
+that the API has not accepted.
+
+## Execution order — what can run before the API plan completes
+
+This plan does not need to wait untouched for the whole backend plan, but it cannot run straight through.
+Execute it in three phases and stop at each dependency boundary.
+
+### Phase A: independent web foundations
+
+These items can proceed while the API plan is still closing its stop gates:
+
+- Task 0: register `deed_poll_web` with S2S and decide the payment-return application binding. Contract
+  reconciliation itself waits for the API draft
+- Task 1: build and unit-test the S2S token provider. Its HTTP integration test may use a local lease stub
+- Task 3: centralise and harden redirect-origin validation and CSP against the existing mock
+- Task 5: prepare chart variables, secret aliases and production startup validation, without switching the
+  deployed API URL
+- Keep the existing browser journey and mock-based E2E suite green throughout
+
+Phase A must not change the deployed service from the mock to the real API, claim compatibility with an
+unpublished API shape, or add a temporary second contract.
+
+### Phase B: stable-contract integration
+
+Start this phase only when `deed-poll-api` has committed a reviewed
+`docs/openapi/deed-poll-api.json` covering the citizen application, fee and payment operations.
+
+- Finish Task 0 by vendoring that document and recording its source commit
+- Run Task 2 against the pinned document: update paths, wire schemas, error mapping and the local mock
+- Run the contract-facing parts of Task 4 against the API's deterministic WireMock fixtures
+
+If the API document changes incompatibly, update the pinned source commit and adapter in one reviewed change.
+Do not make the web client accept both old and new shapes to bridge an unfinished backend.
+
+### Phase C: real API cutover
+
+Start this phase only when the backend plan has implemented and tested fee resolution, Service Request
+creation, card attempts, persisted status, callbacks and reconciliation in a deployable environment.
+
+- Finish Task 4 against the running API
+- Complete Task 5 by setting the real `DEED_POLL_API_URL`
+- Run Task 6, including AAT GOV.UK Pay sandbox evidence
+
+The production cutover is blocked until Phase C. Completing Phase A or Phase B does not make the payment
+integration deployable.
+
+### Source material — read these, do not re-derive them
+
+| What | Where |
+|---|---|
+| Existing browser flow | `src/payment/`, `src/pages/(payment)/` |
+| Existing consumer adapter and mock | `libs/deed-poll-api-client/` |
+| Existing end-to-end journeys | `e2e-tests/tests/deed-poll/` |
+| Current architectural decisions | `CLAUDE.md`, `docs/ARCHITECTURE.md` |
+| Backend implementation plan | `../deed-poll-api/docs/plans/fees-and-pay-1-ways-to-pay-card.md` |
+| GOV.UK Pay hand-off behaviour | `../apps/payment/docs/how-to/integrate-from-a-service.md` |
+| Node S2S precedent | `../apps/nfdiv/nfdiv-frontend/src/main/app/auth/service/get-service-auth-token.ts` |
+
+## Decisions taken — implement these, do not revisit
+
+1. **No direct Payment App client in this repo.** No fee code, fee amount configuration, `hmcts_org_id`,
+   Payment App URL, GOV.UK Pay key, payment S2S identity or callback consumer belongs here.
+2. **Use the API-published contract.** The hand-maintained `openapi.yaml` in this repo ceases to be the source
+   of truth. Vendor `deed-poll-api/docs/openapi/deed-poll-api.json` and record its source commit so a breaking
+   change is visible in review.
+3. **Authenticate every real API call with S2S.** Mint a `deed_poll_web` token from
+   `service-auth-provider-api`; never store a leased token as a static environment value.
+4. **Do not copy the NFDIV token cache unchanged.** Its module-level token can be undefined during startup,
+   refreshes only on a timer and logs asynchronously after a failed refresh. Provide an async token provider
+   that single-flights refresh, honours expiry and returns an explicit adapter failure.
+5. **The adapter still never throws for an operational failure.** Token minting, API timeouts, invalid
+   responses and non-2xx statuses all become typed `ApiResult` failures. Programming/configuration errors may
+   fail startup.
+6. **No payment fact comes from the browser, but the application binding must outlive the card journey.**
+   The return path carries no payment reference, amount or status and every outcome comes from the API.
+   Before implementation, choose either a Redis session lifetime that exceeds the 90-minute GOV.UK Pay
+   window plus the 30-minute callback window and an agreed margin, or a separate signed, HttpOnly,
+   Secure, SameSite=Lax resume cookie carrying only the unguessable application id. Clear the binding after
+   a terminal outcome. The current 24-minute session loses the application id while the applicant is paying
+   and can lead them to create and pay for a second application.
+7. **Keep the existing destination table.** `payment-destination.ts` remains the single mapping from
+   normalised outcomes to confirmation, failed, pending and check-answers pages.
+8. **Unknown remains `checking`.** An unreachable API, timeout or malformed success must never invite a
+   second payment or show confirmation.
+9. **Real environment configuration is explicit.** `DEED_POLL_API_URL`, S2S URL/name/secret,
+   `WEB_PUBLIC_URL` and `PAYMENT_REDIRECT_ORIGINS` are charted and tested. A deployed pod must not fall back
+   to the local mock.
+10. **The mock remains for isolated development and browser tests.** It follows the API-published contract
+    and is not a second implementation of Fees & Pay.
+11. **Bad production payment configuration fails startup.** This intentionally supersedes the current
+    recoverable fallback in `payment-origins.ts`: once the same list authorises an external redirect,
+    falling back to the API origin is a permissive security decision. One validated module supplies both
+    CSP and redirect validation.
+
+## Constraints
+
+- Strict TypeScript, ESM only, no `any`, pinned dependencies.
+- Biome exclusions are load-bearing; do not widen or remove them.
+- Journey answers and application id remain in the Redis session; no database or ORM.
+- No PII, tokens, return URLs or payment redirect URLs in logs.
+- Every applicant-facing change remains bilingual with structurally mirrored English and Welsh copy.
+- Posting forms retain CSRF protection and the flow works without JavaScript.
+- Validate redirect URLs before using them. The API is trusted to choose the card destination, but the web
+  app must restrict it to configured HTTPS origins outside local development.
+
+## Validation commands
+
+Run after every task:
+
+```bash
+yarn lint
+yarn build
+yarn test
+```
+
+Run the targeted browser suites once the contract and deployment fixtures are wired:
+
+```bash
+TEST_URL=http://localhost:3000 yarn test:e2e
+TEST_URL=http://localhost:3000 yarn test:smoke
+```
+
+Do not use `yarn dev` in the shared devcontainer; follow `CLAUDE.md` and start the pieces separately.
+
+## Task 0: Reconcile the published contract
+
+- [ ] Fetch the API-published OpenAPI document and compare every operation and schema with
+      `libs/deed-poll-api-client/openapi.yaml`
+- [ ] Record intentional changes: `/citizen` namespace, authentication, application lifecycle, status
+      values, retry conflicts and error bodies
+- [ ] Register `deed_poll_web` with S2S and record the accepted name for the API plan; do not leave
+      registration to a later deployment task
+- [ ] Decide and document the payment-return binding from decision 6, including retention, cookie/session
+      security, terminal cleanup and applicant recovery after expiry
+- [ ] Decide whether to generate TypeScript types or retain the existing zod-first wire schemas with a
+      contract test. Keep runtime validation either way
+- [ ] Remove claims in `docs/external-dependencies.md` that the API is empty or that its contract is owned
+      here
+- [ ] Mark completed
+
+## Task 1: Add a reliable S2S token provider
+
+- [ ] Add the smallest supported Node dependency needed to generate the six-digit TOTP and lease a token;
+      pin exact versions
+- [ ] Implement an async token provider under `src/api/` with validated URL, microservice name and secret
+      configuration, request timeout, single-flight refresh and expiry-aware cache
+- [ ] Do not log the TOTP, secret or leased token. Log only a classified lease failure
+- [ ] Inject the provider into `deed-poll-api-client`; do not make the reusable client read process
+      environment directly
+- [ ] Add `ServiceAuthorization` to every JSON and multipart request
+- [ ] Extend `ApiErrorKind` only if needed to keep authentication/configuration distinguishable from an
+      unavailable application API
+- [ ] Test startup configuration, successful leasing, concurrent calls sharing one lease, expiry refresh,
+      timeout, malformed lease response and refused lease
+- [ ] Test that every adapter operation sends the header and no error result includes token material
+- [ ] Mark completed
+
+## Task 2: Adopt the API-owned citizen contract
+
+- [ ] Update paths and wire schemas to the published `/citizen/**` operations
+- [ ] Preserve the adapter boundary: snake_case stays in wire schemas; app and journey code see camelCase
+- [ ] Map backend payment states exhaustively to the existing domain outcomes. A new state must fail the
+      contract test or TypeScript build until deliberately placed
+- [ ] Preserve 404-on-payment as `not-paid` only where the API contract still guarantees it means no attempt
+      exists
+- [ ] Produce `failed`, `cancelled` or `error` only from a directly queried terminal card-payment status.
+      A callback `Not paid` is unresolved and must stay `checking`
+- [ ] Map backend concurrency/already-paid responses so `startPayment` resolves status instead of rendering
+      a false failure
+- [ ] Update the in-memory mock and its fixtures from the same published contract
+- [ ] Keep contract tests that mutate required fields, enum members and operation paths and prove drift is
+      detected
+- [ ] Mark completed
+
+## Task 3: Harden the external redirect boundary
+
+- [ ] Validate `nextUrl` as an absolute HTTPS URL whose origin is in `PAYMENT_REDIRECT_ORIGINS`; permit the
+      explicit local HTTP mock origin only outside production
+- [ ] Refuse an unapproved destination as `invalid-response` and render the existing technical-failure path
+      rather than redirecting
+- [ ] Keep the return URL free of references, amounts and statuses and sourced from `WEB_PUBLIC_URL` in
+      deployed environments
+- [ ] Confirm CSP `form-action`/navigation policy permits every approved lower and production GOV.UK Pay
+      origin and no wildcard
+- [ ] Add unit and Playwright coverage for allowed redirect, wrong scheme, lookalike hostname, path-bearing
+      configured origin, malformed URL and unapproved origin
+- [ ] Mark completed
+
+## Task 4: Reconcile real payment behaviour with the pages
+
+- [ ] Run the web flow against the API's WireMock-backed integration environment for success, pending,
+      cancelled, failed, abandoned and retry outcomes
+- [ ] Verify a paid application can never render `/pay` or `/payment-failed`, including Back, reload,
+      bookmark and two-tab navigation
+- [ ] Verify an unresolved/unknown payment can never render confirmation or offer another payment
+- [ ] Verify a failed/cancelled attempt returns to the fee page and starts a new attempt against the same
+      application without changing the displayed amount
+- [ ] Verify the pending page's finite polling remains compatible with callbacks that may arrive up to
+      30 minutes later; after automatic checks stop, the manual check remains usable
+- [ ] Verify return after 24 minutes, after the full GOV.UK Pay window, after the callback window, and after
+      deliberate binding expiry. None may create a second application or offer a second charge without
+      first resolving the original application
+- [ ] Review the current copy that says “Your application has been sent” against the backend lifecycle
+      decision. Change both languages if an unpaid submission is not yet a received application
+- [ ] Have an accessibility reviewer decide whether the bounded meta refresh remains acceptable; if not,
+      remove automatic refresh and retain the manual status link
+- [ ] Mark completed
+
+## Task 5: Wire deployment configuration
+
+- [ ] Add the registered `deed_poll_web` S2S secret to `deed-poll-infra`/the shared Key Vault
+- [ ] Map the web S2S secret into `charts/deed-poll-web/values.yaml`
+- [ ] Set `DEED_POLL_API_URL`, S2S provider URL/name, `WEB_PUBLIC_URL` and environment-specific
+      `PAYMENT_REDIRECT_ORIGINS` in AAT and preview values; add further environments only when their
+      infrastructure exists
+- [ ] Extend `src/deployment-chart.test.ts` to pin aliases, required variables and the absence of Fees & Pay
+      or GOV.UK Pay secrets
+- [ ] Fail startup in production when the API URL is the local mock, S2S configuration is empty, the public
+      URL is not HTTPS, or redirect origins are absent/invalid
+- [ ] Replace `payment-origins.ts`'s fallback policy with one validated approved-origin source used by both
+      Helmet CSP and `nextUrl` validation; update its rationale and tests rather than contradicting them
+- [ ] Update `docs/DEPLOYMENT.md`, `docs/PIPELINES.md` and `docs/external-dependencies.md`
+- [ ] Mark completed
+
+## Task 6: End-to-end and deployed proof
+
+- [ ] Keep isolated E2E tests against the local mock for deterministic page behaviour
+- [ ] Add a contract/integration suite against the real API with Fees & Pay WireMock: submit → fee → card
+      redirect → return → pending → callback/poll success → confirmation
+- [ ] Cover declined/cancelled retry, browser abandonment, API outage, token-lease outage, malformed API
+      success, unapproved redirect, already-paid double-click, return after the 24-minute old timeout and
+      deliberate payment-binding expiry
+- [ ] Add the smallest deployed smoke journey possible without charging a real card; agree sandbox test data
+      and cleanup with Fees & Pay
+- [ ] Record AAT evidence that the browser reaches the GOV.UK Pay sandbox, returns to the configured public
+      URL and reaches confirmation only after backend success
+- [ ] Record final unit, E2E, smoke and accessibility totals and mark completed
+
+## Success criteria
+
+- The deployed browser journey uses the real API and never calls Fees & Pay directly.
+- Every API request carries a freshly leased or valid cached `deed_poll_web` S2S token.
+- The fee displayed is the amount the backend charges.
+- Only an API-confirmed success reaches confirmation.
+- Unknown and delayed outcomes cannot produce a second charge.
+- Redirects are restricted to configured GOV.UK Pay origins.
+- Local development and deterministic E2E tests continue to work through a contract-faithful mock.
+- No Fees & Pay credential, fee code, amount, callback consumer or Service Bus configuration exists in this
+  repo.
+
+## Out of scope
+
+- Fee Register lookup and fee policy.
+- Service Request creation, GOV.UK Pay credentials, payment callback processing and reconciliation.
+- PBA, telephony, cash/cheque and refunds.
+- Save and return or citizen IDAM login.
+- Reworking the rest of the applicant journey.
