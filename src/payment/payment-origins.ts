@@ -1,5 +1,10 @@
 /**
- * Where a payment is allowed to take the browser, as a CSP `form-action` source list.
+ * Where a payment is allowed to take the browser — as a CSP `form-action` source list, and as the
+ * server-side check on the destination the API hands back.
+ *
+ * Both come from this one module on purpose. Two lists would drift, and the failure when they do is
+ * silent in the direction that matters: a destination permitted by the redirect check but missing from
+ * the CSP merely breaks, while one permitted by the CSP and unchecked on the server is an open redirect.
  *
  * `POST /pay` answers `303` to the `next_url` the API returned, which is a card page on somebody else's
  * domain. Chrome checks `form-action` against every hop of a form navigation's redirect chain — including
@@ -28,13 +33,15 @@ export function paymentRedirectOrigins(): string[] {
     .filter((entry) => entry !== "");
   const configured = entries.map(originOf).filter((origin): origin is string => origin !== undefined);
 
-  // A scheme-less entry — `card.payments.service.gov.uk`, or a wildcard host — is not a URL, so it is
-  // dropped. Silence there is the whole failure this module exists to prevent: every entry dropped falls
-  // back to the API's origin below, and the CSP then names the wrong host with nothing to show for it but
-  // a console error in the applicant's browser. Say so, naming the entries, while the pod is still booting.
+  // A scheme-less entry — `card.payments.service.gov.uk` — or a wildcard host is dropped. Silence there
+  // is the whole failure this module exists to prevent: every entry dropped falls back to the API's
+  // origin below, and the CSP then names the wrong host with nothing to show for it but a console error
+  // in the applicant's browser. Say so, naming the entries, while the pod is still booting.
   if (configured.length < entries.length) {
     const rejected = entries.filter((entry) => originOf(entry) === undefined);
-    console.error(`${ORIGINS_ENV}: ignoring ${rejected.length} entry/entries that are not absolute URLs: ${rejected.join(", ")}`);
+    console.error(
+      `${ORIGINS_ENV}: ignoring ${rejected.length} entry/entries that are not usable origins — each must be an absolute URL with a literal host, so a scheme is required and a wildcard is not allowed: ${rejected.join(", ")}`
+    );
   }
 
   if (configured.length > 0) return configured;
@@ -51,12 +58,75 @@ export function paymentRedirectOrigins(): string[] {
   return fallback ? [fallback] : [];
 }
 
+/**
+ * May the browser be sent to this destination?
+ *
+ * The CSP is not a substitute for this check, and the two answer different questions. `form-action`
+ * asks the *browser* to refuse a hand-over, which means an older or non-conforming browser is the only
+ * thing standing between a bad `next_url` and the applicant — and it leaves no server-side trace when
+ * it does refuse. This asks the same question before the `303` is written, on the same origin list, so
+ * a destination this app would not permit is never offered to any browser at all.
+ *
+ * The threat is not hypothetical bad faith at the API. A `next_url` is a URL from a system integrating
+ * with a third-party payment provider: a misconfigured GOV.UK Pay account, a copied environment value
+ * or a compromised dependency at either end all produce a plausible-looking URL that sends an applicant
+ * mid-payment somewhere they will type card details.
+ *
+ * Answers the origin as well as the verdict so a caller can log which one it refused. Pure: the log
+ * belongs to the caller, because a predicate with a side effect cannot be used in a test's assertion.
+ */
+export function approvePaymentRedirect(candidate: string, approved: readonly string[] = paymentRedirectOrigins()): RedirectApproval {
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    // A relative path, an empty string, or `javascript:`-adjacent nonsense. `res.redirect` would treat a
+    // relative value as a path on this app, which is not a payment.
+    return { ok: false, origin: null };
+  }
+
+  // Origin, never a prefix. `startsWith` on a configured origin is the classic hole here:
+  // `https://card.payments.service.gov.uk.evil.example` starts with the approved string and is a
+  // different site. `URL.origin` is scheme, host and port, and nothing else.
+  if (!approved.includes(url.origin)) return { ok: false, origin: url.origin };
+
+  if (url.protocol === "https:") return { ok: true };
+
+  // http is tolerated for exactly one thing: the mock's stand-in card page on loopback during local
+  // development and the e2e run. Any other http destination is refused even when configured, and in
+  // production loopback is refused too — a card page reachable over http is one an attacker on the
+  // path can rewrite.
+  return isLocalMockOrigin(url) ? { ok: true } : { ok: false, origin: url.origin };
+}
+
+function isLocalMockOrigin(url: URL): boolean {
+  if (process.env.NODE_ENV === "production") return false;
+
+  return url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]" || url.hostname === "::1";
+}
+
+/**
+ * The origin of a configured entry, or nothing if it cannot be one.
+ *
+ * A wildcard host is rejected even though it parses. `https://*.payments.service.gov.uk` is a **legal
+ * CSP source expression** and an operator may well write one, but `*` is also a legal hostname
+ * character, so `new URL` accepts it and hands back an origin. That splits the two consumers of this
+ * list in the worst possible direction: the CSP would permit the whole subtree, while the server-side
+ * check compares origins literally and would permit nothing — payment broken, with a log naming an
+ * origin that looks entirely correct. Dropping it here means a wildcard fails loudly at boot, in one
+ * place, with a message saying what to write instead.
+ */
 function originOf(value: string): string | undefined {
   if (value === "") return undefined;
 
   try {
-    return new URL(value).origin;
+    const url = new URL(value);
+
+    return url.hostname.includes("*") ? undefined : url.origin;
   } catch {
     return undefined;
   }
 }
+
+/** The verdict, plus the origin that was refused so the caller can name it in a log. */
+export type RedirectApproval = { ok: true } | { ok: false; origin: string | null };
