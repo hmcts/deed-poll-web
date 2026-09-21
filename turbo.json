@@ -9,7 +9,22 @@
   //
   // `globalEnv` puts the value in the cache key: changing it invalidates the cache, which is what you want
   // for anything that can change a build or a test result.
-  "globalEnv": ["DEED_POLL_API_URL", "DEED_POLL_API_TIMEOUT_MS", "PAYMENT_REDIRECT_ORIGINS", "WEB_PUBLIC_URL"],
+  // The four `S2S_*` entries and `SESSION_SECRET` are here by the rule above rather than because Biome
+  // asked: `service-auth-token.ts` reads them through a `const` index (`env[URL_ENV]`), which
+  // `noUndeclaredEnvVars` cannot see, so the rule would never have flagged them. Declared anyway, because
+  // a cached test result produced against a different S2S name or signing secret is exactly the kind of
+  // wrong answer this list exists to prevent.
+  "globalEnv": [
+    "DEED_POLL_API_URL",
+    "DEED_POLL_API_TIMEOUT_MS",
+    "PAYMENT_REDIRECT_ORIGINS",
+    "WEB_PUBLIC_URL",
+    "SESSION_SECRET",
+    "S2S_URL",
+    "S2S_MICROSERVICE",
+    "S2S_SECRET",
+    "S2S_TIMEOUT_MS"
+  ],
 
   // `PORT` is passed through instead: `src/server.ts` reads it when the server starts, so it cannot change
   // what a build or a test produces, and putting it in `globalEnv` would invalidate the cache on a purely

@@ -98,11 +98,50 @@ integration deployable.
    fail startup.
 6. **No payment fact comes from the browser, but the application binding must outlive the card journey.**
    The return path carries no payment reference, amount or status and every outcome comes from the API.
-   Before implementation, choose either a Redis session lifetime that exceeds the 90-minute GOV.UK Pay
-   window plus the 30-minute callback window and an agreed margin, or a separate signed, HttpOnly,
-   Secure, SameSite=Lax resume cookie carrying only the unguessable application id. Clear the binding after
-   a terminal outcome. The current 24-minute session loses the application id while the applicant is paying
-   and can lead them to create and pay for a second application.
+
+   **Resolved 2026-09-21: a separate signed resume cookie, honoured only on the payment-return path.**
+   Not a longer session. The reasoning, because it is not obvious and should not be re-litigated:
+
+   - **The 24-minute session is a parity decision, not an oversight.** Every captured page carries
+     `data-minutes-idle-timeout="24"` (`.business_context/MoJ_forms/journey-map.md:45`) and
+     `session.test.ts` pins the number. `session.ts` also states the security reason: the session holds
+     the applicant's name, address and date of birth, and this is an anonymous service where a shared
+     library machine is a realistic setting. Extending the whole session to ~2h30 would leave that data
+     retrievable in the browser for two and a half hours to buy a binding that needs one opaque id.
+   - **The GOV.UK Pay window is 90 minutes** (`apps/payment/docs/explanation/govuk-pay-integration.md:88`)
+     and an abandoned payment can sit unresolved for up to **30 more** — F&P's `status-payment-job` runs
+     `*/30 * * * *` in production (`how-to/integrate-from-a-service.md:308`). So the binding has to span
+     both, plus margin.
+   - **Fees & Pay already prevents a second charge on one Service Request** — `ServiceRequestDomainServiceImpl`
+     answers `302` to the return URL for an already-successful payment, cancels a stale one otherwise, and
+     exposes `425`/`452`. **That protection is keyed on the Service Request, so it cannot see a second
+     *application*.** A lost application id therefore does not risk a double charge for the same
+     application; it risks a new application with its own Service Request, legitimately charged. Which is
+     why the fix has to be here.
+   - **No CFT service offers a pattern to copy, and that is a finding rather than a gap in the search.**
+     `pcs-frontend` sets a Redis TTL of `5400`s — exactly the Pay window — with a 60-minute rolling
+     cookie, and `nfdiv-frontend` a 21-minute rolling cookie
+     (`maxAge: 1260000`); `probate-frontend` and `probate-caveats-frontend` likewise. **All of them have
+     an IDAM citizen login**, so their session is not the binding: nfdiv's
+     `BasePaymentCallbackGetController` re-reads the case, and a signed-out applicant signs in again and
+     the case is in CCD with its payment attempts recorded on it. We are anonymous by decision 3, so a
+     lost session is unrecoverable. (Note also that pcs's 90-minute TTL is undermined by its 60-minute
+     cookie — the record outlives the cookie that reaches it. Ours cannot drift that way: `connect-redis`
+     derives the TTL from `cookie.maxAge`.)
+
+   **What "narrow" means, and it is the load-bearing part.** The cookie carries only the unguessable
+   application id, and a resume restores **only `applicationId` and `reference`** onto the journey — never
+   the answers. A cookie that rehydrated the journey would re-expose exactly the personal data the
+   24-minute timeout exists to expire. Nothing is lost by this: a submitted application does not need its
+   answers again, and `/confirmation` already renders without them (it omits the contact sentence when the
+   email is absent). The id alone is also weak on its own — every API operation requires an S2S token, so
+   the cookie is not a route into the data.
+
+   Lifetime 2h30 (90 + 30 + 30 margin), expiry signed **into** the payload and checked server-side rather
+   than trusted to the cookie's `maxAge`, `HttpOnly`, `Secure` outside development, `SameSite=Lax` so it
+   survives the top-level GET back from the card page, and `Path` scoped to the return path so the browser
+   does not send it anywhere else. Cleared once the API says `paid` — the one outcome with nothing left to
+   resolve. A `not-paid` keeps it, because a retry is allowed against the same application.
 7. **Keep the existing destination table.** `payment-destination.ts` remains the single mapping from
    normalised outcomes to confirmation, failed, pending and check-answers pages.
 8. **Unknown remains `checking`.** An unreachable API, timeout or malformed success must never invite a
@@ -155,8 +194,14 @@ Do not use `yarn dev` in the shared devcontainer; follow `CLAUDE.md` and start t
       values, retry conflicts and error bodies
 - [ ] Register `deed_poll_web` with S2S and record the accepted name for the API plan; do not leave
       registration to a later deployment task
-- [ ] Decide and document the payment-return binding from decision 6, including retention, cookie/session
-      security, terminal cleanup and applicant recovery after expiry
+- [x] Decide and document the payment-return binding from decision 6, including retention, cookie/session
+      security, terminal cleanup and applicant recovery after expiry — **resolved 2026-09-21**, see
+      decision 6 above for the choice and the evidence behind it. Implemented in
+      `src/payment/payment-binding.ts`. **Recovery after expiry is deliberately nothing**: an anonymous
+      applicant whose binding has expired cannot be identified, so they reach `/check-answers` with an
+      empty journey. Their payment is unaffected — the API holds it, and F&P's callback resolves it — but
+      this service cannot show them the outcome. That is a consequence of anonymity, and the honest
+      mitigation is the confirmation email the API sends, not a longer-lived cookie
 - [ ] Decide whether to generate TypeScript types or retain the existing zod-first wire schemas with a
       contract test. Keep runtime validation either way
 - [ ] Remove claims in `docs/external-dependencies.md` that the API is empty or that its contract is owned

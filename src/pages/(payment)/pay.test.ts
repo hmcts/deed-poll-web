@@ -115,6 +115,35 @@ describe("pay page", () => {
     expect(startPayment).toHaveBeenCalledWith(req.session.deedPollJourney, "https://deed-poll.test/payment-return");
   });
 
+  it("should bind the application to the browser as the applicant leaves for the card page", async () => {
+    // Set here because this is the last request before the session's 24 minutes start running down
+    // against GOV.UK Pay's 90. Without it an applicant who pauses comes back to an empty journey.
+    const { req, res, cookie } = context(submitted());
+
+    await POST(req, res, vi.fn());
+
+    expect(cookie).toHaveBeenCalledWith("deed_poll_payment_binding", expect.any(String), expect.objectContaining({ httpOnly: true, path: "/payment-return" }));
+  });
+
+  it("should carry only the application id in that binding, not the applicant's answers", async () => {
+    const { req, res, cookie } = context(submitted());
+
+    await POST(req, res, vi.fn());
+
+    const [, value] = cookie.mock.calls[0];
+    const [payload] = (value as string).split(".");
+    expect(JSON.parse(Buffer.from(payload as string, "base64url").toString("utf8"))).toEqual({ id: "app-1", exp: expect.any(Number) });
+  });
+
+  it("should not bind anything when the payment could not be started", async () => {
+    vi.mocked(startPayment).mockResolvedValue({ status: "failed", error: { kind: "unavailable", message: "down" } });
+    const { req, res, cookie } = context(submitted());
+
+    await POST(req, res, vi.fn());
+
+    expect(cookie).not.toHaveBeenCalled();
+  });
+
   it("should give the holding page a fresh allowance of checks for each attempt", async () => {
     const state = { ...submitted(), paymentChecks: 9 };
     const { req, res } = context(state);
@@ -177,8 +206,9 @@ function context(state: JourneyState, locals: Record<string, unknown> = {}) {
     protocol: "https",
     get: (header: string) => (header === "host" ? "deed-poll.test" : undefined)
   } as unknown as Request;
-  const res = { render, redirect, locals } as unknown as Response;
-  return { req, res, render, redirect };
+  const cookie = vi.fn();
+  const res = { render, redirect, cookie, locals } as unknown as Response;
+  return { req, res, render, redirect, cookie };
 }
 
 /** The view model handed to Nunjucks by the most recent render. */
