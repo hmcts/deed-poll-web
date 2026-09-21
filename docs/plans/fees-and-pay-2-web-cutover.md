@@ -165,20 +165,37 @@ Do not use `yarn dev` in the shared devcontainer; follow `CLAUDE.md` and start t
 
 ## Task 1: Add a reliable S2S token provider
 
-- [ ] Add the smallest supported Node dependency needed to generate the six-digit TOTP and lease a token;
-      pin exact versions
-- [ ] Implement an async token provider under `src/api/` with validated URL, microservice name and secret
-      configuration, request timeout, single-flight refresh and expiry-aware cache
-- [ ] Do not log the TOTP, secret or leased token. Log only a classified lease failure
-- [ ] Inject the provider into `deed-poll-api-client`; do not make the reusable client read process
-      environment directly
-- [ ] Add `ServiceAuthorization` to every JSON and multipart request
-- [ ] Extend `ApiErrorKind` only if needed to keep authentication/configuration distinguishable from an
-      unavailable application API
-- [ ] Test startup configuration, successful leasing, concurrent calls sharing one lease, expiry refresh,
-      timeout, malformed lease response and refused lease
-- [ ] Test that every adapter operation sends the header and no error result includes token material
-- [ ] Mark completed
+- [x] Add the smallest supported Node dependency needed to generate the six-digit TOTP and lease a token;
+      pin exact versions — `otpauth` 9.5.2, exact, one transitive dependency (`@noble/hashes`). The
+      nfdiv precedent's library
+- [x] Implement an async token provider under `src/api/` with validated URL, microservice name and secret
+      configuration, request timeout, single-flight refresh and expiry-aware cache —
+      `src/api/service-auth-token.ts`
+- [x] Do not log the TOTP, secret or leased token. Log only a classified lease failure
+- [x] Inject the provider into `deed-poll-api-client`; do not make the reusable client read process
+      environment directly — `ApiConfig.getServiceToken`, supplied by `src/api/deed-poll-api.ts`
+- [x] Add `ServiceAuthorization` to every JSON and multipart request — bare token, no `Bearer ` prefix,
+      matching the `apiKey` scheme in `openapi.yaml` and every other CFT caller
+- [x] Extend `ApiErrorKind` only if needed to keep authentication/configuration distinguishable from an
+      unavailable application API — added `auth`, which also now classifies a 401/403 *from* the API.
+      The build refused until both languages had copy for it, in `pay.ts` and `check-answers.ts`
+- [x] Test startup configuration, successful leasing, concurrent calls sharing one lease, expiry refresh,
+      timeout, malformed lease response and refused lease — 22 tests, over real HTTP against a lease
+      server rather than a stubbed `fetch`
+- [x] Test that every adapter operation sends the header and no error result includes token material —
+      5 tests; all seven operations asserted, including the multipart upload
+- [x] Mark completed
+
+**Done 2026-09-21.** 1,160 unit tests pass, up from 1,133. Three things a later reader should know:
+
+1. **Nothing yet stops a deployed pod calling a real API with no token.** The chart sets no S2S
+   variables, so the provider is simply absent and the header is omitted. The startup check that would
+   catch it is Task 5's, deliberately — adding it before the chart supplies the variables would refuse
+   to boot in AAT.
+2. **`S2S_URL` is not restricted to https**, because S2S is reached on a cluster-internal
+   `service.core-compute-*.internal` address over http in every CFT environment.
+3. **The secret is trimmed before use.** A vault secret arrives with a trailing newline often enough to
+   matter, and the resulting wrong one-time password presents as an unregistered microservice.
 
 ## Task 2: Adopt the API-owned citizen contract
 

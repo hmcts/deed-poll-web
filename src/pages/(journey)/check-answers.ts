@@ -88,6 +88,10 @@ const en = {
     unavailable: "We could not send your application because the service is unavailable. Try again in a few minutes. Your answers have been saved.",
     timeout: "We could not send your application in time. Try again in a few minutes. Your answers have been saved.",
     "invalid-response": "We could not send your application because of a technical problem. Try again in a few minutes.",
+    // `auth` is this service failing to authenticate itself, never the applicant: they are anonymous
+    // and hold no credential, so anything about permission or signing in would be both wrong and
+    // alarming. It reads as the technical problem it is.
+    auth: "We could not send your application because of a technical problem. Try again in a few minutes. Your answers have been saved.",
     unknown: "We could not send your application. Try again in a few minutes. Your answers have been saved."
   }
 };
@@ -147,6 +151,7 @@ const cy: typeof en = {
     unavailable: "Ni allem anfon eich cais oherwydd nad yw'r gwasanaeth ar gael. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
     timeout: "Ni allem anfon eich cais mewn pryd. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
     "invalid-response": "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau.",
+    auth: "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
     unknown: "Ni allem anfon eich cais. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw."
   }
 };
