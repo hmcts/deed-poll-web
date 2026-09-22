@@ -244,20 +244,65 @@ Do not use `yarn dev` in the shared devcontainer; follow `CLAUDE.md` and start t
 
 ## Task 2: Adopt the API-owned citizen contract
 
-- [ ] Update paths and wire schemas to the published `/citizen/**` operations
-- [ ] Preserve the adapter boundary: snake_case stays in wire schemas; app and journey code see camelCase
-- [ ] Map backend payment states exhaustively to the existing domain outcomes. A new state must fail the
-      contract test or TypeScript build until deliberately placed
-- [ ] Preserve 404-on-payment as `not-paid` only where the API contract still guarantees it means no attempt
-      exists
-- [ ] Produce `failed`, `cancelled` or `error` only from a directly queried terminal card-payment status.
-      A callback `Not paid` is unresolved and must stay `checking`
+> **Started 2026-09-22, and it cannot be finished — Phase B's precondition is not met.** Measured, not
+> assumed: the published api contract has **26 paths — 20 `/caseworker/**`, 5 `/judicial/**`, 1 root, and
+> **zero** `/citizen/**`** (counted from `deed-poll-admin/libs/deed-poll-api-client/openapi.json`,
+> regenerated 07:50 that day, which is the only published copy that exists). `deed-poll-api/docs/openapi/`
+> — the artifact this plan's Phase B names — **does not exist as a directory**, and the api's `/citizen`
+> package holds nothing but `package-info.java`. So four of the eight items below have nothing to point at,
+> and doing them would mean inventing shapes the api has not accepted, which this plan forbids in as many
+> words. **One item was genuinely outstanding and is now done** — see the note after the list.
+
+- [ ] Update paths and wire schemas to the published `/citizen/**` operations — **blocked: there are none**
+- [x] Preserve the adapter boundary: snake_case stays in wire schemas; app and journey code see camelCase —
+      **verified, not changed.** `wire.ts` and `src/mock/` are still absent from the package index, and the
+      one adapter remains the only thing that sees the wire shape
+- [x] Map backend payment states exhaustively to the existing domain outcomes. A new state must fail the
+      contract test or TypeScript build until deliberately placed — **done, and this was a real gap.**
+      `paymentOutcome` mapped `created`/`pending` through a `default:` branch, so a state the backend added
+      would have compiled clean and become `checking` silently. Now every member is named and the fall-through
+      calls `unmappedPaymentStatus(status: never)`
+- [x] Preserve 404-on-payment as `not-paid` only where the API contract still guarantees it means no attempt
+      exists — **verified, not changed**, and the guarantee is recorded rather than assumed: `not-found` is the
+      *only* error kind that yields `not-paid` (`payment-status.ts:53`), and every other kind resolves to
+      `checking`. Re-check this the moment a citizen contract is published; it is the one mapping that depends
+      on the api's 404 semantics rather than on its enum
+- [x] Produce `failed`, `cancelled` or `error` only from a directly queried terminal card-payment status.
+      A callback `Not paid` is unresolved and must stay `checking` — **verified, not changed.** Those three
+      arise only from `result.data.status` on a `getPaymentStatus` success; nothing else in the repo can
+      produce a terminal outcome, and there is no callback consumer here to confuse it with
 - [ ] Map backend concurrency/already-paid responses so `startPayment` resolves status instead of rendering
-      a false failure
-- [ ] Update the in-memory mock and its fixtures from the same published contract
-- [ ] Keep contract tests that mutate required fields, enum members and operation paths and prove drift is
-      detected
+      a false failure — **blocked: the response shape is the api's and is unpublished**
+- [ ] Update the in-memory mock and its fixtures from the same published contract — **blocked: no contract**
+- [x] Keep contract tests that mutate required fields, enum members and operation paths and prove drift is
+      detected — **verified, already present.** `libs/deed-poll-api-client/src/api/contract.test.ts` asserts
+      schema-set equality both ways, per-schema property and required-property equality, and enum-member
+      equality against `openapi.yaml`
 - [ ] Mark completed
+
+**Partially done 2026-09-22 — four of eight items are blocked on Phase B's precondition, and the rest are
+closed.** 1,227 tests pass across the workspace (546 in the root app package), one more than before.
+
+1. **The one substantive change is the exhaustiveness guard, and it was worth doing on its own.** The old
+   `default: return "checking"` was safe for the two states it was written for and **unsafe for any new
+   terminal one** — a backend adding, say, `refunded` or `expired` would have held an applicant on the
+   holding page until the ten-check allowance ran out, then told them nothing, rather than failing the build
+   and making somebody decide. `unmappedPaymentStatus` takes `never`, so adding a member to
+   `paymentStatusValueSchema` now stops `tsc`.
+2. **That was verified by doing it, not by reasoning about it.** Adding `"refunded"` to the enum produced
+   `error TS2345: Argument of type '"refunded"' is not assignable to parameter of type 'never'` at
+   `payment-status.ts(67,36)` and `yarn build` exited 2. Reverted afterwards; the build is clean.
+3. **The guard is unreachable at runtime and that is intended.** `paymentStatusValueSchema` is a `z.enum`, so
+   an unknown status is rejected by the adapter as `invalid-response` and already resolves to `checking`. The
+   runtime body exists for a pod older than the API it is talking to, and resolves the only safe way — never
+   a terminal answer. Its test reaches it with a cast, which is the only way in.
+4. **Three items were closed by verification rather than by code**, and each says what it checked so a later
+   reader does not re-derive it. Two of them — the adapter boundary and the 404 semantics — are the ones most
+   likely to be broken *by* Phase B, so the notes are written as things to re-check rather than as settled.
+5. **Do not attempt the four blocked items as "preparation".** Phase B's own wording forbids inventing shapes
+   the api has not accepted, and the temptation here is specific: web's hand-maintained `openapi.yaml`
+   describes `/applications/*`, the api publishes `/caseworker/*` and `/judicial/*`, and guessing that the
+   citizen namespace will mirror either is exactly the second contract this plan says not to add.
 
 ## Task 3: Harden the external redirect boundary
 
