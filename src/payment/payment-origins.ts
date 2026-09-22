@@ -56,7 +56,9 @@ export function paymentRedirectOrigins(): string[] {
   // CSP; now that the same list authorises an external redirect, quietly substituting a different origin
   // is a permissive security decision taken on behalf of whoever typed the value wrong.
   if (entries.length > 0 && isProduction()) {
-    throw new Error(`${ORIGINS_ENV} is set but yielded no usable origin. Each entry must be an absolute URL with a literal host — no scheme-less values, no wildcards.`);
+    throw new Error(
+      `${ORIGINS_ENV} is set but yielded no usable origin. Each entry must be an absolute URL with a literal host — no scheme-less values, no wildcards.`
+    );
   }
 
   if (isProduction()) {
@@ -76,7 +78,10 @@ export function paymentRedirectOrigins(): string[] {
   // Development and the e2e suite only. The mock serves its stand-in card page from the API's own origin,
   // so this is what lets `yarn dev` and `yarn test:e2e` walk a payment with nothing configured.
   const fallback = originOf(apiConfig().baseUrl);
-  if (fallback) console.error(`${ORIGINS_ENV} is not set — falling back to the deed-poll-api origin, which is where the local mock serves its card page. Never applied outside development.`);
+  if (fallback)
+    console.error(
+      `${ORIGINS_ENV} is not set — falling back to the deed-poll-api origin, which is where the local mock serves its card page. Never applied outside development.`
+    );
 
   return fallback ? [fallback] : [];
 }

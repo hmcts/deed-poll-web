@@ -58,8 +58,12 @@ describe("charts/deed-poll-web", () => {
 
     // Templated on `global.environment` rather than hard-coded, so one file serves every environment.
     // Both are cluster-internal and cleartext, which is the only scheme either is served on.
-    expect(environment.DEED_POLL_API_URL).toBe("http://deed-poll-api-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal");
-    expect(environment.S2S_URL).toBe("http://rpe-service-auth-provider-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal");
+    expect(environment.DEED_POLL_API_URL).toBe(
+      "http://deed-poll-api-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal"
+    );
+    expect(environment.S2S_URL).toBe(
+      "http://rpe-service-auth-provider-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal"
+    );
     // Lower snake_case, as S2S requires and `readServiceAuthConfig` asserts. A hyphen is the usual
     // mistake and earns a 403 that reads as an unregistered microservice.
     expect(environment.S2S_MICROSERVICE).toMatch(/^[a-z0-9_]+$/);
@@ -91,7 +95,16 @@ describe("charts/deed-poll-web", () => {
     // `deed-poll-api` owns Fees & Pay (plan 01 decision 4): it creates the Service Request, holds the
     // payment state and is the registered callback. None of its credentials belong in this repo, and a
     // chart is where one would first appear — `PAYMENT_REDIRECT_ORIGINS` is an origin list, not a secret.
-    const forbidden = [/gov-?pay/i, /govuk-?pay/i, /hmcts_org_id/i, /fee-?code/i, /fee-?register/i, /service-?request/i, /payment-?api-?key/i, /card-?payment/i];
+    const forbidden = [
+      /gov-?pay/i,
+      /govuk-?pay/i,
+      /hmcts_org_id/i,
+      /fee-?code/i,
+      /fee-?register/i,
+      /service-?request/i,
+      /payment-?api-?key/i,
+      /card-?payment/i
+    ];
 
     for (const file of ["values.yaml", "values.aat.template.yaml", "values.preview.template.yaml"]) {
       const contents = readFileSync(path.join(CHART_DIR, file), "utf8")
