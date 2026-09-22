@@ -8,6 +8,7 @@ import cookieParser from "cookie-parser";
 import type { Express } from "express";
 import express from "express";
 import { createClient } from "redis";
+import { assertDeployedConfiguration } from "./deployed-configuration.js";
 import { paymentRedirectOrigins } from "./payment/payment-origins.js";
 import { csrfProtection } from "./security/csrf.js";
 import { parseMultipart } from "./security/parse-multipart.js";
@@ -24,6 +25,11 @@ export async function createApp(): Promise<Express> {
   // for AAT. The database connection string that used to sit alongside it is gone with the chart's
   // secret list — this service has no database.
   await getPropertiesVolumeSecrets({ chartPath, omit: ["REDIS_URL"] });
+
+  // Immediately after the secrets are mounted and before anything connects to anything: `S2S_SECRET` does
+  // not exist in the environment until the line above has run, and failing here rather than at the Redis
+  // connection below means the error names the actual fault instead of the first thing it broke.
+  assertDeployedConfiguration();
 
   const { default: config } = await import("config");
   const redisConnection = await getRedisClient(config);

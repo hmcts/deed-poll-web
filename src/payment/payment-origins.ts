@@ -14,10 +14,14 @@
  * only thing that catches it, which is why this exists at the same time as one.
  *
  * The card page's origin is not this app's to know — `deed-poll-api` owns Fees & Pay (plan 01 decision 4)
- * and decides `next_url` — so it is configuration. It defaults to the API's own origin, which is where
- * the mock serves its stand-in card page from, so `yarn dev` and the e2e suite need no configuring. A
- * real environment sets `PAYMENT_REDIRECT_ORIGINS` to GOV.UK Pay's origin; that is item 12 in
- * `docs/external-dependencies.md`.
+ * and decides `next_url` — so it is configuration. A real environment sets `PAYMENT_REDIRECT_ORIGINS` to
+ * GOV.UK Pay's origin; that is item 12 in `docs/external-dependencies.md` and is still owed.
+ *
+ * **Outside production only**, an absent value falls back to the API's own origin, which is where the mock
+ * serves its stand-in card page from — so `yarn dev` and the e2e suite need no configuring. In a deployed
+ * environment there is no fallback at all: see the note at the end of `paymentRedirectOrigins`, and plan
+ * decision 11, which reversed the earlier policy once this list started authorising redirects as well as
+ * feeding a CSP.
  *
  * Origins only, never paths: `form-action` matches by origin, and a value with a path in it would be a
  * misleading record of what is actually permitted.
@@ -46,16 +50,44 @@ export function paymentRedirectOrigins(): string[] {
 
   if (configured.length > 0) return configured;
 
-  if (entries.length > 0) {
-    console.error(`${ORIGINS_ENV} is set but yielded no usable origin — falling back to the deed-poll-api origin, which will block the payment hand-over`);
+  // Set and unusable, in a deployed environment, is a configuration error rather than a state to degrade
+  // from — and this is where plan decision 11 deliberately supersedes the earlier "recoverable" policy.
+  // The old behaviour fell back to the API's own origin, which was defensible while this list only fed a
+  // CSP; now that the same list authorises an external redirect, quietly substituting a different origin
+  // is a permissive security decision taken on behalf of whoever typed the value wrong.
+  if (entries.length > 0 && isProduction()) {
+    throw new Error(
+      `${ORIGINS_ENV} is set but yielded no usable origin. Each entry must be an absolute URL with a literal host — no scheme-less values, no wildcards.`
+    );
   }
 
-  const fallback = originOf(apiConfig().baseUrl);
+  if (isProduction()) {
+    // Absent, deployed. No fallback: an empty list means the CSP is `form-action 'self'` and
+    // `approvePaymentRedirect` refuses every destination, so payment fails safely and loudly instead of
+    // being handed to whatever origin the API happens to return.
+    //
+    // NOT a startup failure, and that is deliberate rather than an oversight: the real GOV.UK Pay origins
+    // are item 12 of `docs/external-dependencies.md`, owned per environment by the Fees & Pay team, and
+    // nobody has supplied them. Refusing to boot without them would take the whole service down to
+    // protect a payment leg that cannot work yet. Make this throw once they are charted.
+    console.error(`${ORIGINS_ENV} is not set. No payment hand-over will be permitted — see item 12 in docs/external-dependencies.md.`);
 
-  // An unusable base URL yields no sources rather than throwing. The CSP is then `form-action 'self'`,
-  // which breaks payment — but a service that starts and cannot take a payment is recoverable, and one
-  // that will not start at all because of a malformed environment variable is an outage.
+    return [];
+  }
+
+  // Development and the e2e suite only. The mock serves its stand-in card page from the API's own origin,
+  // so this is what lets `yarn dev` and `yarn test:e2e` walk a payment with nothing configured.
+  const fallback = originOf(apiConfig().baseUrl);
+  if (fallback)
+    console.error(
+      `${ORIGINS_ENV} is not set — falling back to the deed-poll-api origin, which is where the local mock serves its card page. Never applied outside development.`
+    );
+
   return fallback ? [fallback] : [];
+}
+
+function isProduction(): boolean {
+  return process.env.NODE_ENV === "production";
 }
 
 /**

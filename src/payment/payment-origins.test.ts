@@ -88,6 +88,34 @@ describe("paymentRedirectOrigins", () => {
     expect(logged).not.toHaveBeenCalled();
   });
 
+  it("should not fall back to the API origin in a deployed environment", () => {
+    // Plan decision 11, reversing the earlier "recoverable" policy: while this list only fed a CSP,
+    // substituting the API's origin was harmless; now that it also authorises an external redirect,
+    // quietly substituting a different origin is a permissive decision taken for whoever misconfigured it.
+    process.env.NODE_ENV = "production";
+    delete process.env.PAYMENT_REDIRECT_ORIGINS;
+    process.env.DEED_POLL_API_URL = "https://deed-poll-api.aat.platform.hmcts.net";
+
+    expect(paymentRedirectOrigins()).toEqual([]);
+    expect(logged.mock.calls.map(([message]) => message).join("\n")).toContain("No payment hand-over will be permitted");
+  });
+
+  it("should refuse to start in a deployed environment when the value is set and unusable", () => {
+    // The dangerous case, and the reason this throws rather than degrading: an operator set the variable,
+    // every entry was unusable, and the old behaviour silently named deed-poll-api's origin instead.
+    process.env.NODE_ENV = "production";
+    process.env.PAYMENT_REDIRECT_ORIGINS = "card.payments.service.gov.uk";
+
+    expect(() => paymentRedirectOrigins()).toThrow(/set but yielded no usable origin/);
+  });
+
+  it("should still accept usable origins in a deployed environment", () => {
+    process.env.NODE_ENV = "production";
+    process.env.PAYMENT_REDIRECT_ORIGINS = "https://card.payments.service.gov.uk";
+
+    expect(paymentRedirectOrigins()).toEqual(["https://card.payments.service.gov.uk"]);
+  });
+
   it("should never emit a wildcard as a source, whatever is configured", () => {
     // A wildcard in `form-action` would permit a hand-over to any host under it, and the browser is the
     // only thing enforcing that directive. Neither form parses as a URL, so both are dropped.

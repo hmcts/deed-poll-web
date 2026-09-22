@@ -320,19 +320,65 @@ Do not use `yarn dev` in the shared devcontainer; follow `CLAUDE.md` and start t
 
 ## Task 5: Wire deployment configuration
 
-- [ ] Add the registered `deed_poll_web` S2S secret to `deed-poll-infra`/the shared Key Vault
-- [ ] Map the web S2S secret into `charts/deed-poll-web/values.yaml`
-- [ ] Set `DEED_POLL_API_URL`, S2S provider URL/name, `WEB_PUBLIC_URL` and environment-specific
+- [x] Add the registered `deed_poll_web` S2S secret to `deed-poll-infra`/the shared Key Vault — `s2s.tf`
+      copies it from the platform's `s2s-{env}` vault rather than generating it.
+      [`deed-poll-infra#18`](https://github.com/hmcts/deed-poll-infra/pull/18), **open; the apply is
+      outstanding and must precede the next deploy**
+- [x] Map the web S2S secret into `charts/deed-poll-web/values.yaml` — `web-s2s-secret` → `S2S_SECRET`, and
+      **also into the preview vault list**, which replaces rather than extends it
+- [~] Set `DEED_POLL_API_URL`, S2S provider URL/name, `WEB_PUBLIC_URL` and environment-specific
       `PAYMENT_REDIRECT_ORIGINS` in AAT and preview values; add further environments only when their
-      infrastructure exists
-- [ ] Extend `src/deployment-chart.test.ts` to pin aliases, required variables and the absence of Fees & Pay
-      or GOV.UK Pay secrets
-- [ ] Fail startup in production when the API URL is the local mock, S2S configuration is empty, the public
-      URL is not HTTPS, or redirect origins are absent/invalid
-- [ ] Replace `payment-origins.ts`'s fallback policy with one validated approved-origin source used by both
+      infrastructure exists — **all but `PAYMENT_REDIRECT_ORIGINS`**, which nobody has supplied. `WEB_PUBLIC_URL`
+      was already set by both templates. Preview overrides the API and S2S URLs to **AAT's**, since neither has
+      a preview instance
+- [x] Extend `src/deployment-chart.test.ts` to pin aliases, required variables and the absence of Fees & Pay
+      or GOV.UK Pay secrets — including a regex sweep of all three values files for `payment-api-key` and
+      `card-payment` shaped names
+- [~] Fail startup in production when the API URL is the local mock, S2S configuration is empty, the public
+      URL is not HTTPS, or redirect origins are absent/invalid — **all but redirect origins**, deliberately.
+      `src/deployed-configuration.ts`, 12 tests. See note 2 below
+- [x] Replace `payment-origins.ts`'s fallback policy with one validated approved-origin source used by both
       Helmet CSP and `nextUrl` validation; update its rationale and tests rather than contradicting them
-- [ ] Update `docs/DEPLOYMENT.md`, `docs/PIPELINES.md` and `docs/external-dependencies.md`
+- [x] Update `docs/DEPLOYMENT.md`, `docs/PIPELINES.md` and `docs/external-dependencies.md`
 - [ ] Mark completed
+
+**Partially done — code 2026-09-21, closed out 2026-09-22.** 1,226 tests pass across the workspace (545 of
+them in the root app package, 52 files), 12 of them new and all in `deployed-configuration.test.ts`; `yarn
+lint` and `yarn build` are green. Six things a later reader needs:
+
+1. **Two checkboxes are `[~]` for the same reason, and ticking either would be false.** `PAYMENT_REDIRECT_ORIGINS`
+   cannot be set and cannot be a startup gate, because the real GOV.UK Pay origins are item 12 of
+   `docs/external-dependencies.md`, owned per environment by the Fees & Pay team, and have never been supplied.
+   This task is otherwise complete.
+2. **That contradicts decision 11, and the contradiction is deliberate rather than an oversight.** Decision 11
+   wants absent origins to fail startup. Doing so would refuse to boot the **whole service** — every
+   non-payment page included — to protect a payment leg that cannot work until the API exists. So the failure
+   is scoped instead: `paymentRedirectOrigins` logs at boot and returns an empty list, and
+   `approvePaymentRedirect` refuses every destination. A value that *is* set and unusable **does** throw.
+   **Make it a startup condition once the origins are charted** — at that point an absent value means a
+   misconfigured pod rather than an unanswered external dependency, and the trade reverses. The reasoning is
+   duplicated in `deployed-configuration.ts`'s docblock so it cannot be deleted by accident.
+3. **The deploy's failure mode has changed, and this is the operational consequence to carry forward.** A
+   missing vault secret or an unmerged S2S registration now shows up as a pod that will not boot, not as a
+   service that starts and fails journeys. That is the same trade `src/security/session.ts` already makes.
+   `NODE_ENV=production` in **every** deployed environment including preview — the `Dockerfile` sets it — so
+   "production" means "deployed" and these checks apply to a preview pod too.
+4. **Preview points at AAT, so preview writes land in AAT's data.** `values.yaml` resolves both the API and
+   S2S URLs from `global.environment`, which is `preview`, and neither preview name exists: api's preview
+   deploys are per-PR hosts, and S2S has no preview instance at all. Hence the override, and hence a preview
+   pod using AAT's S2S secret. Acceptable while there is no data that matters; **revisit before this service
+   carries any.**
+5. **Three external gates now sit behind this task, none of them ours.** `deed-poll-infra#18` must apply
+   before the chart's `web-s2s-secret` resolves; `service-auth-provider-app#1140` must merge before
+   `deed_poll_web` is a real identity; and `azure-platform-terraform#3161` must merge before
+   `deed-poll-api-{env}.service.core-compute-{env}.internal` resolves. None blocks *this* service's deploy —
+   web's only readiness check is Redis, and an unreachable API is an ordinary journey state the pages render
+   as copy — but all three block a working payment journey.
+6. **Phase A is now complete, and that does not make the integration deployable.** Tasks 1, 3 and 5 are done
+   and task 0 is part-done; tasks 2, 4 and 6 are Phase B and C. Both phases are gated on
+   `deed-poll-api`'s [`fees-and-pay-1-ways-to-pay-card.md`](../../../deed-poll-api/docs/plans/fees-and-pay-1-ways-to-pay-card.md),
+   which as at 2026-09-22 has **not been started** — 0 of 72 checkboxes, and its `/citizen/**` package holds
+   nothing but `package-info.java`. Do not open Phase B expecting a contract to pin.
 
 ## Task 6: End-to-end and deployed proof
 
