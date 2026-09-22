@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { globSync } from "glob";
 import { load as yamlLoad } from "js-yaml";
 import { describe, expect, it } from "vitest";
 
@@ -13,7 +14,7 @@ const CHART_DIR = path.join(APP_DIR, "../charts/deed-poll-web");
 const VAULT = "deed-poll";
 
 describe("charts/deed-poll-web", () => {
-  it("should read exactly the three secrets the shared vault in hmcts/deed-poll-infra creates", () => {
+  it("should read exactly the four secrets the shared vault in hmcts/deed-poll-infra creates", () => {
     const values = readValues("values.yaml");
 
     expect(values.nodejs.keyVaults).toEqual({
@@ -25,7 +26,10 @@ describe("charts/deed-poll-web", () => {
           { name: "redis-url", alias: "REDIS_URL" },
           // Not the sister repo's `admin-session-secret`: a shared signing key would make a cookie
           // forged against the caseworker service portable to this public one.
-          { name: "web-session-secret", alias: "SESSION_SECRET" }
+          { name: "web-session-secret", alias: "SESSION_SECRET" },
+          // Copied into this vault from the platform's `s2s-{env}` by `s2s.tf` in `hmcts/deed-poll-infra`.
+          // Not generated there — S2S validates a one-time password derived from it.
+          { name: "web-s2s-secret", alias: "S2S_SECRET" }
         ]
       }
     });
@@ -34,10 +38,70 @@ describe("charts/deed-poll-web", () => {
   it("should alias every secret to an environment variable the application actually reads", () => {
     const secrets = readValues("values.yaml").nodejs.keyVaults?.[VAULT].secrets ?? [];
     const readByConfig = readFileSync(path.join(APP_DIR, "../config/custom-environment-variables.json"), "utf8");
+    // Sources as well as the `config` mapping, because not every variable goes through `config`:
+    // `service-auth-token.ts` and `deed-poll-api.ts` read `process.env` directly and on purpose — `config`
+    // resolves its files at import time, before `getPropertiesVolumeSecrets` has mounted the vault.
+    const sources = globSync("**/*.ts", { cwd: APP_DIR, ignore: ["**/*.test.ts"] })
+      .map((file) => readFileSync(path.join(APP_DIR, file), "utf8"))
+      .join("\n");
 
-    expect(secrets).toHaveLength(3);
+    expect(secrets).toHaveLength(4);
     for (const { alias } of secrets) {
-      expect(readByConfig).toContain(`"${alias}"`);
+      // A secret aliased to a name nothing reads is a secret mounted for nobody — and the failure is
+      // silent, because the pod starts perfectly well without it.
+      expect(readByConfig.includes(`"${alias}"`) || sources.includes(`"${alias}"`), `nothing reads ${alias}`).toBe(true);
+    }
+  });
+
+  it("should set the internal addresses and the S2S identity the application needs", () => {
+    const environment = readValues("values.yaml").nodejs.environment ?? {};
+
+    // Templated on `global.environment` rather than hard-coded, so one file serves every environment.
+    // Both are cluster-internal and cleartext, which is the only scheme either is served on.
+    expect(environment.DEED_POLL_API_URL).toBe("http://deed-poll-api-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal");
+    expect(environment.S2S_URL).toBe("http://rpe-service-auth-provider-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal");
+    // Lower snake_case, as S2S requires and `readServiceAuthConfig` asserts. A hyphen is the usual
+    // mistake and earns a 403 that reads as an unregistered microservice.
+    expect(environment.S2S_MICROSERVICE).toMatch(/^[a-z0-9_]+$/);
+    expect(environment.S2S_MICROSERVICE).toBe("deed_poll_web");
+  });
+
+  it("should point preview at AAT's api and S2S, because neither has a preview instance", () => {
+    // `global.environment` is `preview` there, and neither `deed-poll-api-preview...` nor
+    // `rpe-service-auth-provider-preview...` exists: api's preview deploys are per-PR hosts, and S2S is a
+    // shared platform service with no preview instance at all. Inheriting the templated values from
+    // `values.yaml` would give a PR two addresses that resolve to nothing.
+    const environment = readValues("values.preview.template.yaml").nodejs.environment ?? {};
+
+    expect(environment.DEED_POLL_API_URL).toBe("http://deed-poll-api-aat.service.core-compute-aat.internal");
+    expect(environment.S2S_URL).toBe("http://rpe-service-auth-provider-aat.service.core-compute-aat.internal");
+  });
+
+  it("should never point a deployed pod at the in-memory mock", () => {
+    // `src/api/deed-poll-api.ts` defaults to `http://localhost:3200`, so an unset or localhost value in a
+    // values file is a deployed pod talking to a mock that is not there.
+    for (const file of ["values.yaml", "values.aat.template.yaml", "values.preview.template.yaml"]) {
+      const apiUrl = readValues(file).nodejs.environment?.DEED_POLL_API_URL ?? "";
+
+      expect(apiUrl, `${file} points DEED_POLL_API_URL at a local address`).not.toMatch(/localhost|127\.0\.0\.1|:3200/);
+    }
+  });
+
+  it("should hold no Fees & Pay or GOV.UK Pay credential, fee or account identifier", () => {
+    // `deed-poll-api` owns Fees & Pay (plan 01 decision 4): it creates the Service Request, holds the
+    // payment state and is the registered callback. None of its credentials belong in this repo, and a
+    // chart is where one would first appear — `PAYMENT_REDIRECT_ORIGINS` is an origin list, not a secret.
+    const forbidden = [/gov-?pay/i, /govuk-?pay/i, /hmcts_org_id/i, /fee-?code/i, /fee-?register/i, /service-?request/i, /payment-?api-?key/i, /card-?payment/i];
+
+    for (const file of ["values.yaml", "values.aat.template.yaml", "values.preview.template.yaml"]) {
+      const contents = readFileSync(path.join(CHART_DIR, file), "utf8")
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("#"))
+        .join("\n");
+
+      for (const pattern of forbidden) {
+        expect(contents, `${file} appears to carry Fees & Pay configuration (${pattern})`).not.toMatch(pattern);
+      }
     }
   });
 
