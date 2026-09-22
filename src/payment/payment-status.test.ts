@@ -32,6 +32,21 @@ describe("paymentOutcome", () => {
     expect(await paymentOutcome(submitted(), CONFIG)).toBe("checking");
   });
 
+  it("should treat a status it does not map as unresolved, so a pod older than the API cannot show a terminal answer", async () => {
+    // Unreachable through the adapter — `paymentStatusValueSchema` is a `z.enum`, so an unknown status is
+    // rejected as `invalid-response` first. The cast reaches the exhaustiveness guard directly, which is
+    // what a deployed pod would hit if the backend added a state and this service had not been redeployed.
+    // The guard's real job is to fail `tsc`; this pins the runtime half as fail-safe rather than terminal.
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    givenStatus("refunded" as PaymentStatusValue);
+
+    const outcome = await paymentOutcome(submitted(), CONFIG);
+
+    expect(outcome).toBe("checking");
+    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining("refunded"));
+    consoleError.mockRestore();
+  });
+
   it("should treat an application with no payment as not paid, which is the abandoned card page", async () => {
     vi.mocked(getPaymentStatus).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "no payment" } });
 
