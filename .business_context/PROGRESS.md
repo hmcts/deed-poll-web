@@ -1,5 +1,17 @@
 # deed-poll-web progress — handover
 
+> ## ⚠️ This file is stale, and one of its premises has been withdrawn
+>
+> **Read [`docs/ccd-decision-and-fees-and-pay-handover.md`](../docs/ccd-decision-and-fees-and-pay-handover.md)
+> first (written 2026-09-22).** On that date Steve withdrew the "CCD is expected of this service"
+> expectation, which was the only thing keeping CCD in the design. That note also carries the Fees & Pay
+> findings, the synthetic `ccd_case_number` derivation, and the Azure Blob / antivirus position.
+>
+> Everything below dates from **2026-09-09** and is kept for its **traps and decisions**, which are still
+> good. Its *state* is not: master is pushed and many commits past it, plan 01 and the Jenkins cutover are
+> long done, and the live work is `docs/plans/fees-and-pay-2-web-cutover.md`. The "Pick up here" list is
+> spent — use the plan's checkboxes for current state.
+
 Last updated: **2026-09-09**. Plans: [`docs/plans/01-walking-skeleton.md`](../docs/plans/01-walking-skeleton.md)
 and [`docs/plans/jenkins-pipeline-cutover.md`](../docs/plans/jenkins-pipeline-cutover.md).
 External blockers: [`docs/external-dependencies.md`](../docs/external-dependencies.md).
