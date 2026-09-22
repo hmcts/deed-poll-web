@@ -178,14 +178,31 @@ Inside this repo:
 
 Outside this repo:
 
-4. **A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`**, which could not be raised before
-   `Jenkinsfile_CNP` existed. Plus the `deed-poll` namespace and a HelmRelease in `cnp-flux-config`.
-5. **`hmcts/deed-poll-infra` must apply first.** The vault, App Insights and Redis are all created there,
-   and `web-session-secret` is generated there rather than supplied by anyone.
-6. **`deed-poll-api` is not deployed.** Not fixable here. Readiness does not depend on it — the only
-   readiness check is Redis — so a deploy comes up healthy, but the journey cannot be completed past
-   submission. `docs/external-dependencies.md` also tracks the credential this app needs to authenticate
-   **to** that API, which is outstanding and not optional.
+4. ~~**A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`**~~ — ✅ **done 2026-09-14**, one PR covering
+   all four repos, and proved by master having built on 17 September. The `deed-poll` namespace is done too;
+   **a HelmRelease in `cnp-flux-config` is still outstanding**, and deed-poll has none for any component.
+5. **`hmcts/deed-poll-infra` must apply first, and it has work waiting.** The vault, App Insights and Redis
+   are all created there, `web-session-secret` is generated there rather than supplied by anyone, and
+   `web-s2s-secret` is **copied** there from the platform's `s2s-{env}` vault by `s2s.tf` —
+   [`deed-poll-infra#18`](https://github.com/hmcts/deed-poll-infra/pull/18), open. Since 2026-09-21 the chart
+   names that secret, and `getPropertiesVolumeSecrets` fails **silently** on a name the vault does not hold,
+   so `S2S_SECRET` would simply arrive unset. **Sequence #18's apply before the next deploy.**
+6. **A deploy now fails fast on unusable configuration, which changes what a red deploy means.**
+   `src/deployed-configuration.ts` refuses to start the pod in a deployed environment when the API URL, S2S
+   or `WEB_PUBLIC_URL` are wrong or missing — so the first symptom of a missing vault secret or an
+   unmerged S2S registration is a pod that will not boot, and the message names every fault at once. Read the
+   pod log before suspecting the pipeline.
+7. **`deed-poll-api` is not deployed, and `deed_poll_web` is not yet a registered S2S identity.** Neither is
+   fixable here. Readiness does not depend on the API — the only readiness check is Redis — so a deploy comes
+   up healthy, but the journey cannot be completed past submission. Two specifics:
+   `DEED_POLL_API_URL`'s `.internal` name needs
+   [`azure-platform-terraform#3161`](https://github.com/hmcts/azure-platform-terraform/pull/3161), and
+   `S2S_MICROSERVICE: deed_poll_web` is inert until
+   [`service-auth-provider-app#1140`](https://github.com/hmcts/service-auth-provider-app/pull/1140) merges —
+   until then leasing fails and every API call answers `auth`.
+8. **`PAYMENT_REDIRECT_ORIGINS` is set nowhere**, so a deployed pod permits no payment hand-over at all. The
+   origins are owed by the Fees & Pay team; see item 12 of `docs/external-dependencies.md` for why this is a
+   payment-only failure rather than a startup one.
 
 ## No `Jenkinsfile_nightly`
 

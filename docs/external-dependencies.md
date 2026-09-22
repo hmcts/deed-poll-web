@@ -85,7 +85,7 @@ Source for all of it: [`apps/payment/docs/how-to/integrate-from-a-service.md`](.
 | 9 | Fee code and version approved and present in the Fees Register | Service management | Mandatory on the service request. **Do not hardcode a fee amount in either repo** |
 | 10 | Barclaycard merchant ID configured | F&P team | Live only, not needed for lower environments |
 | 11 | Finance Service Management engaged on income and accounting returns | Service team | Process, not config |
-| 12 | The card page's **origin**, per environment, set as `PAYMENT_REDIRECT_ORIGINS` on this app | F&P team | This app's CSP names it in `form-action`; without it the browser silently refuses the hand-over from `POST /pay`. Origins only, comma-separated, no paths. Defaults to the API's own origin, which is where the mock serves its stand-in card page — so `yarn dev` and the e2e suite need nothing, and every real environment needs this |
+| 12 | The card page's **origin**, per environment, set as `PAYMENT_REDIRECT_ORIGINS` on this app | F&P team | Origins only, comma-separated, no paths, no wildcards. The list now has **two** consumers — the CSP's `form-action` *and* the server-side check `approvePaymentRedirect` makes on the API's `next_url` before writing the `303`. **There is no longer any fallback in a deployed environment** (changed 2026-09-21, plan decision 11): absent, every hand-over is refused and payment cannot complete, loudly and safely. Outside production it still falls back to the API's own origin, which is where the mock serves its stand-in card page, so `yarn dev` and the e2e suite need nothing. **Still owed, and the chart sets it nowhere** — so this is the one thing standing between a deployed pod and a working card journey once the API exists |
 
 ### `ccd_case_number` — stubbed for now, still needs an answer
 
@@ -149,32 +149,53 @@ entirely.)
 
 ## Environment variables this app reads
 
-Three arrive from the vault, because `charts/deed-poll-web/values.yaml` names them: `REDIS_URL`,
-`SESSION_SECRET` and `APPLICATION_INSIGHTS_CONNECTION_STRING`. `WEB_PUBLIC_URL` is set directly by both
-values templates. **The rest are set nowhere**, and every default below is a **local development** default —
-so a deployed pod as the chart stands today talks to `http://localhost:3200` for the API. Setting the
-remainder is chart work, and it is outstanding.
+**Substantially revised 2026-09-21**, when the chart stopped being nearly empty. Four now arrive from the
+vault, because `charts/deed-poll-web/values.yaml` names them: `REDIS_URL`, `SESSION_SECRET`,
+`APPLICATION_INSIGHTS_CONNECTION_STRING` and `S2S_SECRET`. `WEB_PUBLIC_URL` is set directly by both values
+templates, and `DEED_POLL_API_URL`, `S2S_URL` and `S2S_MICROSERVICE` are set by `values.yaml` — so the old
+warning that "a deployed pod talks to `http://localhost:3200`" no longer applies. **One is still set
+nowhere: `PAYMENT_REDIRECT_ORIGINS`**, and it cannot be until the Fees & Pay team supplies the origins
+(item 12 above).
 
-The four `S2S_*` variables are the exception to "every default is a local one": they have **no** default.
-Absent, the app has no token provider, sends no `ServiceAuthorization` header, and only the in-memory mock
-will accept its calls. Set all three of URL, microservice and secret together — two of the three throws at
-startup rather than running half-authenticated.
+Every default below is a **local development** default, and in a deployed environment most of them are now
+unreachable: `assertDeployedConfiguration` (`src/deployed-configuration.ts`) runs in `createApp` and
+**refuses to start the pod** when `NODE_ENV=production` and the API URL is absent or still the local mock,
+S2S is unconfigured or half-configured, or `WEB_PUBLIC_URL` is absent or not https. It collects every
+problem before throwing, so one restart names all of them. `PAYMENT_REDIRECT_ORIGINS` is deliberately
+**not** one of those conditions — see the note under the table.
+
+The four `S2S_*` variables have **no** default at all. Absent, the app has no token provider, sends no
+`ServiceAuthorization` header, and only the in-memory mock would accept its calls — which is why their
+absence is now a startup failure rather than a silent degradation. Set all three of URL, microservice and
+secret together: two of the three throws, and did so even before the startup check existed.
 
 | Variable | Required where | Set in the chart? | Default | What it decides |
 |---|---|---|---|---|
-| `DEED_POLL_API_URL` | Every deployed environment | **no** | `http://localhost:3200` — the local mock | Base URL of `deed-poll-api`. Read in `src/api/deed-poll-api.ts` |
+| `DEED_POLL_API_URL` | Every deployed environment | **yes** — `values.yaml`, `http://deed-poll-api-{env}.service.core-compute-{env}.internal`; preview overrides it to AAT's | `http://localhost:3200` — the local mock | Base URL of `deed-poll-api`. Read in `src/api/deed-poll-api.ts`. The name **does not resolve yet** — it needs [`azure-platform-terraform#3161`](https://github.com/hmcts/azure-platform-terraform/pull/3161). That does not block this service's deploy the way it blocks admin's: web's only readiness check is Redis, so its pods go Ready regardless, and an unreachable API is an ordinary journey state the pages render as copy |
 | `DEED_POLL_API_TIMEOUT_MS` | Optional | no | The adapter's own default | Per-call timeout. An unset or unparseable value falls back rather than becoming `NaN` |
-| `S2S_URL` | Every deployed environment | **no** | none | `service-auth-provider-api`'s base URL. Read in `src/api/service-auth-token.ts`. **Not restricted to https** — S2S is cluster-internal over http in every CFT environment |
-| `S2S_MICROSERVICE` | Every deployed environment | **no** | none | This app's registered S2S name, expected to be `deed_poll_web`. Validated as lower snake_case, because a hyphen is the usual mistake and S2S rejects it |
-| `S2S_SECRET` | Every deployed environment | **no** | none | The base32 TOTP secret. Trimmed before use, because a vault secret arrives with a trailing newline often enough to matter — and the wrong one-time password that produces looks exactly like an unregistered microservice |
+| `S2S_URL` | Every deployed environment | **yes** — `values.yaml`, `http://rpe-service-auth-provider-{env}.service.core-compute-{env}.internal`; preview overrides it to AAT's, since S2S has no preview instance | none | `service-auth-provider-api`'s base URL. Read in `src/api/service-auth-token.ts`. **Not restricted to https** — S2S is cluster-internal over http in every CFT environment |
+| `S2S_MICROSERVICE` | Every deployed environment | **yes** — `values.yaml`, `deed_poll_web`. Inert until `#1140` merges: leasing fails and every call answers `auth` | none | This app's registered S2S name. Validated as lower snake_case, because a hyphen is the usual mistake and S2S rejects it |
+| `S2S_SECRET` | Every deployed environment | **yes** — `web-s2s-secret`, in both the `values.yaml` and the preview vault lists. Copied into `deed-poll-{env}` from the platform's `s2s-{env}` by `s2s.tf` in `deed-poll-infra` ([#18](https://github.com/hmcts/deed-poll-infra/pull/18)) | none | The base32 TOTP secret. Trimmed before use, because a vault secret arrives with a trailing newline often enough to matter — and the wrong one-time password that produces looks exactly like an unregistered microservice |
 | `S2S_TIMEOUT_MS` | Optional | no | 5000 | Lease timeout. Shorter than the API's own, because leasing is a prerequisite rather than the work the applicant is waiting on |
 | `WEB_PUBLIC_URL` | Every deployed environment | yes — `https://${SERVICE_FQDN}` in both values templates | Derived from `X-Forwarded-*` | Origin the card page returns the applicant to. See `src/payment/return-url.ts` for why deriving it is tolerable but not preferred. `src/deployment-chart.test.ts` asserts both templates set it, so the derived fallback is now the local path only |
-| `PAYMENT_REDIRECT_ORIGINS` | Every deployed environment | **no** | The API's own origin | Origins the CSP names in `form-action`. See item 12 above — without it the browser silently refuses the hand-over from `POST /pay` |
+| `PAYMENT_REDIRECT_ORIGINS` | Every deployed environment | **no, and this is the last one outstanding** | The API's own origin — **outside production only** | Origins the CSP names in `form-action`, *and* the list `approvePaymentRedirect` checks the API's `next_url` against. In production there is no fallback: absent, every hand-over is refused; set-but-unusable throws. A wildcard host is dropped at the single point both consumers read, because `https://*.payments.service.gov.uk` is a legal CSP source *and* parses as a URL, so the two consumers would otherwise disagree in the permissive direction. See item 12 above |
 | `SESSION_SECRET` | **Production, or the app refuses to boot** | yes — `web-session-secret` | A secret published in this repo | Signs the session cookie. `src/security/session.ts` throws at boot on a published placeholder |
 | `GTM_CONTAINER_ID` | Any environment that wants analytics | **no** | Empty, so both GTM snippets stay off | Mapped in `config/custom-environment-variables.json`. `production.json` sets `gtm.enabled: true`, so this is the only thing standing between a deployed environment and loading GTM |
 | `REDIS_URL` | Every deployed environment | yes — `redis-url`, except in preview, where the vault list drops that secret and the template sets the variable to the ephemeral subchart instead | `redis://localhost:6379` | Session store, and the only readiness check |
 | `APPLICATION_INSIGHTS_CONNECTION_STRING` | Every deployed environment | yes — `app-insights-connection-string` | A placeholder, with `enabled: false` | Telemetry, into the App Insights resource all three deed-poll services share |
 | `DEED_POLL_API_MOCK_PORT`, `DEED_POLL_API_MOCK_SCENARIO` | Dev and test only | no | `3200`, the happy path | The mock server. Never set in a deployed environment |
+
+### Why `PAYMENT_REDIRECT_ORIGINS` is not a startup condition
+
+Task 5 of the Fees & Pay plan asks for it to be one, and it deliberately is not. The origins are item 12
+above: owned per environment by the Fees & Pay team, never supplied, and not knowable here. Refusing to boot
+without them would take the **whole service** down — every non-payment page included — to protect a payment
+leg that cannot work until the API exists anyway. So the failure is scoped to payment instead:
+`paymentRedirectOrigins` logs at boot, returns an empty list, and `approvePaymentRedirect` refuses every
+destination.
+
+**Make it a startup condition once the origins are charted.** At that point an absent value means a
+misconfigured pod rather than an unanswered external dependency, and the trade reverses.
 
 ## Platform and deployment
 
@@ -191,7 +212,8 @@ What is genuinely outstanding, in the order it has to happen:
 | 2 | ~~**A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`**~~ | PR to `hmcts/cnp-jenkins-config` | ✅ **done 2026-09-14**, and proved by master having built on 17 September. One PR covered all four repos rather than four requests |
 | 3 | `deed-poll` Kubernetes namespace, and a HelmRelease | PR to `hmcts/cnp-flux-config` | Shared with the sister repo; which repo declares it was still unconfirmed there. Ask once, reuse the answer |
 | 4 | Public-facing ingress, DNS and WAF | Platform | **This differs from the sister repo**, which is an internal caseworker service on `platform.hmcts.net`. A citizen-facing service needs a public hostname and WAF rules, so do not copy admin's ingress wholesale. Plan 04, and narrower than it was — the Terraform half belongs to `deed-poll-infra` |
-| 5 | The remaining environment variables above set in the chart | Deed-poll team | In this repo, so not strictly external — listed here because a deploy that is otherwise green still points at `localhost:3200` without it |
+| 5 | ~~The remaining environment variables above set in the chart~~ | Deed-poll team | ✅ **done 2026-09-21**, except `PAYMENT_REDIRECT_ORIGINS`, which is item 12 and not ours to supply. `DEED_POLL_API_URL`, `S2S_URL`, `S2S_MICROSERVICE` and the `web-s2s-secret` → `S2S_SECRET` mapping are all in `values.yaml`, with preview overriding the two URLs to AAT's. Kept because the *consequence* changed rather than went away: a deploy no longer points at `localhost:3200`, it now refuses to start if it would |
+| 6 | The `web-s2s-secret` copy applied in `deed-poll-infra` | Deed-poll team | [`deed-poll-infra#18`](https://github.com/hmcts/deed-poll-infra/pull/18), open. Until it merges **and applies**, the chart names a secret the vault does not hold — and `getPropertiesVolumeSecrets` fails silently on that, so `S2S_SECRET` simply arrives unset and the pod refuses to start. Sequence it before the next deploy |
 
 Key vault naming: the vault is `deed-poll-{env}` — the **product**, not the component, because all three
 deed-poll services read one vault. Well inside the 24-character cap.

@@ -53,7 +53,7 @@ after `values.yaml`. Prod has no override file yet, so it would deploy `values.y
 `deed-poll/web:latest`; add `values.prod.template.yaml` before enabling a prod deploy.
 
 `values.yaml` has to exist for `helmInstall` to run at all, so it carries everything shared: the port, the
-identity, the image default, the two probe paths and the three secrets. The two templates carry only what
+identity, the image default, the two probe paths and the four secrets. The two templates carry only what
 the pipeline substitutes, under a `# Don't modify below here` marker.
 
 The pod uses Azure workload identity rather than the retired AAD Pod Identity path. `useWorkloadIdentity`
@@ -107,7 +107,7 @@ The chart's `keyVaults:` block mounts them as a properties volume under `/mnt/se
 value into `process.env` under the secret's `alias`, where `config`'s
 `custom-environment-variables.json` mapping picks it up.
 
-The list is exactly three, and the names are fixed by `deed-poll-infra` — read them, do not rename them
+The list is exactly four, and the names are fixed by `deed-poll-infra` — read them, do not rename them
 here:
 
 | Secret | Alias the app reads | Created by |
@@ -115,8 +115,17 @@ here:
 | `app-insights-connection-string` | `APPLICATION_INSIGHTS_CONNECTION_STRING` | `app-insights.tf` |
 | `redis-url` | `REDIS_URL` | `redis.tf` |
 | `web-session-secret` | `SESSION_SECRET` | `key-vault.tf`, which **generates** it |
+| `web-s2s-secret` | `S2S_SECRET` | `s2s.tf`, which **copies** it from the platform's `s2s-{env}` vault |
 
-Three things worth knowing:
+`web-s2s-secret` is the fourth as of 2026-09-21, and it is the only one this product does not originate.
+`service-auth-provider-api` validates a one-time password derived from a shared secret that lives in the
+platform's own `s2s-{env}` vault, written there by whoever registers the microservice
+([`service-auth-provider-app#1140`](https://github.com/hmcts/service-auth-provider-app/pull/1140)). The pods
+cannot read that vault and should not be granted access to it, so `s2s.tf` copies the value across —
+[`deed-poll-infra#18`](https://github.com/hmcts/deed-poll-infra/pull/18), **open, and it must apply before
+the next deploy.** Until it does, the chart names a secret the vault does not hold.
+
+Four things worth knowing:
 
 - **`web-session-secret` is deliberately not `admin-session-secret`.** Two frontends sharing one signing
   key would make a cookie forged against the caseworker service portable to the public one.
@@ -141,14 +150,31 @@ Three things worth knowing:
 ## Environment variables
 
 Everything the app reads, and where each comes from, is tabulated in
-[`external-dependencies.md`](external-dependencies.md). The short version: `REDIS_URL`,
-`APPLICATION_INSIGHTS_CONNECTION_STRING` and `SESSION_SECRET` arrive from the vault; `WEB_PUBLIC_URL` is set
-by both values templates to `https://${SERVICE_FQDN}`; `DEED_POLL_API_URL`, `PAYMENT_REDIRECT_ORIGINS` and
-`GTM_CONTAINER_ID` are still **unset in the chart** and need setting per environment before the service
-works end to end.
+[`external-dependencies.md`](external-dependencies.md). The short version, as at 2026-09-21: `REDIS_URL`,
+`APPLICATION_INSIGHTS_CONNECTION_STRING`, `SESSION_SECRET` and `S2S_SECRET` arrive from the vault;
+`WEB_PUBLIC_URL` is set by both values templates to `https://${SERVICE_FQDN}`; `DEED_POLL_API_URL`, `S2S_URL`
+and `S2S_MICROSERVICE` are set by `values.yaml`, with preview overriding the two URLs to **AAT's** services
+rather than preview ones. Only `PAYMENT_REDIRECT_ORIGINS` and `GTM_CONTAINER_ID` remain unset in the chart.
 
-`SESSION_SECRET` is the one with a boot-time guard: `src/security/session.ts` throws in production if it is
-still the placeholder published in this repo.
+### Two boot-time guards, and why they differ
+
+- **`SESSION_SECRET`** — `src/security/session.ts` throws in production if it is still the placeholder
+  published in this repo.
+- **The deployed-configuration check** — `src/deployed-configuration.ts`, called from `createApp`
+  immediately after `getPropertiesVolumeSecrets` and before anything connects. In production it refuses to
+  start the pod when `DEED_POLL_API_URL` is absent or still points at the local mock, when S2S is
+  unconfigured or half-configured, or when `WEB_PUBLIC_URL` is absent or not https. It collects every
+  problem before throwing, so one restart names all of them rather than one per deploy.
+
+**Crash rather than serve** is the deliberate trade in both. A pod that will not start is visible
+immediately — readiness never passes and the release fails — whereas one that starts and cannot submit an
+application looks healthy on every dashboard. Note `NODE_ENV=production` in **every** deployed environment
+including preview, because the `Dockerfile` sets it, so "production" here means "deployed".
+
+**`PAYMENT_REDIRECT_ORIGINS` is deliberately not one of those conditions**, even though the Fees & Pay plan's
+task 5 asks for it. The origins are owed by the Fees & Pay team and have never been supplied; refusing to
+boot without them would take every page down to protect a payment leg that cannot work yet. Payment fails
+closed instead. `external-dependencies.md` has the full reasoning and the trigger for reversing it.
 
 ## Health probes
 
