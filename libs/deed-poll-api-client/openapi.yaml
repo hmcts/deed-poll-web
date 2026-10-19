@@ -27,8 +27,12 @@ info:
     once the applicant submits.
 
 servers:
-  - url: http://localhost:3200
-    description: The mock in src/mock, used by yarn dev and the e2e suite
+  - url: /
+    description: Relative to the origin serving the API document; offline consumers must supply the API base URL
+
+# This avoids publishing the local mock address as the API server. It does not enforce TLS:
+# the relative URL inherits the serving scheme. Runtime routing uses DEED_POLL_API_URL independently.
+# Fortify CCA8DE5EDAD4BA0EEA095757A999BC8D still requires retesting and transport evidence before closure.
 
 # Every operation here stores or returns an applicant's full name, previous name, postal address, date
 # and country of birth, allocates a legal reference, or starts a card payment. None of it may be
