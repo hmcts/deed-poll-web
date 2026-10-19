@@ -276,6 +276,29 @@ describe("createServiceAuthTokenProvider", () => {
     }
   });
 
+  // The path Fortify DCD032D4 traced (line 170 to the log at line 141): an undecodable secret is refused before
+  // any lease, and the line logged names the variable, never its value.
+  it("should log an unusable secret by its variable name, not its value, without contacting S2S", async () => {
+    const logger = { error: vi.fn() };
+    const leases: { path: string; body: unknown }[] = [];
+    const s2s = await listen(leaseServer(jwt({ exp: secondsFromNow(3600) }), leases));
+    const unusable = "not base32!";
+
+    try {
+      const result = await createServiceAuthTokenProvider({ ...config(s2s.url), secret: unusable }, logger)();
+
+      expect(result.ok).toBe(false);
+      expect(leases).toEqual([]);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      const logged = String(logger.error.mock.calls[0]?.[0]);
+      expect(logged).toContain("S2S_SECRET is not a usable base32 secret");
+      expect(logged).toContain("deed_poll_web");
+      expect(logged).not.toContain(unusable);
+    } finally {
+      await s2s.close();
+    }
+  });
+
   it("should not log anything when a lease succeeds", async () => {
     const logger = { error: vi.fn() };
     const s2s = await listen(leaseServer(jwt({ exp: secondsFromNow(3600) }), []));
