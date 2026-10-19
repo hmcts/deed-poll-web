@@ -34,7 +34,7 @@ The library version matches `deed-poll-infra`'s `withInfraPipeline` and `deed-po
 `withPipeline`, so the product's three pipelines move together. Pinning is the estate norm — pcs and pt
 both pin.
 
-**The body is empty deliberately.** Secrets are not injected by the pipeline: this app reads them from a
+**Application secrets are not injected by the pipeline.** This app reads them from a
 properties volume mounted by the chart's `keyVaults:` block, so there is no `loadVaultSecrets` call. The
 only callback bootstraps an empty ACR repository before the shared library asks it for tags. See
 [`DEPLOYMENT.md`](DEPLOYMENT.md).
@@ -60,8 +60,12 @@ Three things worth knowing:
 - **The checkout callback bootstraps the first image repository entry.** `Infrastructure@2.4.4` calls
   `az acr repository show-tags` before it runs the first container build. Azure returns an error when the
   repository has never contained an image, and the shared library turns that into a failed checkout stage.
-  The callback first uses `az acr repository show` with `returnStatus: true`; only when the repository is
-  absent does it import the existing HMCTS Node 22 base image as `deed-poll/web:bootstrap`. The normal
+  The callback runs `scripts/bootstrap-image-repository.sh` inside `withAcrClient('nonprod')`. The script
+  uses `/opt/jenkins/.azure-${SUBSCRIPTION_NAME}`, matching the shared library's login directory; the
+  deployment environment (`aat`) is not the login alias (`nonprod`). A successful `az acr repository list`
+  query must confirm absence before it imports the existing HMCTS Node 22 base image as
+  `deed-poll/web:bootstrap`. Authentication, permission and network errors fail the stage with their
+  diagnostics preserved, without attempting an import. Unexpected query output also fails. The normal
   pipeline still builds, tests and promotes its own commit image because `bootstrap` never matches the
   commit tag. Once any image exists, the callback is a read-only no-op.
 
