@@ -35,6 +35,25 @@ const IMPLEMENTED_OPERATIONS = [
 ];
 
 describe("openapi.yaml and the wire schemas", () => {
+  it("should use the document origin without weakening service authentication", () => {
+    expect(spec.servers.map(({ url }) => url)).toEqual(["/"]);
+    expect(spec.security).toEqual([{ ServiceAuthorization: [] }]);
+    expect(spec.components.securitySchemes.ServiceAuthorization).toMatchObject({
+      type: "apiKey",
+      in: "header",
+      name: "ServiceAuthorization"
+    });
+    for (const item of Object.values(spec.paths)) {
+      // No path or operation may silently override the common server/authentication contract.
+      expect(item).not.toHaveProperty("servers");
+      for (const method of ["get", "put", "post", "delete", "options", "head", "patch", "trace"]) {
+        if (item[method] === undefined) continue;
+        expect(item[method]).not.toHaveProperty("servers");
+        expect(item[method]).not.toHaveProperty("security");
+      }
+    }
+  });
+
   it("should describe exactly the schemas the adapter parses with", () => {
     const inSpec = Object.keys(spec.components.schemas).sort();
     const inCode = [...Object.keys(WIRE_SCHEMAS), ...WIRE_ENUM_SCHEMAS].sort();
@@ -113,8 +132,11 @@ function enumMembers(schema: z.ZodType): string[] {
 }
 
 interface OpenApiSpec {
+  servers: { url: string }[];
+  security: Record<string, string[]>[];
   paths: Record<string, Record<string, unknown>>;
   components: {
+    securitySchemes: Record<string, { type: string; in?: string; name?: string }>;
     schemas: Record<string, OpenApiSchema>;
   };
 }
