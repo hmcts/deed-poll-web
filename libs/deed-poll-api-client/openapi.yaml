@@ -1,8 +1,9 @@
 # The contract between deed-poll-web and deed-poll-api.
 #
-# THIS IS THE CONSUMER'S VIEW, WRITTEN FIRST. `hmcts/deed-poll-api` exists but is empty
-# (docs/external-dependencies.md), so this file is the only statement of the interface. It needs
-# agreeing with whoever implements the API, and should move there once that repo has content.
+# THIS IS THE CONSUMER'S VIEW, WRITTEN FIRST. `hmcts/deed-poll-api` now serves the staff surface
+# (deed-poll-admin's contract), but none of the operations below: its foundation plan leaves the citizen
+# endpoints to a later plan of their own. Until that lands this file is the only statement of the
+# interface. It needs agreeing with whoever implements those endpoints, and should move to the API then.
 #
 # It is not documentation of the adapter: `src/api/contract.test.ts` reads this file and fails if the
 # schemas here and the schemas the adapter parses with disagree on property names, required-ness,
@@ -44,8 +45,10 @@ servers:
 # anything that can reach the API can read any applicant's personal data by id.
 #
 # Stated on the contract rather than left to deployment because it is the contract that gets agreed with
-# whoever implements the API, and adding it afterwards is a breaking change. The adapter cannot yet
-# supply the token — see the outstanding item in docs/external-dependencies.md.
+# whoever implements the API, and adding it afterwards is a breaking change. The adapter supplies it,
+# leased by the app (repo-root `src/api/service-auth-token.ts`). The API must validate it (signature
+# and expiry with service-auth-provider-api, and an allowed-caller list naming `deed_poll_web`) when it
+# implements these operations; nothing enforces it today because they do not exist there yet.
 security:
   - ServiceAuthorization: []
 
