@@ -75,6 +75,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Application"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -93,6 +95,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Application"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -118,6 +122,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SubmittedApplication"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -143,6 +149,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Fee"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -180,6 +188,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CreatedPayment"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -204,6 +214,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaymentStatus"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -238,6 +250,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Document"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "422":
@@ -276,6 +290,14 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Problem"
+    # Description-only on purpose. The API's S2S filter answers this refusal with a bare status and no
+    # body, so declaring `content` would promise one nobody sends. Whether a refusal from an endpoint
+    # itself carries `Problem` is still to be agreed with the API (docs/external-dependencies.md).
+    Forbidden:
+      description: |
+        The service token is valid, but the calling service is not permitted to use this API. This is a
+        refusal of deed-poll-web as a caller, not of the applicant, who has no login; a missing or
+        unaccepted token is 401 instead.
     NotFound:
       description: No such application, or no payment started
       content:

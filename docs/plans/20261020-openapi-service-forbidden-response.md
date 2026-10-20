@@ -144,17 +144,17 @@ shared Docker stack. Record baseline failures, test counts and skips accurately.
 
 ### Task 2: Add explicit 403 contract coverage
 
-- [ ] Add a failing contract test that enumerates actual HTTP operations and resolves their effective
+- [x] Add a failing contract test that enumerates actual HTTP operations and resolves their effective
       security, including operation-level overrides. Require an explicit 403 on each applicable secured
       operation and verify enumeration is nonempty and matches the existing operation inventory.
-- [ ] Add `components.responses.Forbidden` with a meaningful service-permission description and reference
+- [x] Add `components.responses.Forbidden` with a meaningful service-permission description and reference
       it from the applicable operations. Include body/content only according to Task 1's evidence.
-- [ ] Make the test resolve the response reference and assert its description. If content is declared,
+- [x] Make the test resolve the response reference and assert its description. If content is declared,
       check content type and resolve its schema to the existing agreed model; a dangling reference or
       a bare 403 key must fail. If content remains unspecified, document why without asserting a schema.
-- [ ] Retain existing assertions for global `ServiceAuthorization`, its header definition and relative
+- [x] Retain existing assertions for global `ServiceAuthorization`, its header definition and relative
       server. Compare parsed before/after YAML to confirm only the intended response documentation changed.
-- [ ] Run focused checks and record the failing-before/passing-after evidence.
+- [x] Run focused checks and record the failing-before/passing-after evidence.
 
 ### Task 3: Verify client compatibility and document the boundary
 
@@ -234,3 +234,25 @@ red/green results, semantic diff, review outcomes and outstanding actions here d
   sets the status and writes nothing), and no agreed contract says otherwise. `Forbidden` will declare no `content`.
   Whether a future endpoint-level refusal carries the existing `Problem` envelope is an **open API agreement item**,
   not an implemented guarantee.
+
+### Task 2 (2026-10-20)
+
+- **Test first.** `contract.test.ts` gained a `a calling service the API refuses` block. It enumerates HTTP methods
+  only (path-item keys such as `parameters` are skipped), takes each operation's effective security as
+  `operation.security ?? spec.security`, and counts it secured when every requirement names a scheme (an empty `{}`
+  requirement would admit anonymous callers). A guard test requires that enumeration to equal the seven
+  `IMPLEMENTED_OPERATIONS`, so an empty or partial list cannot pass vacuously. Each secured operation must have
+  `"403": { $ref: "#/components/responses/Forbidden" }` exactly, so a bare or inline 403 fails. The reference is
+  resolved against `components.responses`, so a dangling reference fails on the description assertion.
+- **Red:** 8 failed (7 per-operation, 1 component), 66 passed, 74 total.
+- **Change:** `components.responses.Forbidden` is description-only (Task 1 decision; a YAML comment says why and
+  points to `docs/external-dependencies.md` for the open `Problem` agreement). All seven operations reference it,
+  placed in status order after the success response. The test asserts `Forbidden` has no `content`, so no schema is
+  checked.
+- **Green:** 2 files, 74 passed, 0 skipped (contract 47, client 27).
+- **Mutation check:** renaming the component to `Forbidden2` made 1 test fail (the resolved description); restored.
+- **Semantic YAML comparison** (parsed before/after with the installed `yaml`): exactly eight additions, which are
+  `responses/403` on each of the seven operations and `components/responses/Forbidden`. Nothing was removed or
+  changed. The existing assertions on global `ServiceAuthorization`, its header and the `/` server are unchanged
+  and pass.
+- Biome check on the test file is clean. The full lint, build and test run is Task 4.
