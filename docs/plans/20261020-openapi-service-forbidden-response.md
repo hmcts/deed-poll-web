@@ -172,12 +172,12 @@ shared Docker stack. Record baseline failures, test counts and skips accurately.
 
 ### Task 4: Final validation and review handoff
 
-- [ ] Run final validation, record counts/skips and confirm no runtime, security-scheme, routing, payment
+- [x] Run final validation, record counts/skips and confirm no runtime, security-scheme, routing, payment
       or business-schema changes. Commit the scoped implementation locally.
-- [ ] Record final commit, changed files, semantic YAML comparison and producer-contract evidence in
+- [x] Record final commit, changed files, semantic YAML comparison and producer-contract evidence in
       Execution notes. Leave the change ready for normal Ralphex review phases; record actual review
       outcomes after they run, then rerun affected validation if review produces changes.
-- [ ] Prepare Fortify assessment text stating that 403 documentation has been added and identifying
+- [x] Prepare Fortify assessment text stating that 403 documentation has been added and identifying
       any unverified producer behavior. Keep API agreement, deployed-response checks and scanner retest
       as explicit follow-up items, without marking them complete merely because local tests pass.
 
@@ -279,3 +279,42 @@ red/green results, semantic diff, review outcomes and outstanding actions here d
   behaviour, and missing 401 as a separate item.
 - **Focused checks:** 2 files, 75 passed, 0 skipped (contract 47, client 28). The diff touches only
   `client.test.ts`, the `openapi.yaml` comment (no parsed change), `docs/external-dependencies.md` and this plan.
+
+### Task 4 (2026-10-20)
+
+- **Final validation** (`REDIS_URL=redis://127.0.0.1:6379`): `yarn format` exit 0, no files changed. `yarn lint`
+  8/8 tasks, clean. `yarn build` 8/8. `yarn test` 14/14 tasks, **1,249 passed, 0 skipped, 0 failed**: web 557,
+  deed-poll-journey 277, express-govuk-starter 133, cloud-native-platform 124, **deed-poll-api-client 87**
+  (77 on the base), simple-router 41, express-session-postgres 23, express-session-redis 7. The base had 1,239.
+  The extra 10 are the 9 new contract tests and the 1 new client test. No EPERM, and the HTTP-stub suites ran.
+- **Scope check:** compared with the source base `9819778`, nothing changed under `src/`, `config/`, `charts/`,
+  `client.ts`, `wire.ts` or `src/mock/`. The only files changed since the review base `41f7732` are
+  `libs/deed-poll-api-client/openapi.yaml`, `libs/deed-poll-api-client/src/api/contract.test.ts`,
+  `libs/deed-poll-api-client/src/api/client.test.ts`, `docs/external-dependencies.md` and this plan. Runtime
+  behaviour, security schemes, routing, payment and business schemas are unchanged.
+- **Semantic YAML comparison** (parsed `9819778` against the final version with the installed `yaml`): 8 additions,
+  0 removals, 0 changes. The additions are `responses/403` on all seven operations and
+  `components/responses/Forbidden`.
+- **Producer evidence:** see Task 1. `deed-poll-api` `554fe49` `citizenFilterChain` sends a bare 403 for a verified
+  service that is not on the list. No citizen endpoint exists yet, and no response body has been agreed.
+- **Final implementation commit:** the commit that adds this Task 4 note, on top of `2ce4676`.
+- **Review outcomes:** pending. The Ralphex review phases run after this task. Record their outcomes here and
+  rerun any affected validation if they produce changes.
+
+#### Fortify assessment text (draft, not submitted)
+
+> Instance 4F47787933A958FBC5680DF5E4F3136A (rule 82967415-95DC-469D-BBE2-B333E9C1E2A6),
+> `libs/deed-poll-api-client/openapi.yaml:19`. The finding was valid: every operation inherited the global
+> `ServiceAuthorization` security but did not document a 403. We have added a reusable
+> `components.responses.Forbidden` response, "the calling service is authenticated but not permitted",
+> and every one of the seven secured operations now references it explicitly. Regression tests enforce this.
+> The response is description-only. The producer's S2S filter (`deed-poll-api` `554fe49`, `/citizen/**`)
+> answers this refusal with a status and no body, and no body has been agreed, so the contract does not
+> promise one. This is a documentation fix. It does not show that the server sanitizes its responses, and it
+> does not validate any deployed service. The finding did not show any leak of sensitive information.
+> Still open: (1) API agreement on whether an endpoint-level refusal carries the `Problem` envelope, and
+> alignment of `/applications` with `/citizen/**` paths (web cutover); (2) a check of the 403 against the
+> deployed service once citizen endpoints exist; (3) a Fortify rescan to confirm closure; (4) missing 401
+> declarations, tracked separately.
+
+None of the follow-up items above is complete. Passing local tests do not close any of them.
