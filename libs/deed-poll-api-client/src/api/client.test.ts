@@ -415,6 +415,25 @@ describe("the ServiceAuthorization header", () => {
     }
   });
 
+  it("should report auth with a generic message when a 403 carries no body", async () => {
+    // What the API actually sends: its S2S filter sets the status and writes nothing, which is why
+    // openapi.yaml's `Forbidden` declares no content.
+    const refusing = await listen(
+      createServer((_req, res) => {
+        res.writeHead(403);
+        res.end();
+      })
+    );
+
+    try {
+      const result = await getFee("a-1", { baseUrl: refusing.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
+
+      expect(result).toEqual({ ok: false, error: { kind: "auth", status: 403, message: "deed-poll-api answered 403" } });
+    } finally {
+      await refusing.close();
+    }
+  });
+
   it("should never carry token material into an error result", async () => {
     const rejecting = await listen(
       createServer((_req, res) => {

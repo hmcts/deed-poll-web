@@ -158,17 +158,17 @@ shared Docker stack. Record baseline failures, test counts and skips accurately.
 
 ### Task 3: Verify client compatibility and document the boundary
 
-- [ ] Review the existing 401/403 client test. Preserve its successful authentication-error classification.
+- [x] Review the existing 401/403 client test. Preserve its successful authentication-error classification.
       If not already covered, add a focused 403 case with an empty or non-JSON body to verify the existing
       generic-message fallback; do not change runtime behavior or add unrelated error scenarios.
-- [ ] Update only relevant contract comments and the authentication section of
+- [x] Update only relevant contract comments and the authentication section of
       `docs/external-dependencies.md`: the web adapter leases S2S tokens; producer route implementation,
       authorization and response-body agreement must be evidenced separately. Avoid restating old
       onboarding status as current without verification.
-- [ ] Record this Fortify instance, scope, producer evidence and outstanding response agreement. Explain
+- [x] Record this Fortify instance, scope, producer evidence and outstanding response agreement. Explain
       that description-only 403 documentation does not establish server sanitization or validate any
       deployed service. Keep missing 401 declarations listed separately.
-- [ ] Run focused checks and inspect the diff for unrelated edits.
+- [x] Run focused checks and inspect the diff for unrelated edits.
 
 ### Task 4: Final validation and review handoff
 
@@ -256,3 +256,26 @@ red/green results, semantic diff, review outcomes and outstanding actions here d
   changed. The existing assertions on global `ServiceAuthorization`, its header and the `/` server are unchanged
   and pass.
 - Biome check on the test file is clean. The full lint, build and test run is Task 4.
+
+### Task 3 (2026-10-20)
+
+- **Client compatibility.** The existing `should report auth, not unavailable, when the API rejects the token`
+  test (401 and 403, JSON `Problem` body) is unchanged and passes. A new test,
+  `should report auth with a generic message when a 403 carries no body`, sends a bare 403 with no body or
+  content type, which is what the producer's `ServiceAuthFilter` sends. It asserts the exact result
+  `{ kind: "auth", status: 403, message: "deed-poll-api answered 403" }`, which pins the generic-message
+  fallback. `client.ts` is unchanged.
+- **Comments.** `openapi.yaml`'s global-security comment no longer says nothing enforces the token. It now
+  says the API's `/citizen/**` chain validates the token and caller, but no operation here exists behind it.
+  The header comment (no citizen operations served yet) is still accurate and is unchanged. `client.ts` and
+  `contract.test.ts` carry no stale "adapter sends no token" or "API does not exist" claims. Note:
+  `.claude/rules/backend.md` still says the adapter does not send a header. That is stale, but it is outside this
+  task's scope and is left for a separate change.
+- **`docs/external-dependencies.md`.** The "Authenticating this app to the API" row now separates the web half
+  (code) from the producer half, which needs separate evidence (`554fe49` `/citizen/**` 401/403, no endpoints,
+  path mismatch). #1140 is now described as "last recorded 2026-09-21, recheck" rather than restated as current.
+  A new "Service authorization refusals (403)" subsection records the Fortify instance and rule, the reason the
+  response is description-only, the open `Problem` agreement, that the documentation establishes no server
+  behaviour, and missing 401 as a separate item.
+- **Focused checks:** 2 files, 75 passed, 0 skipped (contract 47, client 28). The diff touches only
+  `client.test.ts`, the `openapi.yaml` comment (no parsed change), `docs/external-dependencies.md` and this plan.
