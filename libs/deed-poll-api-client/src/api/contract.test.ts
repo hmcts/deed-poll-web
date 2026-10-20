@@ -76,7 +76,7 @@ describe("openapi.yaml and the wire schemas", () => {
       expect(forbidden?.description).toMatch(/calling service/i);
       expect(forbidden?.description).toMatch(/not permitted/i);
       // Description-only by evidence: deed-poll-api's S2S ServiceAuthFilter sets 403 and writes no body
-      // (docs/plans/20261020-openapi-service-forbidden-response.md, Task 1). Declaring `content` would
+      // (docs/plans/completed/20261020-openapi-service-forbidden-response.md, Task 1). Declaring `content` would
       // promise a body nobody agreed.
       expect(forbidden).not.toHaveProperty("content");
     });
