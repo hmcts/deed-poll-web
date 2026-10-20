@@ -131,14 +131,14 @@ shared Docker stack. Record baseline failures, test counts and skips accurately.
 
 ### Task 1: Establish contract scope and producer evidence
 
-- [ ] Create an isolated feature worktree, copy this plan into it, and record source/review base commits.
+- [x] Create an isolated feature worktree, copy this plan into it, and record source/review base commits.
       Read repository instructions and establish the focused-test baseline.
-- [ ] Reinventory current YAML methods, effective security and response references. Confirm the seven
+- [x] Reinventory current YAML methods, effective security and response references. Confirm the seven
       operations above or explain current-source differences without assuming historical counts.
-- [ ] Inspect current API citizen routing and any agreed contract in the workspace, read-only. Record
+- [x] Inspect current API citizen routing and any agreed contract in the workspace, read-only. Record
       exact producer references if available. Do not treat staff endpoints or a local web mock as proof
       of citizen endpoint behavior.
-- [ ] Record the content decision: confirmed producer response schema/content type, or description-only
+- [x] Record the content decision: confirmed producer response schema/content type, or description-only
       403 with body agreement pending. Continue useful local documentation work if agreement is absent;
       do not invent approval or claim deployed conformance.
 
@@ -197,3 +197,40 @@ has been performed by creating this plan.
 
 Append worktree/base/final commits, operation inventory, producer evidence, response-content decision,
 red/green results, semantic diff, review outcomes and outstanding actions here during execution.
+
+### Task 1 (2026-10-20)
+
+- **Worktree:** `.worktrees/deed-poll-web-openapi-403`, branch `docs/openapi-service-forbidden`. Source base
+  `origin/master` `98197780de531e84c8cc8836473e3d644ffe3a0c`; the plan commit on top of it,
+  `41f773230de566f241648a3c2d7346ae5a582744`, is the **review base**. The main clone `deed-poll-web` (branch
+  `ccd-decision-handover`) was not touched.
+- **Focused baseline:** `(cd libs/deed-poll-api-client && ../../node_modules/.bin/vitest run src/api/contract.test.ts
+  src/api/client.test.ts)`: 2 files, 65 tests passed, 0 skipped. Matches the planning count.
+- **Inventory (parsed with the installed `yaml`):** the same seven operations listed in Context. None declares
+  operation-level `security`, so every one inherits the global `[{ ServiceAuthorization: [] }]` (`apiKey`, header
+  `ServiceAuthorization`). The server is `/`. Reusable responses: `Unauthorized`, `NotFound`, `Conflict`,
+  `ValidationFailed`, `Unavailable`. There is no `Forbidden`. No operation references `Unauthorized`, and none
+  declares 401 or 403. Response codes per operation:
+  - POST `/applications`: 201, 422, 503
+  - GET `/applications/{id}`: 200, 404, 503
+  - POST `/applications/{id}/submit`: 200, 404, 409, 422, 503
+  - GET `/applications/{id}/fee`: 200, 404, 503
+  - POST `/applications/{id}/payment`: 201, 404, 409, 503
+  - GET `/applications/{id}/payment`: 200, 404, 503
+  - POST `/applications/{id}/documents`: 201, 404, 422, 503
+- **Producer evidence (read-only, `deed-poll-api` `origin/master` `554fe49`):**
+  - `config/SecurityConfiguration.java` `citizenFilterChain` (`@Order(2)`, matcher `/citizen/**`) puts
+    `ServiceAuthFilter` with `CITIZEN_CALLERS = ["deed_poll_web"]` ahead of authorisation. A missing or unverifiable
+    token gets 401, and a verified service outside the list gets 403.
+  - `config/CitizenSecurityTest.java:123-126` asserts only `status().isForbidden()` for that 403, with no body
+    or content-type assertion.
+  - `config/OpenAPIForbiddenResponses.java:52-56` adds the API's documented 403 (`domain/ForbiddenError`, the
+    staff `{ error: … }` envelope) only to paths `StaffArea.of(...)` recognises, so it does **not** cover
+    `/citizen/**`. That envelope is not evidence for this contract.
+  - `api/citizen/controller` and `api/citizen/dto` hold only `package-info.java`. No citizen endpoint exists, and
+    nothing in the workspace agrees a body for a citizen refusal.
+  - Path mismatch (`/applications…` here, `/citizen/**` there) is recorded and left to the web cutover.
+- **Content decision: description-only 403.** The producer's refusal has no body (the S2S `ServiceAuthFilter`
+  sets the status and writes nothing), and no agreed contract says otherwise. `Forbidden` will declare no `content`.
+  Whether a future endpoint-level refusal carries the existing `Problem` envelope is an **open API agreement item**,
+  not an implemented guarantee.
