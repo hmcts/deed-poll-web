@@ -235,3 +235,26 @@ from this cutover.
 - [`docs/plans/jenkins-pipeline-cutover.md`](plans/jenkins-pipeline-cutover.md) — why the repo looks like this
 - [`docs/external-dependencies.md`](external-dependencies.md) — what is still owed from outside
 - [`hmcts/cnp-jenkins-library`](https://github.com/hmcts/cnp-jenkins-library)
+
+
+## Production audit maintenance (2026-11-25)
+
+The production audit currently has four explicitly recorded deprecation notices in
+`yarn-audit-known-issues`: `@opentelemetry/propagator-jaeger`,
+`@opentelemetry/sdk-trace-base`, `@opentelemetry/sdk-trace-node`, and
+`@opentelemetry/sdk-trace-web`. These are inherited through the Azure/Application
+Insights dependency tree. They are package deprecations, not security advisories;
+no CVE or GHSA entry is suppressed. The current Azure packages still depend on
+these APIs, so replacing their trace SDKs independently is not a safe migration.
+
+Review these entries whenever Application Insights or Azure telemetry is updated,
+and remove them when the upstream dependency tree stops producing the notices.
+Do not regenerate this file from the entire audit output: that could also accept
+new security advisories. The Jenkins wrapper compares the recorded findings and
+continues to reject unrecorded findings.
+
+The root resolution for `@opentelemetry/instrumentation-http` pins 0.222.0 to fix
+GHSA-3v2p-hm54-8qcq while Azure Monitor 1.21.0 requests the older ^0.221.0 range.
+Remove this override when Azure's supported range includes a patched version.
+The existing global glob resolution is updated together with the direct dependency
+to 14.0.6, which also brings patched minimatch.
