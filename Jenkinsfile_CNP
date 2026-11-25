@@ -15,7 +15,7 @@ def component = "web"
 // `hmcts/deed-poll-admin`'s `withPipeline`, so the product's three pipelines move together. Pinning is
 // the estate norm — pcs and pt both pin.
 //
-// Empty body deliberately:
+// Pipeline customisation:
 //   - secrets reach this app through the chart's `keyVaults:` block (a properties volume) rather than
 //     `loadVaultSecrets`, so there is nothing for the pipeline to inject into the build;
 //   - `yarn build` is not called here because the `Dockerfile` runs it, so a type error fails the image
@@ -31,31 +31,7 @@ def component = "web"
 withPipeline(type, product, component) {
   afterSuccess('checkout') {
     withAcrClient('nonprod') {
-      def repositoryExists = sh(
-        script: '''
-          registry="${TEAM_CONTAINER_REGISTRY:-$REGISTRY_NAME}"
-          env AZURE_CONFIG_DIR="/opt/jenkins/.azure-${DEPLOYMENT_ENVIRONMENT}" \
-            az acr repository show \
-              --name "$registry" \
-              --subscription "$REGISTRY_SUBSCRIPTION" \
-              --repository deed-poll/web >/dev/null 2>&1
-        ''',
-        returnStatus: true
-      ) == 0
-
-      if (!repositoryExists) {
-        sh '''
-          registry="${TEAM_CONTAINER_REGISTRY:-$REGISTRY_NAME}"
-          env AZURE_CONFIG_DIR="/opt/jenkins/.azure-${DEPLOYMENT_ENVIRONMENT}" \
-            az acr import \
-              --force \
-              --name "$registry" \
-              --resource-group "$REGISTRY_RESOURCE_GROUP" \
-              --subscription "$REGISTRY_SUBSCRIPTION" \
-              --source hmctsprod.azurecr.io/base/node:22-alpine \
-              --image deed-poll/web:bootstrap
-        '''
-      }
+      sh 'sh scripts/bootstrap-image-repository.sh'
     }
   }
 }
