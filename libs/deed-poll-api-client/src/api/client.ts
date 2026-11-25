@@ -120,14 +120,29 @@ export async function uploadDocument(id: string, file: DocumentUpload, config: A
 async function request<S extends z.ZodType>(config: ApiConfig, method: string, path: string, schema: S, body?: unknown): Promise<ApiResult<z.infer<S>>> {
   const url = `${config.baseUrl.replace(/\/+$/, "")}${path}`;
   const isForm = body instanceof FormData;
+  const headers: Record<string, string> = { accept: "application/json" };
+
+  // Let fetch set the multipart content-type: it has to append the boundary it generated, and
+  // setting the header by hand produces a body no server can parse.
+  if (body !== undefined && !isForm) headers["content-type"] = "application/json";
+
+  if (config.getServiceToken) {
+    const leased = await config.getServiceToken();
+    // A token that could not be minted stops the call rather than sending it unauthenticated: a
+    // deliberate 401 from the API is indistinguishable in the logs from the API rejecting the
+    // applicant, and `auth` says which end failed.
+    if (!leased.ok) return { ok: false, error: leased.error };
+    // The bare token, with no `Bearer ` prefix — openapi.yaml declares an `apiKey` header and that is
+    // what every other CFT caller sends. Adding a prefix here earns a 401 on every operation.
+    headers.ServiceAuthorization = leased.token;
+  }
+
   let response: Response;
 
   try {
     response = await fetch(url, {
       method,
-      // Let fetch set the multipart content-type: it has to append the boundary it generated, and
-      // setting the header by hand produces a body no server can parse.
-      headers: body !== undefined && !isForm ? { accept: "application/json", "content-type": "application/json" } : { accept: "application/json" },
+      headers,
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       signal: AbortSignal.timeout(config.timeoutMs ?? DEFAULT_TIMEOUT_MS)
     });
@@ -180,6 +195,10 @@ async function failureFromResponse(response: Response): Promise<ApiError> {
     const validation = WIRE_SCHEMAS.ValidationProblem.safeParse(payload);
     return { kind: "validation", status: response.status, message, fieldErrors: validation.success ? validation.data.errors : [] };
   }
+
+  // 401 and 403 can only be about this service's own token: the citizen is anonymous and never
+  // presents a credential, so there is no applicant-facing reading of either.
+  if (response.status === 401 || response.status === 403) return { kind: "auth", status: response.status, message };
 
   if (response.status === 404) return { kind: "not-found", status: response.status, message };
   if (response.status === 409) return { kind: "conflict", status: response.status, message };
@@ -241,7 +260,27 @@ function toStoredDocument(wire: WireDocument): StoredDocument {
 export interface ApiConfig {
   baseUrl: string;
   timeoutMs?: number;
+  /**
+   * Mints the `ServiceAuthorization` token every operation requires.
+   *
+   * Injected rather than built here, because this package is reusable and a library that reads
+   * `process.env` decides deployment policy for its consumer. Left undefined only against the
+   * in-memory mock, which does not enforce the header — the app fails startup instead of quietly
+   * omitting it in a deployed environment.
+   */
+  getServiceToken?: ServiceTokenProvider;
 }
+
+/**
+ * Supplies a service-to-service token, cached and refreshed at the provider's discretion.
+ *
+ * Async because a token is leased over HTTP and cannot be held as a static value. Returns a result
+ * rather than throwing, for the same reason the adapter does: a provider that cannot reach
+ * `service-auth-provider-api` is an operational state a page renders as copy.
+ */
+export type ServiceTokenProvider = () => Promise<ServiceTokenResult>;
+
+export type ServiceTokenResult = { ok: true; token: string } | { ok: false; error: ApiError };
 
 /** Success or a classified failure. Never a thrown error — see the note at the head of the file. */
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError };
@@ -255,17 +294,26 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError 
  * - `unavailable` / `timeout` — nobody's fault; try again shortly
  * - `invalid-response` — a 2xx whose body does not match the contract. A bug at one end or the other,
  *   and worth distinguishing from `unavailable` so it is not dismissed as a blip
+ * - `auth` — **this service** could not authenticate itself: no token could be leased, or the API
+ *   rejected the one it was given. Separate from `unavailable` because the API may be perfectly
+ *   healthy, and separate from `validation` because nothing is wrong with the applicant's answers.
+ *   It is the one kind that usually means a deployment or registration fault rather than a blip
  * - `unknown` — a status the contract does not describe
  */
 export interface ApiError {
   kind: ApiErrorKind;
   status?: number;
-  /** For developers and logs. Never rendered: pages carry their own Welsh and English copy. */
+  /**
+   * For developers and logs. Never rendered: pages carry their own Welsh and English copy.
+   *
+   * Never carries token material, a TOTP or a secret, even for an `auth` failure — the whole value of
+   * a log line is lost if it cannot be pasted into a ticket.
+   */
   message: string;
   fieldErrors?: readonly ApiFieldError[];
 }
 
-export type ApiErrorKind = "validation" | "not-found" | "conflict" | "unavailable" | "timeout" | "invalid-response" | "unknown";
+export type ApiErrorKind = "validation" | "not-found" | "conflict" | "unavailable" | "timeout" | "invalid-response" | "auth" | "unknown";
 
 export interface ApiFieldError {
   /** Spec field name, so an error summary can link to the input that caused it. */

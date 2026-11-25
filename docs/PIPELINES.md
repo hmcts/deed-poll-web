@@ -34,7 +34,7 @@ The library version matches `deed-poll-infra`'s `withInfraPipeline` and `deed-po
 `withPipeline`, so the product's three pipelines move together. Pinning is the estate norm — pcs and pt
 both pin.
 
-**The body is empty deliberately.** Secrets are not injected by the pipeline: this app reads them from a
+**Application secrets are not injected by the pipeline.** This app reads them from a
 properties volume mounted by the chart's `keyVaults:` block, so there is no `loadVaultSecrets` call. The
 only callback bootstraps an empty ACR repository before the shared library asks it for tags. See
 [`DEPLOYMENT.md`](DEPLOYMENT.md).
@@ -60,8 +60,12 @@ Three things worth knowing:
 - **The checkout callback bootstraps the first image repository entry.** `Infrastructure@2.4.4` calls
   `az acr repository show-tags` before it runs the first container build. Azure returns an error when the
   repository has never contained an image, and the shared library turns that into a failed checkout stage.
-  The callback first uses `az acr repository show` with `returnStatus: true`; only when the repository is
-  absent does it import the existing HMCTS Node 22 base image as `deed-poll/web:bootstrap`. The normal
+  The callback runs `scripts/bootstrap-image-repository.sh` inside `withAcrClient('nonprod')`. The script
+  uses `/opt/jenkins/.azure-${SUBSCRIPTION_NAME}`, matching the shared library's login directory; the
+  deployment environment (`aat`) is not the login alias (`nonprod`). A successful `az acr repository list`
+  query must confirm absence before it imports the existing HMCTS Node 22 base image as
+  `deed-poll/web:bootstrap`. Authentication, permission and network errors fail the stage with their
+  diagnostics preserved, without attempting an import. Unexpected query output also fails. The normal
   pipeline still builds, tests and promotes its own commit image because `bootstrap` never matches the
   commit tag. Once any image exists, the callback is a read-only no-op.
 
@@ -178,14 +182,31 @@ Inside this repo:
 
 Outside this repo:
 
-4. **A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`**, which could not be raised before
-   `Jenkinsfile_CNP` existed. Plus the `deed-poll` namespace and a HelmRelease in `cnp-flux-config`.
-5. **`hmcts/deed-poll-infra` must apply first.** The vault, App Insights and Redis are all created there,
-   and `web-session-secret` is generated there rather than supplied by anyone.
-6. **`deed-poll-api` is not deployed.** Not fixable here. Readiness does not depend on it — the only
-   readiness check is Redis — so a deploy comes up healthy, but the journey cannot be completed past
-   submission. `docs/external-dependencies.md` also tracks the credential this app needs to authenticate
-   **to** that API, which is outstanding and not optional.
+4. ~~**A `cnp-jenkins-config` entry for `hmcts/deed-poll-web`**~~ — ✅ **done 2026-09-14**, one PR covering
+   all four repos, and proved by master having built on 17 September. The `deed-poll` namespace is done too;
+   **a HelmRelease in `cnp-flux-config` is still outstanding**, and deed-poll has none for any component.
+5. **`hmcts/deed-poll-infra` must apply first, and it has work waiting.** The vault, App Insights and Redis
+   are all created there, `web-session-secret` is generated there rather than supplied by anyone, and
+   `web-s2s-secret` is **copied** there from the platform's `s2s-{env}` vault by `s2s.tf` —
+   [`deed-poll-infra#18`](https://github.com/hmcts/deed-poll-infra/pull/18), open. Since 2026-09-21 the chart
+   names that secret, and `getPropertiesVolumeSecrets` fails **silently** on a name the vault does not hold,
+   so `S2S_SECRET` would simply arrive unset. **Sequence #18's apply before the next deploy.**
+6. **A deploy now fails fast on unusable configuration, which changes what a red deploy means.**
+   `src/deployed-configuration.ts` refuses to start the pod in a deployed environment when the API URL, S2S
+   or `WEB_PUBLIC_URL` are wrong or missing — so the first symptom of a missing vault secret or an
+   unmerged S2S registration is a pod that will not boot, and the message names every fault at once. Read the
+   pod log before suspecting the pipeline.
+7. **`deed-poll-api` is not deployed, and `deed_poll_web` is not yet a registered S2S identity.** Neither is
+   fixable here. Readiness does not depend on the API — the only readiness check is Redis — so a deploy comes
+   up healthy, but the journey cannot be completed past submission. Two specifics:
+   `DEED_POLL_API_URL`'s `.internal` name needs
+   [`azure-platform-terraform#3161`](https://github.com/hmcts/azure-platform-terraform/pull/3161), and
+   `S2S_MICROSERVICE: deed_poll_web` is inert until
+   [`service-auth-provider-app#1140`](https://github.com/hmcts/service-auth-provider-app/pull/1140) merges —
+   until then leasing fails and every API call answers `auth`.
+8. **`PAYMENT_REDIRECT_ORIGINS` is set nowhere**, so a deployed pod permits no payment hand-over at all. The
+   origins are owed by the Fees & Pay team; see item 12 of `docs/external-dependencies.md` for why this is a
+   payment-only failure rather than a startup one.
 
 ## No `Jenkinsfile_nightly`
 
@@ -214,3 +235,26 @@ from this cutover.
 - [`docs/plans/jenkins-pipeline-cutover.md`](plans/jenkins-pipeline-cutover.md) — why the repo looks like this
 - [`docs/external-dependencies.md`](external-dependencies.md) — what is still owed from outside
 - [`hmcts/cnp-jenkins-library`](https://github.com/hmcts/cnp-jenkins-library)
+
+
+## Production audit maintenance (2026-11-25)
+
+The production audit currently has four explicitly recorded deprecation notices in
+`yarn-audit-known-issues`: `@opentelemetry/propagator-jaeger`,
+`@opentelemetry/sdk-trace-base`, `@opentelemetry/sdk-trace-node`, and
+`@opentelemetry/sdk-trace-web`. These are inherited through the Azure/Application
+Insights dependency tree. They are package deprecations, not security advisories;
+no CVE or GHSA entry is suppressed. The current Azure packages still depend on
+these APIs, so replacing their trace SDKs independently is not a safe migration.
+
+Review these entries whenever Application Insights or Azure telemetry is updated,
+and remove them when the upstream dependency tree stops producing the notices.
+Do not regenerate this file from the entire audit output: that could also accept
+new security advisories. The Jenkins wrapper compares the recorded findings and
+continues to reject unrecorded findings.
+
+The root resolution for `@opentelemetry/instrumentation-http` pins 0.222.0 to fix
+GHSA-3v2p-hm54-8qcq while Azure Monitor 1.21.0 requests the older ^0.221.0 range.
+Remove this override when Azure's supported range includes a patched version.
+The existing global glob resolution is updated together with the direct dependency
+to 14.0.6, which also brings patched minimatch.
