@@ -18,6 +18,7 @@
 import { type ApiConfig, type ApiError, createPayment, getFee } from "@hmcts/deed-poll-api-client";
 import { isSubmitted, type JourneyState } from "@hmcts/deed-poll-journey";
 import { apiConfig } from "../api/deed-poll-api.js";
+import { approvePaymentRedirect } from "./payment-origins.js";
 
 /** The amount to display, resolved by the API. */
 export async function feeToPay(state: JourneyState, config: ApiConfig = apiConfig()): Promise<FeeOutcome> {
@@ -39,12 +40,38 @@ export async function feeToPay(state: JourneyState, config: ApiConfig = apiConfi
  * status — see `./return-url.ts`. A `conflict` is not a failure to report: it means the API will not
  * start a payment in this application's current state, which almost always means one has already
  * succeeded, so the answer is to go and ask what the payment's status actually is.
+ *
+ * The destination is checked against the approved origins before it is offered to the browser. The API
+ * is trusted to *choose* where a card payment happens — it owns Fees & Pay — but "trusted to choose"
+ * and "trusted to send an applicant anywhere" are different grants, and only the first one is given.
  */
-export async function startPayment(state: JourneyState, returnUrl: string, config: ApiConfig = apiConfig()): Promise<StartPaymentOutcome> {
+export async function startPayment(
+  state: JourneyState,
+  returnUrl: string,
+  config: ApiConfig = apiConfig(),
+  logger: Pick<Console, "error"> = console
+): Promise<StartPaymentOutcome> {
   if (!isSubmitted(state)) return { status: "not-submitted" };
 
   const result = await createPayment(state.applicationId, returnUrl, config);
-  if (result.ok) return { status: "redirect", nextUrl: result.data.nextUrl };
+
+  if (result.ok) {
+    const approval = approvePaymentRedirect(result.data.nextUrl);
+
+    if (!approval.ok) {
+      // The origin alone, never the URL: the path of a `next_url` carries the payment id, and the plan's
+      // constraints put payment redirect URLs in the same class as tokens for logging purposes.
+      logger.error(`Refusing a payment destination outside the approved origins: ${approval.origin ?? "not an absolute URL"}`);
+
+      // `invalid-response` rather than a kind of its own. It is literally what happened — a 2xx whose
+      // body this app will not act on — and it lands on the existing technical-failure copy, which
+      // already offers a retry and confirms the application was sent.
+      return { status: "failed", error: { kind: "invalid-response", message: "deed-poll-api returned a payment destination outside the approved origins" } };
+    }
+
+    return { status: "redirect", nextUrl: result.data.nextUrl };
+  }
+
   if (result.error.kind === "conflict") return { status: "resolve-status" };
 
   return { status: "failed", error: result.error };

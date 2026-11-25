@@ -17,6 +17,8 @@ import { REFERENCE_PATTERN, WIRE_ENUM_SCHEMAS, WIRE_SCHEMAS } from "./wire.js";
 
 const SPEC_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../openapi.yaml");
 const spec = parse(readFileSync(SPEC_PATH, "utf8")) as OpenApiSpec;
+const HTTP_METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
+const FORBIDDEN_REF = "#/components/responses/Forbidden";
 
 /**
  * Operations the adapter implements, as `METHOD path`.
@@ -35,6 +37,51 @@ const IMPLEMENTED_OPERATIONS = [
 ];
 
 describe("openapi.yaml and the wire schemas", () => {
+  it("should use the document origin without weakening service authentication", () => {
+    expect(spec.servers.map(({ url }) => url)).toEqual(["/"]);
+    expect(spec.security).toEqual([{ ServiceAuthorization: [] }]);
+    expect(spec.components.securitySchemes.ServiceAuthorization).toMatchObject({
+      type: "apiKey",
+      in: "header",
+      name: "ServiceAuthorization"
+    });
+    for (const item of Object.values(spec.paths)) {
+      // No path or operation may silently override the common server/authentication contract.
+      expect(item).not.toHaveProperty("servers");
+      for (const method of ["get", "put", "post", "delete", "options", "head", "patch", "trace"]) {
+        if (item[method] === undefined) continue;
+        expect(item[method]).not.toHaveProperty("servers");
+        expect(item[method]).not.toHaveProperty("security");
+      }
+    }
+  });
+
+  describe("a calling service the API refuses", () => {
+    const secured = httpOperations().filter(({ operation }) => isSecured(operation.security ?? spec.security));
+
+    it("should find every operation the adapter calls, all of them secured", () => {
+      // Guards the loop below: an empty or partial enumeration would pass it vacuously.
+      expect(secured.map(({ name }) => name).sort()).toEqual([...IMPLEMENTED_OPERATIONS].sort());
+    });
+
+    for (const { name, operation } of secured) {
+      it(`should document 403 on ${name} by reference to the shared Forbidden response`, () => {
+        expect(operation.responses?.["403"]).toEqual({ $ref: FORBIDDEN_REF });
+      });
+    }
+
+    it("should describe Forbidden as a refused service, with no body the producer does not send", () => {
+      const forbidden = resolveResponse(FORBIDDEN_REF);
+
+      expect(forbidden?.description).toMatch(/calling service/i);
+      expect(forbidden?.description).toMatch(/not permitted/i);
+      // Description-only by evidence: deed-poll-api's S2S ServiceAuthFilter sets 403 and writes no body
+      // (docs/plans/completed/20261020-openapi-service-forbidden-response.md, Task 1). Declaring `content` would
+      // promise a body nobody agreed.
+      expect(forbidden).not.toHaveProperty("content");
+    });
+  });
+
   it("should describe exactly the schemas the adapter parses with", () => {
     const inSpec = Object.keys(spec.components.schemas).sort();
     const inCode = [...Object.keys(WIRE_SCHEMAS), ...WIRE_ENUM_SCHEMAS].sort();
@@ -96,6 +143,28 @@ describe("openapi.yaml and the wire schemas", () => {
   });
 });
 
+/** Every HTTP operation in the spec, skipping path-item keys such as `parameters` that are not methods. */
+function httpOperations(): { name: string; operation: OpenApiOperation }[] {
+  return Object.entries(spec.paths).flatMap(([route, item]) =>
+    HTTP_METHODS.filter((method) => item[method] !== undefined).map((method) => ({
+      name: `${method.toUpperCase()} ${route}`,
+      operation: item[method] as OpenApiOperation
+    }))
+  );
+}
+
+/** Whether a security requirement demands a credential. An empty requirement object admits anonymous callers. */
+function isSecured(security: Record<string, string[]>[]): boolean {
+  return security.length > 0 && security.every((requirement) => Object.keys(requirement).length > 0);
+}
+
+/** A `#/components/responses/…` reference resolved against the spec, or undefined if it dangles. */
+function resolveResponse(ref: string): OpenApiResponse | undefined {
+  const name = ref.replace("#/components/responses/", "");
+
+  return spec.components.responses[name];
+}
+
 /** Members of a shared enum schema the spec reaches by `$ref`, or undefined if it is not one. */
 function enumFromRef(ref: string | undefined): readonly string[] | undefined {
   const name = ref?.replace("#/components/schemas/", "");
@@ -113,10 +182,24 @@ function enumMembers(schema: z.ZodType): string[] {
 }
 
 interface OpenApiSpec {
+  servers: { url: string }[];
+  security: Record<string, string[]>[];
   paths: Record<string, Record<string, unknown>>;
   components: {
+    securitySchemes: Record<string, { type: string; in?: string; name?: string }>;
+    responses: Record<string, OpenApiResponse>;
     schemas: Record<string, OpenApiSchema>;
   };
+}
+
+interface OpenApiOperation {
+  security?: Record<string, string[]>[];
+  responses?: Record<string, unknown>;
+}
+
+interface OpenApiResponse {
+  description: string;
+  content?: unknown;
 }
 
 interface OpenApiSchema {

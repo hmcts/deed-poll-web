@@ -334,6 +334,137 @@ describe("when the API answers 2xx with a body that breaks the contract", () => 
   });
 });
 
+describe("the ServiceAuthorization header", () => {
+  // Shaped like an S2S token so nothing accidentally passes by being short or unsplittable.
+  const TOKEN = "header.eyJzdWIiOiJkZWVkX3BvbGxfd2ViIn0.signature";
+
+  it("should be sent on every operation the contract secures, including the multipart upload", async () => {
+    const seen: (string | undefined)[] = [];
+    const recorder = await listen(recording(seen));
+
+    try {
+      const secured: ApiConfig = { baseUrl: recorder.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) };
+
+      await createApplication(DRAFT, secured);
+      await getApplication("a-1", secured);
+      await submitApplication("a-1", secured);
+      await getFee("a-1", secured);
+      await createPayment("a-1", "http://localhost:3000/payment-return", secured);
+      await getPaymentStatus("a-1", secured);
+      await uploadDocument("a-1", { name: "deed.pdf", mimeType: "application/pdf", bytes: new Uint8Array([1, 2, 3]) }, secured);
+
+      expect(seen).toHaveLength(7);
+      // Unprefixed. openapi.yaml declares an apiKey header, every other CFT caller sends the bare
+      // token, and a helpfully-added `Bearer ` would earn a 401 on all seven.
+      expect(seen).toEqual(Array(7).fill(TOKEN));
+    } finally {
+      await recorder.close();
+    }
+  });
+
+  it("should be absent when no provider is configured, so the in-memory mock still works", async () => {
+    const seen: (string | undefined)[] = [];
+    const recorder = await listen(recording(seen));
+
+    try {
+      await getFee("a-1", { baseUrl: recorder.url, timeoutMs: 2000 });
+
+      expect(seen).toEqual([undefined]);
+    } finally {
+      await recorder.close();
+    }
+  });
+
+  it("should not attempt the call at all when no token can be leased", async () => {
+    const seen: (string | undefined)[] = [];
+    const recorder = await listen(recording(seen));
+    const failure = { kind: "auth" as const, message: "service-auth-provider-api refused a lease for deed_poll_web (403)" };
+
+    try {
+      const result = await getFee("a-1", { baseUrl: recorder.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: false, error: failure }) });
+
+      // Sending it unauthenticated instead would earn a 401 that reads as the API rejecting the
+      // applicant, and lose the fact that this service never had a token.
+      expect(seen).toEqual([]);
+      expect(result).toEqual({ ok: false, error: failure });
+    } finally {
+      await recorder.close();
+    }
+  });
+
+  it("should report auth, not unavailable, when the API rejects the token", async () => {
+    for (const status of [401, 403]) {
+      const rejecting = await listen(
+        createServer((_req, res) => {
+          res.writeHead(status, { "content-type": "application/json" });
+          res.end(JSON.stringify({ message: "ServiceAuthorization is not valid" }));
+        })
+      );
+
+      try {
+        const result = await getFee("a-1", { baseUrl: rejecting.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
+
+        expect(result.ok).toBe(false);
+        if (result.ok) return;
+        // The citizen is anonymous and presents no credential, so neither status can be about them.
+        expect(result.error.kind).toBe("auth");
+        expect(result.error.status).toBe(status);
+      } finally {
+        await rejecting.close();
+      }
+    }
+  });
+
+  it.each([401, 403])("should report auth with a generic message when a %i carries no body", async (status) => {
+    // What the API actually sends: its S2S filter sets the status and writes nothing, which is why
+    // openapi.yaml's `Forbidden` declares no content.
+    const refusing = await listen(
+      createServer((_req, res) => {
+        res.writeHead(status);
+        res.end();
+      })
+    );
+
+    try {
+      const result = await getFee("a-1", { baseUrl: refusing.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
+
+      expect(result).toEqual({ ok: false, error: { kind: "auth", status, message: `deed-poll-api answered ${status}` } });
+    } finally {
+      await refusing.close();
+    }
+  });
+
+  it("should never carry token material into an error result", async () => {
+    const rejecting = await listen(
+      createServer((_req, res) => {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ message: "ServiceAuthorization is not valid" }));
+      })
+    );
+
+    try {
+      const result = await getFee("a-1", { baseUrl: rejecting.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
+
+      // An error is logged and a log is retained. The token must not travel with it.
+      expect(JSON.stringify(result)).not.toContain(TOKEN);
+    } finally {
+      await rejecting.close();
+    }
+  });
+});
+
+/** Records the `ServiceAuthorization` of each request, consuming the body so multipart completes. */
+function recording(seen: (string | undefined)[]): Server {
+  return createServer((req, res) => {
+    req.on("data", () => {});
+    req.on("end", () => {
+      seen.push(req.headers.serviceauthorization as string | undefined);
+      res.writeHead(500, { "content-type": "application/json" });
+      res.end("{}");
+    });
+  });
+}
+
 async function draftId(): Promise<string> {
   const created = await createApplication(DRAFT, config);
   if (!created.ok) throw new Error(`draft was not created: ${created.error.message}`);

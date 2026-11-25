@@ -63,18 +63,19 @@
     "connect-redis": "9.0.0",
     "cookie-parser": "1.4.7",
     "express": "5.2.1",
-    "express-rate-limit": "8.7.0",
+    "express-rate-limit": "8.7.5",
     "express-session": "1.19.0",
-    "glob": "13.0.6",
+    "glob": "14.0.6",
     "govuk-frontend": "6.2.0",
     "helmet": "8.2.0",
-    "multer": "2.3.0",
+    "multer": "2.5.0",
     "nunjucks": "3.2.4",
+    "otpauth": "9.5.2",
     "redis": "6.0.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
-    "@biomejs/biome": "2.5.11",
+    "@biomejs/biome": "2.5.14",
     "@playwright/test": "1.62.1",
     "@types/cookie-parser": "1.4.10",
     "@types/express": "5.0.6",
@@ -91,18 +92,19 @@
     "js-yaml": "4.3.2",
     "sass": "1.102.0",
     "supertest": "7.2.2",
-    "tsx": "4.23.12",
+    "tsx": "4.23.15",
     "turbo": "2.10.10",
     "typescript": "6.0.3",
-    "vite": "8.2.2",
+    "vite": "8.2.4",
     "vite-plugin-static-copy": "4.1.1",
     "vitest": "4.1.11"
   },
-  "packageManager": "yarn@4.18.0",
+  "packageManager": "yarn@4.18.1",
   "resolutions": {
     "@opentelemetry/core": "2.11.0",
-    "glob": "13.0.6",
+    "glob": "14.0.6",
     "lodash": "4.18.1",
-    "pg": "8.21.0"
+    "pg": "8.21.0",
+    "@opentelemetry/instrumentation-http": "0.222.0"
   }
 }

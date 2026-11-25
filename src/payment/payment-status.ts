@@ -59,10 +59,39 @@ export async function paymentOutcome(state: JourneyState, config: ApiConfig = ap
     case "cancelled":
     case "error":
       return "not-paid";
-    default:
-      // `created` and `pending`: the payment exists and has not resolved.
+    case "created":
+    case "pending":
+      // The payment exists and has not resolved.
       return "checking";
+    default:
+      return unmappedPaymentStatus(result.data.status);
   }
+}
+
+/**
+ * A payment status this app does not map. **Its job is to fail the build, not to run.**
+ *
+ * Task 2 of `docs/plans/fees-and-pay-2-web-cutover.md` requires the mapping above to be exhaustive, so
+ * that a state the backend adds must be decided deliberately rather than falling into whichever branch
+ * happened to be the `default`. Declaring the parameter `never` is what enforces it: add a member to
+ * `paymentStatusValueSchema` and `tsc` rejects this call, naming the unhandled state. The previous
+ * `default: return "checking"` compiled clean and silently absorbed it — which is the dangerous direction
+ * for `created`/`pending` but the *wrong* one for anything terminal, because a new terminal state would
+ * have held an applicant on a holding page until the check allowance ran out instead of telling them
+ * anything.
+ *
+ * **Unreachable at runtime**, and deliberately not a `throw`. `paymentStatusValueSchema` is a `z.enum`, so
+ * a status outside the list is rejected by the adapter as `invalid-response` long before it reaches this
+ * switch — which already resolves to `checking` on line 53. This exists for the compiler; the runtime body
+ * is a fail-safe for the case where a deployed pod is older than the API it is talking to, and it resolves
+ * the only safe way: never a terminal answer.
+ */
+function unmappedPaymentStatus(status: never): PaymentOutcome {
+  // Not applicant data — an enum member the backend chose. Safe to log, and the only signal that a
+  // deployment is behind the API.
+  console.error(`deed-poll-api answered a payment status this service does not map (${String(status)}); treating it as unresolved`);
+
+  return "checking";
 }
 
 /** Count this wait, and say whether the holding page should keep re-checking after it. */
