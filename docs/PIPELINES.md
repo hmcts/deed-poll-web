@@ -11,7 +11,7 @@ along with `infrastructure/`. Nothing under `.github/` runs CI now; `renovate.js
 [`Jenkinsfile_CNP`](../Jenkinsfile_CNP) is the whole of it:
 
 ```groovy
-@Library("Infrastructure@2.4.4") _
+@Library("Infrastructure@2.15.0") _
 
 def type = "nodejs"
 def product = "deed-poll"
@@ -30,9 +30,9 @@ withPipeline(type, product, component) {
 | Ingress host | `${SERVICE_FQDN}` | Set by the library. The team name does not appear in a hostname |
 | Vault | `deed-poll-${env}` | Created by [`hmcts/deed-poll-infra`](https://github.com/hmcts/deed-poll-infra), which **must apply before this repo can deploy** — nothing enforces that ordering mechanically |
 
-The library version matches `deed-poll-infra`'s `withInfraPipeline` and `deed-poll-admin`'s
-`withPipeline`, so the product's three pipelines move together. Pinning is the estate norm — pcs and pt
-both pin.
+The library is pinned to 2.15.0 and validated for this service. The infra and admin repositories
+manage their own pins. Version 2.15.0 also checks Node.js inside the built container against the
+platform's deprecation policy; `.nvmrc` alone does not establish the runtime version.
 
 **Application secrets are not injected by the pipeline.** This app reads them from a
 properties volume mounted by the chart's `keyVaults:` block, so there is no `loadVaultSecrets` call. The

@@ -11,9 +11,7 @@ def component = "web"
 // root `Dockerfile` as `deed-poll/web`. One component, not four — see
 // `docs/plans/jenkins-pipeline-cutover.md`.
 //
-// The library is pinned to the same version as `hmcts/deed-poll-infra`'s `withInfraPipeline` and
-// `hmcts/deed-poll-admin`'s `withPipeline`, so the product's three pipelines move together. Pinning is
-// the estate norm — pcs and pt both pin.
+// Pin the library so pipeline changes are reviewed and validated for this service.
 //
 // Pipeline customisation:
 //   - secrets reach this app through the chart's `keyVaults:` block (a properties volume) rather than
