@@ -95,7 +95,9 @@ export function getPreviousPage(page: PageDefinition, session: Session): string 
 
   const trail = state.visited;
   const index = trail.indexOf(page.path);
-  const previous = index > 0 ? trail[index - 1] : index === -1 ? trail[trail.length - 1] : undefined;
+  let previous: string | undefined;
+  if (index > 0) previous = trail[index - 1];
+  else if (index === -1) previous = trail.at(-1);
 
   return previous ?? page.backLink;
 }

@@ -328,6 +328,15 @@ describe("validatePage", () => {
       }
     ]);
 
+    it.each([{ trigger: ["None of the above apply"] }, { trigger: { value: "None of the above apply" } }])(
+      "should reject a non-scalar trigger without coercing it (%#)",
+      ({ trigger }) => {
+        const result = validatePage(definition, { ajnationalityact_radios_1: trigger });
+        expect(result.valid).toBe(false);
+        expect(result.errors.map((error) => error.href)).toEqual(["#ajnationalityact_radios_1"]);
+      }
+    );
+
     it("should leave the free-text field optional when the trigger option is not selected", () => {
       expect(validatePage(definition, { ajnationalityact_radios_1: "Section 1 (1)" }).valid).toBe(true);
     });
