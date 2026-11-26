@@ -4,7 +4,7 @@ import { expressSessionPostgres } from "./postgres-session.js";
 vi.mock("./postgres-store.js", () => ({
   // biome-ignore lint/complexity/useArrowFunction: Vitest 4 requires function keyword for constructors
   PostgresStore: vi.fn().mockImplementation(function (options) {
-    return { pgStoreOptions: options };
+    return { pgStoreOptions: options, initialize: vi.fn().mockResolvedValue(undefined) };
   })
 }));
 

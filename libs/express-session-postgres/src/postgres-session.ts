@@ -12,6 +12,10 @@ export function expressSessionPostgres(options: ExpressSessionPostgresOptions): 
     ...storeOptions
   });
 
+  store.initialize().catch((error: unknown) => {
+    console.error("Failed to initialize session table:", error);
+  });
+
   const defaultSessionOptions: SessionOptions = {
     secret,
     resave: false,

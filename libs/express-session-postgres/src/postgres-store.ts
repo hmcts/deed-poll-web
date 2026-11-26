@@ -25,17 +25,14 @@ export class PostgresStore extends Store {
     this.schemaName = options.schemaName || "public";
     this.ttl = options.ttl || 86400;
     this.disableTouch = options.disableTouch || false;
-    this.cleanupInterval = options.cleanupInterval || 900000; // 15 minutes default
+    this.cleanupInterval = options.cleanupInterval ?? 900000; // 15 minutes default
+  }
 
-    this.initTable()
-      .then(() => {
-        if (this.cleanupInterval > 0) {
-          this.startCleanup();
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to initialize session table:", err);
-      });
+  async initialize(): Promise<void> {
+    await this.initTable();
+    if (this.cleanupInterval > 0 && !this.cleanupTimer) {
+      this.startCleanup();
+    }
   }
 
   private async initTable(): Promise<void> {
