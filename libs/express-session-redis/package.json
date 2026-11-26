@@ -5,11 +5,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hmcts/expressjs-monorepo-template.git",
+    "url": "git+https://github.com/hmcts/deed-poll-web.git",
     "directory": "libs/express-session-redis"
   },
-  "homepage": "https://github.com/hmcts/expressjs-monorepo-template/tree/master/libs/express-session-redis#readme",
-  "bugs": "https://github.com/hmcts/expressjs-monorepo-template/issues",
+  "homepage": "https://github.com/hmcts/deed-poll-web/tree/master/libs/express-session-redis#readme",
+  "bugs": "https://github.com/hmcts/deed-poll-web/issues",
   "type": "module",
   "exports": {
     ".": {
@@ -32,12 +32,14 @@
   "peerDependencies": {
     "connect-redis": "^9.0.0",
     "express": "^5.1.0",
-    "express-session": "^1.18.2"
+    "express-session": "^1.18.2",
+    "redis": "^6.0.0"
   },
   "devDependencies": {
     "@types/express": "5.0.6",
     "@types/express-session": "1.19.0",
     "connect-redis": "9.0.0",
-    "express-session": "1.19.0"
+    "express-session": "1.19.0",
+    "redis": "6.0.0"
   }
 }

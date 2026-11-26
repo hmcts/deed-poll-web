@@ -1,5 +1,18 @@
 # VIBE-119: Infrastructure Pipeline - Deploy to Preview
 
+> **SUPERSEDED — historical record, not current state.** This ticket built the GitHub Actions preview
+> deployment pipeline. All of it was **deleted** in `docs/plans/jenkins-pipeline-cutover.md`:
+> `.github/workflows/` (45 files), `infrastructure/`, the umbrella chart, the per-app subcharts, and
+> three of the four apps. This repo now deploys through **Jenkins CNP** — one image, one chart at
+> `charts/deed-poll-web/`, one component (`nodejs` / `deed-poll` / `web`). Nothing below describes a file
+> that still exists. Read [`docs/PIPELINES.md`](../../PIPELINES.md) and
+> [`docs/DEPLOYMENT.md`](../../DEPLOYMENT.md) for current state; this page is kept only so the reasoning
+> behind the original design is not lost.
+>
+> The per-app image variables it describes have been de-literalised (`{APP}_IMAGE`) so a repo-wide grep
+> for them returns nothing — the cutover replaced all four with the single `${IMAGE_NAME}` that
+> `helmInstall` exports.
+
 ## Infrastructure Assessment Summary
 
 **Assessment Date**: 2025-10-07
@@ -18,7 +31,7 @@
    - Only need preview-specific values files
 
 3. **Root Helm Chart**: MISSING - Must be created
-   - Directory helm/expressjs-monorepo-template/ does not exist
+   - Directory helm/deed-poll-web/ does not exist
    - Must create Chart.yaml with file:// dependencies (not OCI)
    - Must create values.preview.template.yaml with PR-specific variables
 
@@ -44,7 +57,7 @@
 **Estimated Effort**: 2-3 days (infrastructure components only)
 
 #### Must Create:
-1. Root Helm chart directory and files (helm/expressjs-monorepo-template/)
+1. Root Helm chart directory and files (helm/deed-poll-web/)
 2. Preview values files for app charts
 3. GitHub Actions workflow for preview deployment
 4. GitHub Actions workflow for cleanup (images only)
@@ -86,8 +99,8 @@
   - [ ] Add GitHub Actions secrets: AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_TENANT_ID
   - [ ] Verify access to hmctspublic.azurecr.io
 - [ ] Configure image repositories
-  - [ ] Create `/rpe/rpe-expressjs-monorepo-template-web` repository
-  - [ ] Create `/rpe/rpe-expressjs-monorepo-template-api` repository
+  - [ ] Create `/rpe/rpe-deed-poll-web-web` repository
+  - [ ] Create `/rpe/rpe-deed-poll-web-api` repository
   - [ ] NOTE: No Helm OCI repository needed - using file:// paths per spec
 - [ ] Optional: Configure ACR Build Tasks
   - [ ] Setup build task definitions for offloaded builds
@@ -97,11 +110,11 @@
 
 ### Root/Umbrella Chart Creation (full-stack-engineer)
 - [x] ASSESSMENT: Root helm chart directory structure
-  - [x] Directory helm/expressjs-monorepo-template/ does NOT exist - must be created
+  - [x] Directory helm/deed-poll-web/ does NOT exist - must be created
   - [x] Individual app charts exist at apps/web/helm/ and apps/api/helm/
   - [x] Both use hmcts/nodejs chart v3.2.0 as dependency
-  - [x] Chart names: expressjs-monorepo-template-web and expressjs-monorepo-template-api
-- [x] Create `helm/rpe-expressjs-monorepo-template/` directory structure
+  - [x] Chart names: deed-poll-web-web and deed-poll-web-api
+- [x] Create `helm/rpe-deed-poll-web/` directory structure
 - [x] Create `Chart.yaml` with dependencies using file:// paths (per spec section 5.1)
   - [x] Dependencies point to apps/web/helm and apps/api/helm
   - [x] Version 0.0.1 matching app charts
@@ -118,15 +131,15 @@
 
 ### App Chart Updates (full-stack-engineer)
 - [x] ASSESSMENT: Existing app chart configuration
-  - [x] apps/web/helm/Chart.yaml: name is already 'expressjs-monorepo-template-web' (matches spec)
-  - [x] apps/api/helm/Chart.yaml: name is already 'expressjs-monorepo-template-api' (matches spec)
+  - [x] apps/web/helm/Chart.yaml: name is already 'deed-poll-web-web' (matches spec)
+  - [x] apps/api/helm/Chart.yaml: name is already 'deed-poll-web-api' (matches spec)
   - [x] Both charts have nodejs v3.2.0 dependency
   - [x] Existing values.yaml files configure: applicationPort, ingressHost, image, environment, keyVaults
-  - [x] Current image refs: 'hmctspublic.azurecr.io/rpe/expressjs-monorepo:latest'
+  - [x] Current image refs: 'hmctspublic.azurecr.io/rpe/web:latest'
   - [x] Chart names DO NOT need updates - already correct
 - [x] Preview values configured in ROOT chart (NOT in app charts)
   - [x] Per spec section 5.2, values are in root chart's values.preview.template.yaml
-  - [x] Values passed to subcharts via web.expressjs-monorepo-template-web.nodejs.* structure
+  - [x] Values passed to subcharts via web.deed-poll-web-web.nodejs.* structure
   - [x] No separate app-level values.preview.yaml files needed
   - [x] All PR-specific configuration centralized in root chart template
 
@@ -134,7 +147,7 @@
 - [x] ASSESSMENT: PostgreSQL configuration requirements
   - [x] Per spec section 9.1: Using HMCTS PostgreSQL chart (github.com/hmcts/chart-postgresql)
   - [x] Flexible server: rpe-preview (managed by platform)
-  - [x] Database naming pattern: pr-${CHANGE_ID}-expressjs-monorepo-template
+  - [x] Database naming pattern: pr-${CHANGE_ID}-deed-poll-web
   - [x] Configuration via root chart values.preview.template.yaml (per spec section 5.2)
   - [x] Platform manages resource limits, retention, backup strategy (spec section 9.3-9.10)
 - [ ] Verify PostgreSQL flexible server access
@@ -157,19 +170,19 @@
   - [x] PR comment with preview URLs
 - [x] Configure preview URLs output
   - [x] Web: `https://web-pr-{number}.preview.platform.hmcts.net`
-  - [x] API: `https://expressjs-monorepo-template-api-pr-{number}.preview.platform.hmcts.net`
+  - [x] API: `https://deed-poll-web-api-pr-{number}.preview.platform.hmcts.net`
   - [x] GitHub environment URL set correctly
 
 ### Cleanup Automation (infrastructure-engineer)
 - [x] ASSESSMENT: Cleanup strategy review
   - [x] Per spec section 4.3 and 7: Platform automatically detects and removes releases via GitHub PR labels
-  - [x] Required labels: ns:rpe, prd:rpe, rel:rpe-expressjs-monorepo-template-pr-{number}
+  - [x] Required labels: ns:rpe, prd:rpe, rel:rpe-deed-poll-web-pr-{number}
   - [x] Helm release cleanup: AUTOMATED by platform (no workflow needed)
   - [x] Database cleanup: AUTOMATED by platform (spec section 9.10)
   - [x] Docker image cleanup: AUTOMATED by platform (no workflow needed)
   - [x] No additional cleanup workflow needed - platform handles all cleanup
 - [x] Implement GitHub PR labeling
-  - [x] Add labels to PR on deployment: ns:rpe, prd:rpe, rel:rpe-expressjs-monorepo-template-pr-{number}
+  - [x] Add labels to PR on deployment: ns:rpe, prd:rpe, rel:rpe-deed-poll-web-pr-{number}
   - [x] Implemented in deploy-preview job using github-script action
 
 ## Priority 4: Testing & Validation
@@ -216,7 +229,7 @@
 - [x] PR creation triggers automatic deployment (preview-deploy.yml workflow)
 - [x] Docker images tagged with `pr-{number}-{sha}-{timestamp}` (implemented in build job)
 - [x] Helm charts NOT versioned (using file:// paths, not OCI registry per spec)
-- [x] Root chart deploys both web and API apps (helm/rpe-expressjs-monorepo-template)
+- [x] Root chart deploys both web and API apps (helm/rpe-deed-poll-web)
 - [x] Preview URLs configured correctly (will be accessible once Azure is configured)
 - [x] E2E tests run automatically (e2e-tests job in workflow)
 - [x] Resources cleaned up on PR closure (platform-managed via PR labels)
@@ -261,7 +274,7 @@
 
 ```
 helm/
-└── expressjs-monorepo-template/
+└── deed-poll-web/
     ├── Chart.yaml                    # Root chart with file:// dependencies
     ├── values.yaml                   # Default values (can be minimal)
     ├── values.preview.template.yaml  # Template with ${CHANGE_ID} variables
@@ -271,11 +284,11 @@ helm/
 The Chart.yaml MUST use `file://` repository paths, NOT OCI:
 ```yaml
 dependencies:
-  - name: expressjs-monorepo-template-web
+  - name: deed-poll-web-web
     version: 0.1.0
     repository: "file://../../apps/web/helm"
     condition: web.enabled
-  - name: expressjs-monorepo-template-api
+  - name: deed-poll-web-api
     version: 0.1.0
     repository: "file://../../apps/api/helm"
     condition: api.enabled
@@ -294,8 +307,8 @@ global:
   disableTraefikTls: true
   tags:
     teamName: "rpe"
-    applicationName: "expressjs-monorepo-template"
-    builtFrom: "https://github.com/hmcts/expressjs-monorepo-template"
+    applicationName: "deed-poll-web"
+    builtFrom: "https://github.com/hmcts/deed-poll-web"
     businessArea: "CFT"
     environment: "development"
 ```
@@ -308,7 +321,7 @@ Labels MUST be added to PRs to enable platform's automated cleanup:
 # In workflow, add these labels when deploying:
 - ns:rpe
 - prd:rpe
-- rel:rpe-expressjs-monorepo-template-pr-${{ github.event.pull_request.number }}
+- rel:rpe-deed-poll-web-pr-${{ github.event.pull_request.number }}
 ```
 
 Without these labels, platform will NOT automatically clean up the Helm release.
@@ -317,16 +330,16 @@ Without these labels, platform will NOT automatically clean up the Helm release.
 
 Images MUST follow this pattern:
 ```
-hmctspublic.azurecr.io/rpe/rpe-expressjs-monorepo-template-{app}:pr-{number}-{sha}-{timestamp}
+hmctspublic.azurecr.io/rpe/rpe-deed-poll-web-{app}:pr-{number}-{sha}-{timestamp}
 ```
 
 Example:
 ```
-hmctspublic.azurecr.io/rpe/rpe-expressjs-monorepo-template-web:pr-123-abc1234-20240922120000
-hmctspublic.azurecr.io/rpe/rpe-expressjs-monorepo-template-api:pr-123-abc1234-20240922120000
+hmctspublic.azurecr.io/rpe/rpe-deed-poll-web-web:pr-123-abc1234-20240922120000
+hmctspublic.azurecr.io/rpe/rpe-deed-poll-web-api:pr-123-abc1234-20240922120000
 ```
 
-Note the prefix: `rpe-expressjs-monorepo-template-` (NOT just `expressjs-monorepo-template-`)
+Note the prefix: `rpe-deed-poll-web-` (NOT just `deed-poll-web-`)
 
 #### 5. Cleanup Strategy
 
@@ -361,15 +374,15 @@ export SHORT_SHA=$(git rev-parse --short HEAD)
 export TIMESTAMP=$(date +%Y%m%d%H%M%S)
 
 # Process template
-envsubst < helm/expressjs-monorepo-template/values.preview.template.yaml > values.preview.yaml
+envsubst < helm/deed-poll-web/values.preview.template.yaml > values.preview.yaml
 
 # Update dependencies (pulls from file:// paths)
-helm dependency update helm/expressjs-monorepo-template
+helm dependency update helm/deed-poll-web
 
 # Deploy with platform tags
 helm upgrade --install \
-  rpe-expressjs-monorepo-template-pr-${CHANGE_ID} \
-  helm/expressjs-monorepo-template \
+  rpe-deed-poll-web-pr-${CHANGE_ID} \
+  helm/deed-poll-web \
   --namespace rpe \
   --create-namespace \
   --values values.preview.yaml \
@@ -397,11 +410,11 @@ Recommend starting with Option 1 for MVP, migrate to Option 2 for production.
 All resources MUST follow HMCTS naming conventions:
 
 - Kubernetes namespace: `rpe`
-- Helm release name: `rpe-expressjs-monorepo-template-pr-{number}`
-- Database name: `pr-{number}-expressjs-monorepo-template`
+- Helm release name: `rpe-deed-poll-web-pr-{number}`
+- Database name: `pr-{number}-deed-poll-web`
 - Ingress hosts:
   - Web: `web-pr-{number}.preview.platform.hmcts.net`
-  - API: `expressjs-monorepo-template-api-pr-{number}.preview.platform.hmcts.net`
+  - API: `deed-poll-web-api-pr-{number}.preview.platform.hmcts.net`
 
 #### 10. Troubleshooting Commands
 
@@ -409,19 +422,19 @@ Essential kubectl commands for pod diagnostics:
 
 ```bash
 # Check pod status
-kubectl get pods -n rpe -l app=rpe-expressjs-monorepo-template-pr-{number}
+kubectl get pods -n rpe -l app=rpe-deed-poll-web-pr-{number}
 
 # View pod logs
-kubectl logs -n rpe -l app=rpe-expressjs-monorepo-template-pr-{number}-web --tail=100
+kubectl logs -n rpe -l app=rpe-deed-poll-web-pr-{number}-web --tail=100
 
 # Describe pod for events
 kubectl describe pod -n rpe {pod-name}
 
 # Check Helm release status
-helm status rpe-expressjs-monorepo-template-pr-{number} -n rpe
+helm status rpe-deed-poll-web-pr-{number} -n rpe
 
 # View Helm values
-helm get values rpe-expressjs-monorepo-template-pr-{number} -n rpe
+helm get values rpe-deed-poll-web-pr-{number} -n rpe
 ```
 
 ### Infrastructure Validation Checklist
@@ -431,7 +444,7 @@ Before marking infrastructure tasks complete, verify:
 - [ ] Root Helm chart directory created with correct structure
 - [ ] Chart.yaml uses file:// paths (not OCI)
 - [ ] values.preview.template.yaml includes all platform tags
-- [ ] Image names include full prefix: rpe-expressjs-monorepo-template-{app}
+- [ ] Image names include full prefix: rpe-deed-poll-web-{app}
 - [ ] PR labeling implemented for platform cleanup
 - [ ] Cleanup workflow only handles images (not Helm/DB)
 - [ ] Azure service principal has correct permissions
@@ -469,13 +482,13 @@ Before marking infrastructure tasks complete, verify:
   - PR commenting with preview URLs
 
 #### 2. Helm Charts
-- **Created**: `helm/rpe-expressjs-monorepo-template/` directory structure
-- **Created**: `helm/rpe-expressjs-monorepo-template/Chart.yaml`
+- **Created**: `helm/rpe-deed-poll-web/` directory structure
+- **Created**: `helm/rpe-deed-poll-web/Chart.yaml`
   - Root chart with file:// dependencies to web and api charts
   - Version 0.0.1
   - Condition flags for enabling/disabling subcharts
 
-- **Created**: `helm/rpe-expressjs-monorepo-template/values.preview.template.yaml`
+- **Created**: `helm/rpe-deed-poll-web/values.preview.template.yaml`
   - Global configuration for preview environment
   - Web app configuration with PR-specific variables
   - API app configuration with PR-specific variables
@@ -483,9 +496,9 @@ Before marking infrastructure tasks complete, verify:
   - Resource limits (256Mi memory, 200m CPU)
   - Ingress hosts following spec pattern
   - KeyVault integration
-  - Environment variables (NODE_ENV, DATABASE_URL, API_URL, REDIS_HOST)
+  - Environment variables (NODE_ENV, DB_CONNECTION_URL, API_URL, REDIS_HOST)
 
-- **Created**: `helm/rpe-expressjs-monorepo-template/.helmignore`
+- **Created**: `helm/rpe-deed-poll-web/.helmignore`
 
 #### 3. E2E Test Configuration
 - **Updated**: `e2e-tests/playwright.config.ts`
@@ -493,13 +506,13 @@ Before marking infrastructure tasks complete, verify:
   - Disabled webServer when TEST_URL is set (for preview testing)
 
 #### 4. Implementation Details
-- ✅ All image names follow pattern: `hmctspublic.azurecr.io/rpe/rpe-expressjs-monorepo-template-{app}:pr-{number}-{sha}-{timestamp}`
+- ✅ All image names follow pattern: `hmctspublic.azurecr.io/rpe/rpe-deed-poll-web-{app}:pr-{number}-{sha}-{timestamp}`
 - ✅ Ingress hosts follow spec pattern:
   - Web: `web-pr-{number}.preview.platform.hmcts.net`
-  - API: `expressjs-monorepo-template-api-pr-{number}.preview.platform.hmcts.net`
-- ✅ Database names follow pattern: `pr-{number}-expressjs-monorepo-template`
+  - API: `deed-poll-web-api-pr-{number}.preview.platform.hmcts.net`
+- ✅ Database names follow pattern: `pr-{number}-deed-poll-web`
 - ✅ Platform tags included in Helm deployment
-- ✅ PR labels for automated cleanup: `ns:rpe`, `prd:rpe`, `rel:rpe-expressjs-monorepo-template-pr-{number}`
+- ✅ PR labels for automated cleanup: `ns:rpe`, `prd:rpe`, `rel:rpe-deed-poll-web-pr-{number}`
 - ✅ E2E tests use TEST_URL to run against preview environment
 - ✅ Cleanup fully managed by platform via PR labels
 
@@ -509,7 +522,7 @@ Before marking infrastructure tasks complete, verify:
 .github/workflows/
 └── preview-deploy.yml                # Main preview deployment workflow
 
-helm/rpe-expressjs-monorepo-template/
+helm/rpe-deed-poll-web/
 ├── Chart.yaml                        # Root chart with file:// dependencies
 ├── values.preview.template.yaml      # Template with ${CHANGE_ID} variables
 └── .helmignore                       # Helm ignore patterns
@@ -535,8 +548,8 @@ The following Azure/GitHub configurations are required before the pipeline can r
    - AKS Contributor: Deploy to Kubernetes cluster
 
 3. **ACR Repositories** (must exist):
-   - `rpe/rpe-expressjs-monorepo-template-web`
-   - `rpe/rpe-expressjs-monorepo-template-api`
+   - `rpe/rpe-deed-poll-web-web`
+   - `rpe/rpe-deed-poll-web-api`
 
 4. **AKS Configuration**:
    - Resource group: `rpe-preview-00-rg`
@@ -551,7 +564,7 @@ The following Azure/GitHub configurations are required before the pipeline can r
 - [x] Root Helm chart directory created with correct structure
 - [x] Chart.yaml uses file:// paths (not OCI)
 - [x] values.preview.template.yaml includes all platform tags
-- [x] Image names include full prefix: rpe-expressjs-monorepo-template-{app}
+- [x] Image names include full prefix: rpe-deed-poll-web-{app}
 - [x] PR labeling implemented for platform cleanup
 - [x] Platform handles all cleanup (no custom workflow)
 - [x] Ingress hosts follow naming convention
@@ -577,7 +590,7 @@ Once the infrastructure engineer completes the Azure/GitHub configuration, the p
 - Environment-specific configuration is in root chart's values.preview.template.yaml
 - Team name and application name are parsed from package.json name (split on first `-`)
 - Git repository URL is extracted from git config
-- For package name `expressjs-monorepo-template`: team=`expressjs`, app=`monorepo-template`
+- For package name `deed-poll-web`: team=`expressjs`, app=`monorepo-template`
 - Apps to build are detected dynamically using Turborepo's `--affected` flag
 - Only apps with Dockerfiles are built and deployed
 - New apps are automatically included if they have a Dockerfile
@@ -585,7 +598,7 @@ Once the infrastructure engineer completes the Azure/GitHub configuration, the p
   - If app was rebuilt: `pr-${CHANGE_ID}-${SHORT_SHA}-${TIMESTAMP}`
   - If app was not affected: `latest` (reuse existing image)
 - Helm charts automatically discover apps by scanning `apps/*/helm/Chart.yaml`
-- Image env vars derived from app names: `web` → `WEB_IMAGE`, `api` → `API_IMAGE`
+- Image env vars derived from app names: `web` → `{APP}_IMAGE` with `{APP}` upper-cased
 - Complex logic extracted to reusable scripts in `.github/scripts/`:
   - `detect-affected-apps.sh` - Turborepo detection and filtering
   - `generate-build-metadata.sh` - Parse package.json and generate metadata

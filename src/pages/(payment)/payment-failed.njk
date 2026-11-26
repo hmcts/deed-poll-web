@@ -1,0 +1,19 @@
+{#
+  The retry page. A link rather than a form: the retry starts at `/pay`, which re-reads the fee from the
+  API before offering to pay it, so the applicant is never sent to a card page on a stale amount.
+#}
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ body }}</p>
+  <p class="govuk-body">{{ sent }}</p>
+
+  {% if referenceSentence %}
+    <p class="govuk-body">{{ referenceSentence }}</p>
+  {% endif %}
+
+  {{ govukButton({ text: tryAgain, href: tryAgainHref }) }}
+{% endblock %}

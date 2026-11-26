@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.1.4/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.5.11/schema.json",
   "vcs": {
     "enabled": false,
     "clientKind": "git",
@@ -7,7 +7,29 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!**/*.js", ".claude/hooks/**/*.js", "scripts/**/*.js", "!**/coverage/**", "!**/dist/**", "!**/build/**", "!**/node_modules/**", "!**/.turbo/**", "!**/generated/**"]
+    "includes": [
+      "**",
+      "!**/*.js",
+      ".claude/hooks/**/*.js",
+      "scripts/**/*.js",
+      "!**/coverage",
+      "!**/dist",
+      "!**/build",
+      "!**/node_modules",
+      "!**/.turbo",
+      "!**/generated",
+      "!smoke-output",
+      "!.business_context",
+      "!.devcontainer",
+      "!.github",
+      "!.ralphex",
+      "!docs",
+      "!e2e-tests",
+      "!charts",
+      "!templates",
+      "!test",
+      "!playwright.conformance.config.ts"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -18,7 +40,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "a11y": {
         "noSvgWithoutTitle": "off"
       },

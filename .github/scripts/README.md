@@ -1,119 +1,26 @@
-# GitHub Actions Scripts
+# `.github/scripts`
 
-This directory contains reusable bash scripts used outside of the main CI/CD pipeline workflows.
+One script, and nothing calls it.
 
-## Pipeline Scripts Location
+This repo deploys through **Jenkins CNP** ([`docs/PIPELINES.md`](../../docs/PIPELINES.md)). The Jenkins
+cutover deleted `.github/workflows/` in its entirety — 45 files, including the job folders this README used
+to index and the five scripts that lived in them (`detect-affected-apps.sh`, `generate-build-metadata.sh`,
+`set-image-variables.sh`, `deploy-preview.sh`, `get-deployment-urls.sh`). Nothing under `.github/` runs CI
+now; `renovate.json` and `osv-scanner.toml` stay because Renovate and OSV read them from GitHub directly.
 
-Pipeline-specific scripts have been moved to their respective job folders for better organization:
+## `setup-sonarcloud-project.sh`
 
-| Script | New Location |
-|--------|--------------|
-| `detect-affected-apps.sh` | `.github/workflows/jobs/build-and-publish-images/` |
-| `generate-build-metadata.sh` | `.github/workflows/jobs/build-and-publish-images/` |
-| `set-image-variables.sh` | `.github/workflows/jobs/build-and-publish-images/` |
-| `deploy-preview.sh` | `.github/workflows/jobs/helm-deploy/` |
-| `get-deployment-urls.sh` | `.github/workflows/jobs/pr-comment/` |
+Creates the SonarCloud project named by `sonar-project.properties` if it does not exist, reading
+`sonar.projectKey`, `sonar.projectName` and `sonar.organization` and needing `SONAR_TOKEN` in the
+environment.
 
-See the README.md in each job folder for documentation on those scripts.
+**Its caller was one of the deleted workflows.** Jenkins' Sonar stage runs `sonar-scanner` configured by
+`sonar-project.properties` and does not invoke this. It is kept, unwired, for the same reason
+`osv-scanner.toml` is: the configuration it depends on is still current, so it can be run by hand once —
 
-## Scripts in This Directory
-
-### `init.sh`
-
-Initializes a new repository from the template by replacing placeholder values with team-specific names.
-
-**Usage:**
 ```bash
-./.github/scripts/init.sh
-```
-
-**Interactive Prompts:**
-- Team name (e.g., CaTH, Civil, Divorce)
-- Product name (e.g., Service, Money-Claims, Possessions)
-
-**Actions:**
-1. Validates input (alphanumeric, spaces, and hyphens only)
-2. Converts to lowercase with hyphens (e.g., CaTH Service → cath-service)
-3. Replaces all template values throughout the codebase:
-   - `expressjs-monorepo-template` → `{team}-{product}`
-   - `dtsse` → `{team}` (lowercase)
-   - `DTSSE` → `{TEAM}` (uppercase)
-4. Rebuilds yarn lockfile
-5. Runs tests to verify setup
-6. Removes itself after completion
-
-**Files excluded from replacement:**
-- `node_modules/`
-- `.git/`
-- `dist/`
-- `.turbo/`
-- `coverage/`
-
----
-
-### `setup-sonarcloud-project.sh`
-
-Automatically creates SonarCloud projects if they don't already exist, enabling seamless CI/CD integration.
-
-**Usage:**
-```bash
-export SONAR_TOKEN="your-token"
+export SONAR_TOKEN="…"
 ./.github/scripts/setup-sonarcloud-project.sh
 ```
 
-**Required Environment Variables:**
-- `SONAR_TOKEN`: SonarCloud authentication token with project creation permissions
-
-**Configuration Source:**
-Reads from `sonar-project.properties`:
-- `sonar.projectKey`: Unique project identifier
-- `sonar.projectName`: Display name
-- `sonar.organization`: SonarCloud organization
-
-**Logic:**
-1. Checks if project exists via SonarCloud API
-2. If exists: Exits successfully
-3. If not exists: Creates new project with public visibility
-4. Sets up main branch configuration
-
----
-
-## Best Practices
-
-### Error Handling
-All scripts use `set -euo pipefail` for strict error handling:
-- `-e`: Exit on any error
-- `-u`: Exit on undefined variables
-- `-o pipefail`: Exit if any command in a pipeline fails
-
-### Testing Locally
-Scripts can be tested locally without GitHub Actions:
-
-```bash
-# Test port-forwards
-cd /path/to/repo
-.github/scripts/setup-port-forwards.sh dtsse expressjs-monorepo-template-pr-123
-.github/scripts/cleanup-port-forwards.sh expressjs-monorepo-template-pr-123
-```
-
-### Debugging
-Set `GITHUB_OUTPUT` and `GITHUB_ENV` to temporary files for local testing:
-
-```bash
-export GITHUB_OUTPUT=/tmp/github_output.txt
-export GITHUB_ENV=/tmp/github_env.txt
-
-.github/scripts/some-script.sh
-
-cat /tmp/github_output.txt
-cat /tmp/github_env.txt
-```
-
-### Adding New Scripts
-When adding new scripts:
-1. Use `#!/usr/bin/env bash` shebang
-2. Include `set -euo pipefail`
-3. Add clear comments explaining purpose, inputs, and outputs
-4. Make executable: `chmod +x .github/scripts/your-script.sh`
-5. Document in this README
-6. Test locally before committing
+— if the project turns out not to exist when the Sonar stage first runs. Delete it once that is settled.

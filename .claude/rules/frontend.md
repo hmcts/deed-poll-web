@@ -1,5 +1,5 @@
 ---
-paths: [apps/web/src/pages/**/*.ts, apps/web/src/pages/**/*.njk, apps/web/**/*.ts]
+paths: [src/pages/**/*.ts, src/pages/**/*.njk, src/**/*.ts]
 ---
 
 # Frontend Development Rules
@@ -95,14 +95,53 @@ Components are reusable parts of the user interface.
 | Textarea | Use when users need to enter text longer than a single line | [Link](https://design-system.service.gov.uk/components/textarea/) |
 | Warning text | Use to warn users about something important, such as legal consequences of an action | [Link](https://design-system.service.gov.uk/components/warning-text/) |
 
+## Journey Pages — read this before the Page Controller Pattern below
+
+The 25 pages of the applicant journey do **not** use the hand-written controller pattern below. They are
+data plus copy:
+
+1. **Page definition** in `libs/deed-poll-journey/src/journey/pages/<id>.ts` — field names, types,
+   `required`, options, and a `next(answers)` returning a URL path. **No citizen-facing copy.**
+2. **Register it** in `libs/deed-poll-journey/src/journey/page-registry.ts`.
+3. **Thin route file** `src/pages/(journey)/<id>.ts`, which is only its `en`/`cy` copy plus
+   `export const { GET, POST } = createJourneyPage("<id>", { en, cy })`. No validation, no branching.
+   `assertMirroredCopy` throws at module load when `cy` does not mirror `en` structurally, so a missing
+   Welsh label fails on boot rather than rendering English to a Welsh applicant.
+4. **Template** `<id>.njk`, which is `{% extends "journey-question.njk" %}` and nothing else unless the
+   page needs a heading of its own (`page_heading`) or content after the fields (`after_fields`).
+5. **Co-located test** `<id>.test.ts`.
+
+Shared helpers must live **outside** `pages/` — `simple-router` mounts every `.ts` under `pages/` as a
+URL. `src/journey/` is where they go.
+
+The controller pattern below is how a one-off page outside the journey (`/pay`, `/confirmation`) is
+written. It is **not** how a journey page is written — the template's `onboarding/` example that used to
+demonstrate it here has been deleted.
+
+### Every posting form must carry the CSRF token
+
+`src/app.ts` mounts `csrfProtection()` before every route, so a form that POSTs without the
+hidden field gets a 403 "The page has expired" page — broken in a way that only shows up when someone
+presses Continue on that one page. Put this immediately inside the `<form>`:
+
+```njk
+<form method="post" novalidate>
+  {% include "csrf-token.njk" %}
+  ...
+</form>
+```
+
+`journey-question.njk` already includes it, so a journey page that extends it needs nothing.
+`src/security/csrf-forms.test.ts` fails the build if a posting template omits it.
+
 ## Page Controller Pattern
 
-Controllers live in `apps/web/src/pages/` with `GET` and `POST` exports. Routes are auto-generated from file names.
+Controllers live in `src/pages/` with `GET` and `POST` exports. Routes are auto-generated from file names.
 
 ### Controller Structure
 
 ```typescript
-// apps/web/src/pages/[feature]/[page-name].ts
+// src/pages/[feature]/[page-name].ts
 import type { Request, Response } from "express";
 
 const en = {
@@ -156,6 +195,7 @@ export const POST = async (req: Request, res: Response) => {
     <h1 class="govuk-heading-xl">{{ title }}</h1>
 
     <form method="post" novalidate>
+      {% include "csrf-token.njk" %}
       {{ govukInput({
         id: "email",
         name: "email",
@@ -177,6 +217,7 @@ export const POST = async (req: Request, res: Response) => {
 ### Template Rules
 
 - **Use `page_content` block** - not `content` (layout-specific)
+- **Every posting form includes `{% include "csrf-token.njk" %}`** - see above; without it the POST 403s
 - **Import macros at top** - use `{% from %}` for GOV.UK components
 - **Error summary before h1** - when validation errors exist
 - **Add `novalidate` to forms** - server-side validation handles all cases
@@ -411,7 +452,7 @@ const sessionData = (req.session as MyModuleSession).myModule;
 ## File Organization
 
 ```
-apps/web/src/pages/[feature]/
+src/pages/[feature]/
 ├── form-step-one.ts       # Controller
 ├── form-step-one.njk      # Template
 ├── form-step-one.test.ts  # Tests

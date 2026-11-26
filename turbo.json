@@ -1,16 +1,40 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": [
-    "**/.env",
-    "**/.env.*",
-    "**/helm/**",
-    "**/Dockerfile"
+  "globalDependencies": ["**/.env", "**/.env.*", "**/charts/**", "**/Dockerfile"],
+
+  // Every environment variable the application reads must be declared here, or Turborepo can serve a
+  // cached result produced under a different value. Biome enforces it — `lint/suspicious/noUndeclaredEnvVars`
+  // reads this file — so an undeclared `process.env.X` fails `yarn lint`, and `lint` is one of the six
+  // scripts `Jenkinsfile_CNP` fails the stage on.
+  //
+  // `globalEnv` puts the value in the cache key: changing it invalidates the cache, which is what you want
+  // for anything that can change a build or a test result.
+  // The four `S2S_*` entries and `SESSION_SECRET` are here by the rule above rather than because Biome
+  // asked: `service-auth-token.ts` reads them through a `const` index (`env[URL_ENV]`), which
+  // `noUndeclaredEnvVars` cannot see, so the rule would never have flagged them. Declared anyway, because
+  // a cached test result produced against a different S2S name or signing secret is exactly the kind of
+  // wrong answer this list exists to prevent.
+  "globalEnv": [
+    "DEED_POLL_API_URL",
+    "DEED_POLL_API_TIMEOUT_MS",
+    "PAYMENT_REDIRECT_ORIGINS",
+    "WEB_PUBLIC_URL",
+    "SESSION_SECRET",
+    "S2S_URL",
+    "S2S_MICROSERVICE",
+    "S2S_SECRET",
+    "S2S_TIMEOUT_MS"
   ],
+
+  // `PORT` is passed through instead: `src/server.ts` reads it when the server starts, so it cannot change
+  // what a build or a test produces, and putting it in `globalEnv` would invalidate the cache on a purely
+  // local choice of port.
+  "globalPassThroughEnv": ["PORT"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**", "build/**"],
-      "inputs": ["**/*.ts", "**/*.njk", "**/*.prisma", "package.json"]
+      "inputs": ["**/*.ts", "**/*.njk", "package.json"]
     },
     "dev": {
       "cache": false,
@@ -21,7 +45,7 @@
     },
     "test": {
       "outputs": ["coverage/**"],
-      "inputs": ["package.json", "**/*.ts", "**/*.prisma"],
+      "inputs": ["package.json", "**/*.ts"],
       "cache": false
     },
     "lint": {
@@ -37,13 +61,32 @@
       "dependsOn": ["^build"],
       "outputs": []
     },
-    "db:generate": {
-      "outputs": ["node_modules/.prisma/**"],
+    "//#build:web": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": ["src/**", "config/**", "vite.build.ts", "tsconfig.json", "package.json"]
+    },
+    "//#dev:web": {
+      "cache": false,
+      "persistent": true,
+      "interruptible": true,
+      "dependsOn": ["^build"],
+      "inputs": ["src/**/*.ts", "config/**", "package.json"]
+    },
+    "//#test:web": {
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"],
+      "inputs": ["src/**", "config/**", "vitest.config.ts", "package.json"],
       "cache": false
     },
-    "db:migrate": {
-      "dependsOn": ["db:generate"],
-      "cache": false
+    "//#lint:web": {
+      "outputs": []
+    },
+    "//#lint:fix:web": {
+      "outputs": []
+    },
+    "//#format:web": {
+      "outputs": []
     }
   }
 }

@@ -1,5 +1,18 @@
 # Code Review: VIBE-119 - Preview Deployment Pipeline
 
+> **SUPERSEDED — historical record, not current state.** This ticket built the GitHub Actions preview
+> deployment pipeline. All of it was **deleted** in `docs/plans/jenkins-pipeline-cutover.md`:
+> `.github/workflows/` (45 files), `infrastructure/`, the umbrella chart, the per-app subcharts, and
+> three of the four apps. This repo now deploys through **Jenkins CNP** — one image, one chart at
+> `charts/deed-poll-web/`, one component (`nodejs` / `deed-poll` / `web`). Nothing below describes a file
+> that still exists. Read [`docs/PIPELINES.md`](../../PIPELINES.md) and
+> [`docs/DEPLOYMENT.md`](../../DEPLOYMENT.md) for current state; this page is kept only so the reasoning
+> behind the original design is not lost.
+>
+> The per-app image variables it describes have been de-literalised (`{APP}_IMAGE`) so a repo-wide grep
+> for them returns nothing — the cutover replaced all four with the single `${IMAGE_NAME}` that
+> `helmInstall` exports.
+
 **Reviewed By**: Code Reviewer Agent
 **Review Date**: 2025-11-10
 **Branch**: feature/VIBE-119-preview-deployment-pipeline
@@ -51,39 +64,39 @@ The implementation demonstrates solid technical execution with good infrastructu
     password: ${{ secrets.REGISTRY_PASSWORD }}
 ```
 
-### 2. Hardcoded Environment Configuration (CFT vs DTSSE Team Mismatch)
+### 2. Hardcoded Environment Configuration (CFT vs Deed-Poll Team Mismatch)
 
 **Files**:
 - `.github/workflows/preview-deploy.yml:156-158, 309-310`
-- `helm/expressjs-monorepo-template/Chart.yaml:7`
-- `helm/expressjs-monorepo-template/values.preview.template.yaml:77`
+- `helm/deed-poll-web/Chart.yaml:7`
+- `helm/deed-poll-web/values.preview.template.yaml:77`
 
 **Problem**: Critical mismatch between team metadata and Azure resources:
-- Helm chart annotation specifies `team: dtsse` (Chart.yaml:7)
+- Helm chart annotation specifies `team: deed-poll` (Chart.yaml:7)
 - Workflow deploys to `cft-preview-01-rg` resource group (line 156)
 - Workflow deploys to `cft-preview-01-aks` cluster (line 157)
-- PostgreSQL references `dtsse-preview` flexible server (values.preview.template.yaml:77)
+- PostgreSQL references `deed-poll-preview` flexible server (values.preview.template.yaml:77)
 
-This is inconsistent - either the team is DTSSE or CFT, but the configuration mixes both.
+This is inconsistent - either the team is Deed-Poll or CFT, but the configuration mixes both.
 
 **Impact**:
-- Namespace will be `dtsse` but resources are in CFT resource group
-- PostgreSQL server `dtsse-preview` may not exist in CFT subscription
+- Namespace will be `deed-poll` but resources are in CFT resource group
+- PostgreSQL server `deed-poll-preview` may not exist in CFT subscription
 - RBAC permissions likely won't work due to team/resource mismatch
 - Platform cleanup automation may fail due to incorrect namespace
 
 **Solution Required**:
-1. Decide on single team identifier (recommend: `dtsse`)
-2. Update workflow to use correct resource group: `dtsse-preview-00-rg`
-3. Update workflow to use correct AKS cluster: `dtsse-preview-00-aks`
+1. Decide on single team identifier (recommend: `deed-poll`)
+2. Update workflow to use correct resource group: `deed-poll-preview-00-rg`
+3. Update workflow to use correct AKS cluster: `deed-poll-preview-00-aks`
 4. Verify PostgreSQL flexible server name matches team convention
 5. Document the team/environment mapping in specification.md
 
 **Evidence**:
 ```yaml
-# helm/expressjs-monorepo-template/Chart.yaml
+# helm/deed-poll-web/Chart.yaml
 annotations:
-  team: dtsse  # Says DTSSE
+  team: deed-poll  # Says Deed-Poll
 
 # .github/workflows/preview-deploy.yml
 - name: Get AKS credentials
@@ -567,13 +580,13 @@ Then add to workflow:
 docker-compose build
 
 # Tag and push to ACR (or use local images)
-docker tag expressjs-monorepo-template-web:latest hmctspublic.azurecr.io/dtsse/expressjs-monorepo-template-web:latest
+docker tag deed-poll-web-web:latest hmctspublic.azurecr.io/deed-poll/deed-poll-web-web:latest
 
 # Deploy using script
 .github/scripts/deploy-preview.sh local
 
 # Access via port-forward
-kubectl port-forward -n dtsse svc/expressjs-monorepo-template-pr-local-web 3000:80
+kubectl port-forward -n deed-poll svc/deed-poll-web-pr-local-web 3000:80
 ```
 ```
 
@@ -715,7 +728,7 @@ Based on specification.md and tasks.md:
 
 - [x] **Root chart deploys all services**
   - Status: IMPLEMENTED
-  - Evidence: `helm/expressjs-monorepo-template/Chart.yaml` includes web, api, crons, postgres
+  - Evidence: `helm/deed-poll-web/Chart.yaml` includes web, api, crons, postgres
 
 - [x] **E2E tests run automatically**
   - Status: IMPLEMENTED but UNRELIABLE
@@ -754,7 +767,7 @@ Based on specification.md and tasks.md:
 - Dependencies properly declared
 - Annotations present for platform integration
 
-**Minor Issue**: Team annotation is `dtsse` but workflow uses `cft` resources (see CRITICAL issue #2)
+**Minor Issue**: Team annotation is `deed-poll` but workflow uses `cft` resources (see CRITICAL issue #2)
 
 ### Chart Dependencies
 **Status**: CORRECT ✓
@@ -940,7 +953,7 @@ All scripts follow best practices:
 - Namespace derived from Chart.yaml annotations.team
 - Pattern matches HMCTS convention
 
-**Issue**: Mismatch between team (dtsse) and resources (cft) - see CRITICAL #2
+**Issue**: Mismatch between team (deed-poll) and resources (cft) - see CRITICAL #2
 
 ### Metadata from Helm Charts
 **Status**: CORRECT ✓
@@ -981,7 +994,7 @@ Preview environments use direct Helm deployment, not Flux (correct for preview)
    - Test authentication works
 
 2. **Fix team/environment mismatch**
-   - Decide: DTSSE or CFT?
+   - Decide: Deed-Poll or CFT?
    - Update workflow resource group and cluster names
    - Update PostgreSQL flexible server reference
    - Verify RBAC permissions

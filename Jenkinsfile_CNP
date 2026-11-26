@@ -1,0 +1,37 @@
+#!groovy
+//noinspection GroovyUnusedAssignment
+@Library("Infrastructure@2.4.4") _
+
+def type = "nodejs"
+def product = "deed-poll"
+def component = "web"
+
+// `product` / `component` are the pair the rest of this repo was written against: `charts/deed-poll-web`
+// is `charts/${product}-${component}`, which is where `helmInstall` looks, and `az acr build` tags the
+// root `Dockerfile` as `deed-poll/web`. One component, not four — see
+// `docs/plans/jenkins-pipeline-cutover.md`.
+//
+// The library is pinned to the same version as `hmcts/deed-poll-infra`'s `withInfraPipeline` and
+// `hmcts/deed-poll-admin`'s `withPipeline`, so the product's three pipelines move together. Pinning is
+// the estate norm — pcs and pt both pin.
+//
+// Pipeline customisation:
+//   - secrets reach this app through the chart's `keyVaults:` block (a properties volume) rather than
+//     `loadVaultSecrets`, so there is nothing for the pipeline to inject into the build;
+//   - `yarn build` is not called here because the `Dockerfile` runs it, so a type error fails the image
+//     build rather than passing unnoticed (`YarnBuilder.build()` is `yarn lint` and nothing else, and
+//     `yarn test` runs vitest, which transpiles without type-checking);
+//   - the end-to-end suite is not wired to a stage. It cannot run against a deployed environment: every
+//     journey spec drives the in-memory `deed-poll-api` mock through its control endpoint on :3200, and
+//     `deed-poll-api` is not deployed. `yarn test:smoke` runs the `@smoke`-tagged subset, which is the
+//     part that needs neither. See `docs/PIPELINES.md`.
+//
+// There is no `Jenkinsfile_nightly`, also deliberately — a nightly is a separate pipeline with its own
+// security and cross-browser stages, and adding one that has never run lands two untested things at once.
+withPipeline(type, product, component) {
+  afterSuccess('checkout') {
+    withAcrClient('nonprod') {
+      sh 'sh scripts/bootstrap-image-repository.sh'
+    }
+  }
+}

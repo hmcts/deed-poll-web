@@ -1,360 +1,268 @@
-# Deployment Guide
+# Deployment
 
-This guide covers deployment procedures for the application, including both preview and production environments.
+What gets deployed, what it reads, and how to work out why a pod is unhealthy. The pipeline that does the
+deploying is [`PIPELINES.md`](PIPELINES.md) — this page is the chart and the runtime.
 
-## Overview
+**Nothing has been deployed yet.** Two things must happen first, both outside this repo: a
+`cnp-jenkins-config` entry for `hmcts/deed-poll-web`, and `hmcts/deed-poll-infra` applying at least once
+to create the vault. Nothing enforces that ordering mechanically. `PIPELINES.md` tracks the full list of
+gaps.
 
-The application is deployed to Azure Kubernetes Service (AKS) using Helm charts. The deployment strategy differs between environments:
+## What is deployed
 
-| Environment | Trigger | Cluster | Purpose |
-|-------------|---------|---------|---------|
-| Preview | Pull Request | `cft-preview-01-aks` | Isolated testing per PR |
-| Production | Manual/Merge to master | TBD | Live application |
+One application. One image, one chart, one `Jenkinsfile_CNP` component:
 
-## Prerequisites
+| | |
+|---|---|
+| Product / component | `deed-poll` / `web` |
+| Image | `hmctsprod.azurecr.io/deed-poll/web` — the **root** `Dockerfile`, built by `az acr build … .` |
+| Chart | [`charts/deed-poll-web/`](../charts/deed-poll-web) |
+| Base chart | HMCTS `nodejs` 3.3.1, from `oci://hmctsprod.azurecr.io/helm` |
+| Port | 3000 |
+| Namespace | `deed-poll` |
+| Ingress host | `${SERVICE_FQDN}`, set by the pipeline. The team name does not appear in a hostname |
+| Vault | `deed-poll-${env}`, created by [`hmcts/deed-poll-infra`](https://github.com/hmcts/deed-poll-infra) |
+| Managed identity | `deed-poll-{env}-mi`, federated to `system:serviceaccount:deed-poll:deed-poll` |
 
-### Access Requirements
+The template arrived with an umbrella chart over four subcharts (`web`, `api`, `crons`, `postgres`) plus a
+`postgresql` dependency. All of that is gone: the three template apps were deleted, the `web` subchart is
+inlined, and `postgresql` was removed rather than left `enabled: false`, because a service with no database
+has nothing to put in one. See [`plans/jenkins-pipeline-cutover.md`](plans/jenkins-pipeline-cutover.md).
 
-- **Azure Portal**: Access to HMCTS Azure subscription
-- **AKS Cluster**: kubectl credentials for target cluster
-- **Container Registry**: Push access to `hmctsprod.azurecr.io`
-- **GitHub**: Repository write access for workflow triggers
+**The chart directory name is not a preference.** `Helm.HELM_RESOURCES_DIR` in `cnp-jenkins-library` is the
+literal `charts`, and `helmInstall` throws `No Helm charts directory found at charts` before it does
+anything else. It then requires `charts/${product}-${component}/values.yaml` to exist before it applies any
+template.
 
-### Tools Required
+## The chart files
+
+```
+charts/deed-poll-web/
+├── Chart.yaml                    # nodejs + redis. No `file://` dependencies
+├── values.yaml                   # defaults every environment shares, including the vault list
+├── values.aat.template.yaml      # AAT: ${IMAGE_NAME}, ${SERVICE_FQDN}
+└── values.preview.template.yaml  # per-PR: the same two, plus the ephemeral redis
+```
+
+Both overrides are named for their environment on purpose. `helmInstall` does
+`envsubst < values.template.yaml > values.yaml` — a file called `values.template.yaml` is rendered *over*
+the shared defaults rather than appended to them, which would drop the vault list, both workload-identity
+switches, `applicationPort`, both probe paths and `redis.enabled: false` from every non-preview deploy.
+Each `values.${environment}.template.yaml` renders to its own `values.${environment}.yaml` and is appended
+after `values.yaml`. Prod has no override file yet, so it would deploy `values.yaml`'s placeholder
+`deed-poll/web:latest`; add `values.prod.template.yaml` before enabling a prod deploy.
+
+`values.yaml` has to exist for `helmInstall` to run at all, so it carries everything shared: the port, the
+identity, the image default, the two probe paths and the four secrets. The two templates carry only what
+the pipeline substitutes, under a `# Don't modify below here` marker.
+
+The pod uses Azure workload identity rather than the retired AAD Pod Identity path. `useWorkloadIdentity`
+adds the workload-identity label and `saEnabled` selects the namespace-named `deed-poll` service account.
+The federated credential and service-account annotation are managed by
+[`hmcts/cnp-flux-config#47543`](https://github.com/hmcts/cnp-flux-config/pull/47543); the chart and Flux
+changes are both required before the Key Vault CSI mount can authenticate.
+
+### The `redis` subchart, and why it is only in preview
+
+Sessions live in Redis, so an environment without one cannot serve a page. AAT and prod read the
+Terraform-managed cache in `deed-poll-infra` through the `redis-url` secret. A **preview** environment gets
+an ephemeral bitnami `redis` of its own instead — `enabled: false` in `values.yaml`, `enabled: true` with
+`architecture: standalone`, no auth, no persistence and `replicaCount: 0` in
+`values.preview.template.yaml`, wired up by overriding the environment variable:
+
+```yaml
+nodejs:
+  environment:
+    REDIS_URL: "redis://{{ .Release.Name }}-redis-master:6379"
+```
+
+That override is the point: without it a PR's sessions would be read from and written to a shared cache.
+`{{ .Release.Name }}` is `deed-poll-web-pr-<n>`, which is what bitnami names its master service after. The
+image comes from the `hmctsprod.azurecr.io/imported/bitnami/redis` mirror, which bitnami's chart treats as
+an unrecognised registry and refuses without `global.security.allowInsecureImages: true`.
+
+The master also carries a widened probe budget, and that one is not tidiness. `apps/pcs/pcs-frontend`
+measured it on this platform under HDPI-8155: Dynatrace node instrumentation adds ~1s per spawned process,
+so the chart-default 2s exec-probe timeout leaves redis permanently Running-but-not-Ready (measured wall
+time 3.4–4.1s). A never-Ready master is excluded from its Service endpoints, `REDIS_URL` above then refuses
+connections, and this app does not degrade when that happens — `getRedisClient` is awaited inside
+`createApp()`, which `src/server.ts` awaits at module top level, so the web pod crash-loops instead of
+serving anything. Hence `readinessProbe.timeoutSeconds: 10` / `periodSeconds: 10` and
+`livenessProbe.timeoutSeconds: 10`, pinned by `src/deployment-chart.test.ts`.
+
+`global.environment` is set in **neither** values file. `helmInstall` passes it with `--set`, which beats
+any `-f`, so a value here is dead — but dead somewhere load-bearing, since the vault name is
+`{product}-{env}` and `deed-poll-infra` never creates a `deed-poll-preview`.
+
+**Known risk, carried deliberately:** the dependency still points at `https://charts.bitnami.com/bitnami`
+at `27.0.18`. Bitnami relocated much of that index to `bitnamilegacy` during 2025, and `pcs-frontend` has
+moved to `oci://registry-1.docker.io/bitnamicharts` at `28.0.12`. `helm dependency build` is the plausible
+first failure on the first Jenkins run, and the fix is one line in `Chart.yaml`.
+
+## Secrets
+
+Secrets are **not** injected by the pipeline. There is no `loadVaultSecrets` call in `Jenkinsfile_CNP`.
+The chart's `keyVaults:` block mounts them as a properties volume under `/mnt/secrets`, and
+`getPropertiesVolumeSecrets` from `libs/cloud-native-platform` reads that volume at boot and injects each
+value into `process.env` under the secret's `alias`, where `config`'s
+`custom-environment-variables.json` mapping picks it up.
+
+The list is exactly four, and the names are fixed by `deed-poll-infra` — read them, do not rename them
+here:
+
+| Secret | Alias the app reads | Created by |
+|---|---|---|
+| `app-insights-connection-string` | `APPLICATION_INSIGHTS_CONNECTION_STRING` | `app-insights.tf` |
+| `redis-url` | `REDIS_URL` | `redis.tf` |
+| `web-session-secret` | `SESSION_SECRET` | `key-vault.tf`, which **generates** it |
+| `web-s2s-secret` | `S2S_SECRET` | `s2s.tf`, which **copies** it from the platform's `s2s-{env}` vault |
+
+`web-s2s-secret` is the fourth as of 2026-09-21, and it is the only one this product does not originate.
+`service-auth-provider-api` validates a one-time password derived from a shared secret that lives in the
+platform's own `s2s-{env}` vault, written there by whoever registers the microservice
+([`service-auth-provider-app#1140`](https://github.com/hmcts/service-auth-provider-app/pull/1140)). The pods
+cannot read that vault and should not be granted access to it, so `s2s.tf` copies the value across —
+[`deed-poll-infra#18`](https://github.com/hmcts/deed-poll-infra/pull/18), **open, and it must apply before
+the next deploy.** Until it does, the chart names a secret the vault does not hold.
+
+Four things worth knowing:
+
+- **`web-session-secret` is deliberately not `admin-session-secret`.** Two frontends sharing one signing
+  key would make a cookie forged against the caseworker service portable to the public one.
+- **There is no database secret, and adding one would break the deploy.** The chart fails on a secret that
+  is not in the vault, and this service must not open a database at all.
+- **This fails silently, which is why there is a test for it.**
+  `getPropertiesVolumeSecrets` swallows a chart it cannot find or parse and returns an empty alias map. The
+  pod does not crash — every secret simply arrives under its Key Vault name instead of its alias, and the
+  first symptom is an unsigned session or a missing connection string, in AAT only.
+  `src/deployment-chart.test.ts` resolves the chart from the same relative path `src/app.ts` does and
+  asserts the list and the aliases. It is also why `charts/` must stay out of `.dockerignore`: the runtime
+  image needs that `values.yaml`.
+
+### Adding a secret
+
+1. Add it to `hmcts/deed-poll-infra` — this repo owns no Terraform, so the secret cannot be created here.
+2. Add it to `keyVaults.deed-poll.secrets` in `charts/deed-poll-web/values.yaml`, with an `alias`.
+3. Map the alias in `config/custom-environment-variables.json` so `config` exposes it.
+4. Update `src/deployment-chart.test.ts` — it asserts the list is exactly what the chart declares, and that
+   each alias is a variable the config mapping actually reads.
+
+## Environment variables
+
+Everything the app reads, and where each comes from, is tabulated in
+[`external-dependencies.md`](external-dependencies.md). The short version, as at 2026-09-21: `REDIS_URL`,
+`APPLICATION_INSIGHTS_CONNECTION_STRING`, `SESSION_SECRET` and `S2S_SECRET` arrive from the vault;
+`WEB_PUBLIC_URL` is set by both values templates to `https://${SERVICE_FQDN}`; `DEED_POLL_API_URL`, `S2S_URL`
+and `S2S_MICROSERVICE` are set by `values.yaml`, with preview overriding the two URLs to **AAT's** services
+rather than preview ones. Only `PAYMENT_REDIRECT_ORIGINS` and `GTM_CONTAINER_ID` remain unset in the chart.
+
+### Two boot-time guards, and why they differ
+
+- **`SESSION_SECRET`** — `src/security/session.ts` throws in production if it is still the placeholder
+  published in this repo.
+- **The deployed-configuration check** — `src/deployed-configuration.ts`, called from `createApp`
+  immediately after `getPropertiesVolumeSecrets` and before anything connects. In production it refuses to
+  start the pod when `DEED_POLL_API_URL` is absent or still points at the local mock, when S2S is
+  unconfigured or half-configured, or when `WEB_PUBLIC_URL` is absent or not https. It collects every
+  problem before throwing, so one restart names all of them rather than one per deploy.
+
+**Crash rather than serve** is the deliberate trade in both. A pod that will not start is visible
+immediately — readiness never passes and the release fails — whereas one that starts and cannot submit an
+application looks healthy on every dashboard. Note `NODE_ENV=production` in **every** deployed environment
+including preview, because the `Dockerfile` sets it, so "production" here means "deployed".
+
+**`PAYMENT_REDIRECT_ORIGINS` is deliberately not one of those conditions**, even though the Fees & Pay plan's
+task 5 asks for it. The origins are owed by the Fees & Pay team and have never been supplied; refusing to
+boot without them would take every page down to protect a payment leg that cannot work yet. Payment fails
+closed instead. `external-dependencies.md` has the full reasoning and the trigger for reversing it.
+
+## Health probes
+
+Set explicitly in `values.yaml` rather than left to the `nodejs` chart's defaults:
+
+```yaml
+nodejs:
+  readinessPath: /health/readiness
+  livenessPath: /health/liveness
+```
+
+Both are served by `healthcheck()` from `libs/cloud-native-platform`, mounted in `src/app.ts`. Readiness
+checks Redis. It does **not** check `deed-poll-api`, so a pod comes up healthy while the journey is
+uncompletable past submission — that is intentional, but do not read a green readiness probe as "the
+service works".
+
+**The status code is now trustworthy.** `healthcheck-middleware` used to call `res.json(result).status(...)`,
+which set the status after the response had been flushed, so a `DOWN` check still answered `200` and both
+Kubernetes probes were decorative. It now calls `res.status(...).json(result)` and answers `503` on `DOWN` —
+see `docs/upstream-fixes.md`, and note that the preview-Redis reasoning above depends on the honest `503`.
+`e2e-tests/tests/smoke.spec.ts` still asserts the body as well, because liveness carries no checks and so
+says `UP` whatever the pod can actually reach.
+
+## Preview environments
+
+One per pull request, created by the pipeline on the `cft-preview-01-aks` cluster and removed when the PR
+closes.
+
+- Release: `deed-poll-web-pr-<n>`
+- Namespace: `deed-poll`
+- Host: `${SERVICE_FQDN}`
+- Its own ephemeral Redis, as above. No database, and no per-PR Postgres server — the
+  `flexibleserver: deed-poll-preview` block that used to create one was removed with the `postgresql`
+  subchart.
+
+## Debugging a deployed pod
 
 ```bash
-# Install required tools
-brew install azure-cli kubernetes-cli helm
-
-# Azure login
 az login
+az aks get-credentials --resource-group cft-preview-01-rg --name cft-preview-01-aks
 
-# Get AKS credentials (preview example)
-az aks get-credentials \
-  --resource-group cft-preview-01-rg \
-  --name cft-preview-01-aks \
-  --admin
+kubectl -n deed-poll get pods
+kubectl -n deed-poll describe pod <pod>
+kubectl -n deed-poll logs <pod>
+kubectl -n deed-poll get events --sort-by='.lastTimestamp'
 ```
 
-## Helm Chart Architecture
+| Symptom | Look at |
+|---|---|
+| `CrashLoopBackOff` at boot | `SESSION_SECRET`. `src/security/session.ts` throws in production on the published placeholder |
+| Readiness never passes | Redis. In preview, whether the `redis` subchart came up; in AAT, whether `redis-url` resolved |
+| Pages render unstyled | The asset manifest — `yarn build` must have run in the image build |
+| Every secret has the wrong name | The chart `values.yaml` is missing from the image. Check `.dockerignore` still permits `charts/` |
+| `helm dependency build` fails | The bitnami repository URL, above |
+| Pod healthy, journey dies at submission | `deed-poll-api` is not deployed. Expected, and tracked in `external-dependencies.md` |
 
-### Umbrella Chart Structure
-
-```
-helm/expressjs-monorepo-template/
-├── Chart.yaml                    # Dependencies on sub-charts
-├── values.yaml                   # Default values
-├── values.preview.template.yaml  # Preview environment template
-└── charts/                       # Cached dependencies
-```
-
-### Sub-Charts
-
-Each application has its own Helm chart:
-
-```
-apps/{app}/helm/
-├── Chart.yaml        # Depends on HMCTS nodejs/job base charts
-├── values.yaml       # Default application values
-└── charts/           # Base chart dependencies
-```
-
-### Dependencies
-
-| Dependency | Source | Purpose |
-|------------|--------|---------|
-| `expressjs-monorepo-template-web` | Local (`apps/web/helm`) | Web frontend |
-| `expressjs-monorepo-template-api` | Local (`apps/api/helm`) | REST API |
-| `expressjs-monorepo-template-crons` | Local (`apps/crons/helm`) | Scheduled jobs |
-| `expressjs-monorepo-template-postgres` | Local (`apps/postgres/helm`) | Database migrations |
-| `postgresql` | `oci://hmctsprod.azurecr.io/helm` | PostgreSQL database |
-| `redis` | Bitnami | Cache layer |
-
-## Environment Configuration
-
-### Preview Environment
-
-Preview environments are automatically created for each pull request:
-
-**Naming Convention:**
-- Release: `{app-name}-pr-{PR#}` (e.g., `expressjs-monorepo-template-pr-123`)
-- Namespace: `{team}` (e.g., `dtsse`)
-- URLs: `https://{team}-{release}-{service}.preview.platform.hmcts.net`
-
-**Automatic Cleanup:**
-- Environments are deleted when PRs are closed
-- Labels `ns:`, `prd:`, `rel:` track cleanup targets
-
-### Production Environment
-
-Production configuration should include:
-
-**Key Differences from Preview:**
-- Persistent database (not ephemeral)
-- Redis with persistence enabled
-- Proper resource limits and requests
-- Horizontal pod autoscaling
-- Production-grade secrets management
-
-**Example Production Values:**
-```yaml
-# values.production.yaml
-global:
-  environment: prod
-  enableKeyVaults: true
-  devMode: false
-
-web:
-  nodejs:
-    replicas: 3
-    resources:
-      requests:
-        cpu: 500m
-        memory: 512Mi
-      limits:
-        cpu: 1000m
-        memory: 1Gi
-
-redis:
-  master:
-    persistence:
-      enabled: true
-      size: 8Gi
-```
-
-## Database Migrations
-
-Database migrations are handled by the `postgres` application:
-
-### Migration Process
-
-1. **Build**: Creates Docker image with Prisma migrations
-2. **Deploy**: Kubernetes Job runs `yarn db:migrate`
-3. **Wait**: Helm waits for job completion before proceeding
-4. **Verify**: Check migration status in Prisma Studio
-
-### Running Migrations Manually
+Rendering the chart locally, which needs no cluster:
 
 ```bash
-# From local machine with database access
-yarn db:migrate
-
-# Or apply pending migrations only
-yarn db:migrate:dev
-
-# View database
-yarn db:studio
+helm dependency build charts/deed-poll-web
+helm lint charts/deed-poll-web
+helm template charts/deed-poll-web -f charts/deed-poll-web/values.yaml
 ```
 
-### Rollback Procedure
+The two `*.template.yaml` files are `envsubst` inputs, not valid Helm values on their own — `${IMAGE_NAME}`
+and `${SERVICE_FQDN}` are substituted by `helmInstall`. Substitute them by hand before templating with one
+of those files, or an unset variable silently becomes an empty image reference.
 
-Prisma doesn't support automatic rollback. For production issues:
-
-1. **Assess Impact**: Determine if rollback is necessary
-2. **Create Fix Migration**: Generate migration to reverse changes
-3. **Deploy Fix**: Run through normal deployment pipeline
-4. **Verify**: Confirm data integrity
+## Recovering a stuck Helm release
 
 ```bash
-# Generate new migration to fix issues
-yarn db:migrate:dev --name fix_previous_migration
-```
-
-## Secrets Management
-
-### Azure Key Vault Integration
-
-Secrets are injected from Azure Key Vault:
-
-```yaml
-# In Helm values
-keyVaults:
-  dtsse:
-    secrets:
-      - name: AppInsightsConnectionString
-        alias: APPLICATION_INSIGHTS_CONNECTION_STRING
-      - name: postgres-url
-        alias: DATABASE_URL
-```
-
-### Required Secrets
-
-| Secret | Description |
-|--------|-------------|
-| `AppInsightsConnectionString` | Application Insights telemetry |
-| `postres-url` | PostgreSQL connection string of Terraform DB |
-
-### Adding New Secrets
-
-1. Add secret to Azure Key Vault
-2. Update Helm values to reference it
-3. Update application to use the environment variable
-
-## Health Checks
-
-### Liveness Probe
-
-Checks if the application is running:
-
-```yaml
-livenessProbe:
-  httpGet:
-    path: /health
-    port: 3000
-  initialDelaySeconds: 30
-  periodSeconds: 10
-```
-
-### Readiness Probe
-
-Checks if the application can accept traffic:
-
-```yaml
-readinessProbe:
-  httpGet:
-    path: /health
-    port: 3000
-  initialDelaySeconds: 5
-  periodSeconds: 5
-```
-
-## Troubleshooting
-
-### Common Issues
-
-#### Pods Not Starting
-
-```bash
-# Check pod status
-kubectl get pods -n {namespace}
-
-# View pod details
-kubectl describe pod {pod-name} -n {namespace}
-
-# Check logs
-kubectl logs {pod-name} -n {namespace}
-```
-
-**Common Causes:**
-- Image pull errors (check registry credentials)
-- Resource limits exceeded (OOMKilled)
-- Health check failures
-- Missing secrets or configmaps
-
-#### Helm Release Stuck
-
-The deployment scripts handle this automatically, but for manual recovery:
-
-```bash
-# Check release status
-helm status {release-name} -n {namespace}
-
-# View history
-helm history {release-name} -n {namespace}
-
-# Rollback to previous version
-helm rollback {release-name} {revision} -n {namespace}
-
-# Force uninstall (last resort)
-helm uninstall {release-name} -n {namespace} --no-hooks
-```
-
-#### Database Connection Issues
-
-```bash
-# Check postgres pod
-kubectl get pods -n {namespace} | grep postgres
-
-# View connection logs
-kubectl logs {postgres-pod} -n {namespace}
-
-# Test connection from app pod
-kubectl exec -it {app-pod} -n {namespace} -- \
-  /bin/sh -c 'echo "SELECT 1;" | psql $DATABASE_URL'
-```
-
-### Manual Deployment
-
-If automated deployment fails:
-
-```bash
-# 1. Build image locally
-docker build -t hmctsprod.azurecr.io/dtsse/app:manual \
-  -f apps/web/Dockerfile .
-
-# 2. Push to registry
-docker push hmctsprod.azurecr.io/dtsse/app:manual
-
-# 3. Deploy with Helm
-cd helm/expressjs-monorepo-template
-helm dependency update
-helm upgrade --install {release-name} . \
-  --namespace {namespace} \
-  --values values.yaml \
-  --set web.nodejs.image=hmctsprod.azurecr.io/dtsse/app:manual \
-  --wait \
-  --timeout 10m
+helm -n deed-poll status <release>
+helm -n deed-poll history <release>
+helm -n deed-poll rollback <release> <revision>
+helm -n deed-poll uninstall <release> --no-hooks   # last resort
 ```
 
 ## Monitoring
 
-### Application Insights
-
-Azure Application Insights provides:
-- Request/response metrics
-- Error tracking and alerting
-- Performance monitoring
-- Distributed tracing
-
-### Kubernetes Monitoring
-
-```bash
-# Real-time pod metrics
-kubectl top pods -n {namespace}
-
-# Event log
-kubectl get events -n {namespace} --sort-by='.lastTimestamp'
-
-# Resource usage
-kubectl describe resourcequota -n {namespace}
-```
-
-### Prisma Studio
-
-Access database through Prisma Studio:
-- Preview: `https://{team}-{release}-postgres.preview.platform.hmcts.net`
-- Production: Internal access only
-
-## Rollback Procedures
-
-### Helm Rollback
-
-```bash
-# List revisions
-helm history {release-name} -n {namespace}
-
-# Rollback to specific revision
-helm rollback {release-name} {revision} -n {namespace}
-
-# Verify rollback
-kubectl get pods -n {namespace}
-```
-
-### Image Rollback
-
-If a specific image version needs to be reverted:
-
-```bash
-# Update image tag
-helm upgrade {release-name} . \
-  --namespace {namespace} \
-  --set web.nodejs.image=hmctsprod.azurecr.io/dtsse/app:previous-tag \
-  --reuse-values
-```
+Application Insights, shared across all three deed-poll services, created in `deed-poll-infra`. The
+`serviceName` this app reports under is set in `config/default.json` (`deed-poll-web`) — it is what
+distinguishes this service's telemetry from the sister repo's in one shared resource.
 
 ## References
 
-- **Pipelines**: `docs/PIPELINES.md` - CI/CD pipeline documentation
-- **Architecture**: `docs/ARCHITECTURE.md` - System architecture
-- **Scripts**: `.github/scripts/README.md` - Helper scripts
-- **Job Documentation**: `.github/workflows/jobs/*/README.md` - Individual job details
+- [`PIPELINES.md`](PIPELINES.md) — the Jenkins pipeline, what each stage runs, and the gaps before a green
+  deploy
+- [`external-dependencies.md`](external-dependencies.md) — environment variables, and everything owed from
+  outside the team
+- [`plans/jenkins-pipeline-cutover.md`](plans/jenkins-pipeline-cutover.md) — why the repo looks like this
+- `Jenkinsfile_CNP` — `nodejs` / `deed-poll` / `web`, and the reasons its body is empty

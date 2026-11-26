@@ -1,49 +1,111 @@
-# HMCTS Monorepo AI Development Guide
+# deed-poll-web AI Development Guide
+
+## What this service is
+
+The public-facing **"Change your name by deed poll"** service, rebuilt on the HMCTS Express monorepo
+template against a reverse-engineered spec of the live MoJ Forms service
+(`.business_context/MoJ_forms/`). See [`docs/plans/01-walking-skeleton.md`](docs/plans/01-walking-skeleton.md)
+for the decisions that shape it and [`docs/conformance.md`](docs/conformance.md) for how the rebuild is
+measured.
+
+**One deployable application.** The template's four-app layout is gone: the app lives at the repo root,
+`libs/` stays a workspace, and there is one image, one Helm chart at `charts/deed-poll-web/` and one
+`Jenkinsfile_CNP` component (`nodejs` / `deed-poll` / `web`). See
+[`docs/plans/jenkins-pipeline-cutover.md`](docs/plans/jenkins-pipeline-cutover.md) for why, and
+[`docs/PIPELINES.md`](docs/PIPELINES.md) for what each stage runs.
+
+## Architecture decisions — implement these, do not revisit
+
+1. **This service holds no database and no ORM.** Journey answers live in the session
+   (`libs/deed-poll-journey`) until submission; sessions themselves live in Redis. All persistence, fee
+   resolution and payment state belong to `deed-poll-api`. There is no ORM schema, no database connection
+   string and no database secret in the chart — do not add one, and do not add a persistence layer here.
+2. **`deed-poll-api` does not exist yet.** The contract is defined here in
+   `libs/deed-poll-api-client/openapi.yaml` and consumed through **one** adapter,
+   `libs/deed-poll-api-client/src/api/client.ts`. Nothing above the adapter may know the API exists:
+   `wire.ts` (the snake_case wire shape) and `src/mock/` are deliberately not exported from the package
+   index. The adapter returns `ApiResult<T>`, a discriminated union, and **never throws** on a failed
+   call — a rejected or unreachable API is an ordinary journey state a page renders as copy.
+3. **The citizen is anonymous.** No login.
+4. **`deed-poll-api` owns Fees & Pay.** This app redirects to `next_url` and asks the API for status on
+   return. No Fees & Pay or GOV.UK Pay credentials, no fee code or amount anywhere in this repo. This
+   says nothing about authenticating this app **to** `deed-poll-api`, which `openapi.yaml` requires and
+   `docs/external-dependencies.md` tracks as outstanding — a different credential, and not optional.
+5. **Journey pages are data plus copy**, not hand-written controllers — see
+   [`.claude/rules/frontend.md`](.claude/rules/frontend.md), "Journey Pages".
 
 ## Core Development Commands
 
 ```bash
 # Development
-yarn dev                        # Start all services concurrently
+yarn dev                        # Start all services concurrently. Starts with `yarn dev:up`
+                                # (`docker compose up -d`), so DO NOT run it in the shared devcontainer —
+                                # it collides with the sister repo's Redis on 6379. Start the pieces by
+                                # hand instead (docs/PIPELINES.md, "Running the same checks locally"):
+                                #   yarn build:web:dev
+                                #   yarn mock:api &
+                                #   REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false tsx src/server.ts
 
 # Testing
 yarn test                       # Run all tests across workspaces
 yarn test:e2e                   # Playwright E2E tests
 yarn test:coverage              # Generate coverage report
 
+# Conformance — measures this rebuild against the captured spec. NOT part of `yarn test`, and most
+# suites start red by design. Never quote a blended score; see docs/conformance.md
+yarn test:conformance           # Full report (needs the app running)
+yarn test:conformance:spec      # Spec parsers vs .business_context/MoJ_forms — must be 13/13, no app needed
+yarn test:conformance:parity    # Does the rebuild match the captured pages?
+yarn test:conformance:improvements  # Are the recorded defects fixed?
+yarn test:conformance:integrity # Server-side rules a crafted request cannot get past
+yarn test:conformance:a11y      # Axe over the captured page list
+yarn fixtures                   # Serve the captured pages on :3100
+
+# The deed-poll-api mock (also started by `yarn dev`)
+yarn mock:api                   # In-memory implementation of libs/deed-poll-api-client/openapi.yaml, :3200
+
 # Code Quality
 yarn lint:fix                    # Run Biome linter
 yarn format                     # Format code with Biome
 
-# Database Operations
-yarn db:migrate                 # Apply migrations  
-yarn db:migrate:dev             # Auto apply migrations, add new migrations if necessary
-yarn db:generate                # Generate the Prisma client
-yarn db:studio                  # Open Prisma Studio
-yarn db:drop                    # Drop all tables and reset the database
+# What the Jenkins stages run — see docs/PIPELINES.md
+yarn lint                       # the build stage
+yarn test                       # the test stage runs test, test:coverage and test:a11y, and fails on any
+yarn test:smoke                 # the @smoke-tagged Playwright subset, run after every deploy
 ```
 
 ## Project Structure
 
+The app is at the repo root; there is no `apps/` directory. `libs/` is still a Yarn workspace.
+
 ```
-expressjs-monorepo-template/
-├── apps/                       # Deployable applications
-│   ├── api/                    # REST API server (Express 5.x)
-│   ├── crons/                  # Cron jobs
-│   ├── postgres/               # Migration runner + Prisma S
-│   └── web/                    # Web frontend (Express 5.x + Nunjucks)
+deed-poll-web/
+├── src/                        # The deed-poll service (Express 5.x + Nunjucks)
+│   ├── api/                    # deed-poll-api configuration (base URL, timeout)
+│   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
+│   ├── payment/                # Fee, payment hand-over, status and destination
+│   ├── security/               # CSRF, session, rate limit, multipart parsing
+│   ├── submission/             # Create + submit the application, double-submit latch
+│   ├── assets/                 # SCSS and JS bundles, compiled by vite
+│   └── pages/                  # Routes (simple-router). (journey)/ (payment)/ (errors)/ (components)/
+├── config/                     # `config` package layers — default, production, env-var mapping
 ├── libs/                       # Modular packages (explicitly registered)
+│   ├── deed-poll-journey/      # The journey engine: page definitions, validation, branching, summary
+│   ├── deed-poll-api-client/   # openapi.yaml, the ONE adapter, and the in-memory mock
 │   ├── cloud-native-platform/  # Cloud Native Platform features
 │   ├── express-govuk-starter/  # GOV.UK Frontend integration
-│   ├── postgres-prisma/        # Database client (Prisma)
-│   ├── simple-router/          # Simple Router features
-│   └── [your-module]/          # Your feature modules
-│       └── src/
-│           └── [domain]/       # Reusable functions consumed by apps
-├── e2e-tests/                  # End-to-end tests (Playwright)
-├── docs/                       # Documentation and ADRs
-├── helm/                       # Helm charts for Kubernetes deployment
-└── package.json                # Root configuration
+│   ├── express-session-redis/  # Redis session store — the one this app uses
+│   ├── express-session-postgres/ # Template scaffolding for a store this service does not use
+│   └── simple-router/          # Simple Router features
+├── e2e-tests/                  # End-to-end tests (Playwright), including the @smoke subset
+├── test/conformance/           # Conformance harness (node:test). DO NOT MOVE — it resolves
+│                               # .business_context/MoJ_forms relative to the repo root
+├── .business_context/          # The reverse-engineered spec of the live service. DO NOT MOVE
+├── docs/                       # Documentation, plans and ADRs
+├── charts/deed-poll-web/       # The one Helm chart. `charts` is literal — helmInstall requires it
+├── Dockerfile                  # The root image `az acr build` builds. Runs `yarn build`
+├── Jenkinsfile_CNP             # nodejs / deed-poll / web
+└── package.json                # Root configuration, and the app's own scripts (`*:web`)
 ```
 
 # Agent instructions
@@ -55,12 +117,19 @@ Claude must follow these instructions strictly when contributing code. Rules and
 - **TypeScript**: Strict mode enabled, no `any` types
 - **Formatting**: Use Biome (`yarn format` before commits)
 - **Linting**: Fix all Biome warnings (`yarn lint` or `yarn lint:fix`)
+- **Biome runs at the repo root, and after every edit.** `yarn lint:fix` includes `biome check --write .`
+  over the whole tree, and `.claude/settings.json` runs it as a `PostToolUse` hook. The negations in
+  `biome.json`'s `files.includes` (`.business_context`, `docs`, `charts`, `test`, `e2e-tests`, `templates`,
+  `smoke-output`, `.devcontainer`, `.github`) are load-bearing rather than tidiness: without them
+  one edit reformats the 57 captured HTML pages every parity and a11y score is measured against. Do not
+  widen that list. Note also that each lib's own `lint` is `biome lint src/` — formatting errors in `libs/`
+  surface only at the root
 - **Module System**: Use ES modules exclusively - `"type": "module"` is set in package.json
 - **Hooks**: If hooks report failures, Claude must investigate and resolve them immediately
 - **No CommonJS**: Use `import`/`export`, never `require()`/`module.exports`
 - **Pinned dependencies**: Specific versions only (`"express": "5.1.0"`) - except peer dependencies
 - **Tests**: Write tests for all new features and bug fixes. Aim for >90% code coverage
-- **Colocate tests** with the code they test (e.g. `libs/onboarding/src/routes/index.test.ts` next to `libs/onboarding/src/routes/index.ts`)
+- **Colocate tests** with the code they test (e.g. `libs/deed-poll-journey/src/journey/uploads.test.ts` next to `libs/deed-poll-journey/src/journey/uploads.ts`)
 - **Encapsulation**: Do not expose internal functions in order to test them
 
 ## Conventions
@@ -93,18 +162,12 @@ Claude must follow these instructions strictly when contributing code. Rules and
 
 Follow these strict naming conventions throughout the project:
 
-### 1. Database Tables and Fields
-- **MUST be singular and snake_case**: `user`, `case`, `created_at`
-- Use Prisma `@@map` and `@map` for aliases
-```prisma
-model Case {
-  id         String   @id @default(cuid())
-  caseNumber String   @unique @map("case_number")
-  createdAt  DateTime @default(now()) @map("created_at")
-  
-  @@map("case")
-}
-```
+### 1. The `deed-poll-api` wire format
+- **Wire fields are snake_case**, because that is what `libs/deed-poll-api-client/openapi.yaml` specifies:
+  `ccd_case_number`, `next_url`, `created_at`
+- The snake_case shape stays behind the adapter. `wire.ts` is deliberately not exported from the package
+  index, so nothing above `libs/deed-poll-api-client/src/api/client.ts` sees it — everything else uses the
+  camelCase domain types
 
 ### 2. TypeScript Variables
 - Use camelCase: `userId`, `caseDetails`, `documentId`
@@ -144,24 +207,26 @@ model Case {
 
 ## Performance Considerations
 
-- Use database indexes for frequently queried fields
-- Implement pagination for list endpoints
-- Use incremental data collection in data sources
-- Consider caching for expensive computations
-- Monitor query performance with Prisma logging
+- Keep the session small. Everything the journey holds is serialised to Redis on every request, so store
+  answers, not derived views
+- Every `deed-poll-api` call is on the request path. Give it a timeout, and render the timeout as copy —
+  the adapter returns `ApiResult<T>` and never throws
+- Consider caching for expensive computations, but not for anything applicant-specific
+- Vite builds the asset bundles; check `dist/` rather than guessing when a page looks unstyled
 
 ## Security Best Practices
 
-- Validate all user inputs
-- Use parameterized queries (Prisma handles this)
-- Implement proper authentication/authorization
-- Store sensitive data encrypted
+- Validate all user inputs **server-side**. An `accept` attribute or a `required` marker is not a rule —
+  `yarn test:conformance:integrity` is the suite that asks whether a crafted request gets past
+- Never log applicant personal data, and never surface it on a diagnostic route outside development
+- Applicant data belongs in the session and in `deed-poll-api`, nowhere else in this repo
 - Follow OWASP guidelines for web security
 
 ## Debugging Tips
 
-1. **Module Loading**: Check imports in apps/*/src/app.ts
-2. **Database Issues**: Enable Prisma logging with `DEBUG=prisma:query`
+1. **Module Loading**: Check imports in `src/app.ts`
+2. **Secrets arriving under the wrong names**: `getPropertiesVolumeSecrets` swallows a chart it cannot
+   find and returns an empty alias map, so this fails silently. `src/deployment-chart.test.ts` pins it
 3. **Run commands from the root directory**: Run yarn test etc from the root directory
 
 ## Communication Style

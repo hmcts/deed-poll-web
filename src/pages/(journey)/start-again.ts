@@ -1,0 +1,36 @@
+/**
+ * `/start-again` — abandon whatever this browser holds and begin a new application.
+ *
+ * Exists because a filed application closes every journey page: `createJourneyPage` redirects each of
+ * them to `/payment-return` once `isSubmitted` holds, so without this route a browser was locked to one
+ * application until the 24-minute idle timeout expired — and the timeout is rolling, so someone who keeps
+ * browsing never reaches it. A legal representative filing for a second client could not start, and a
+ * shared or library machine was unusable for the next person. It is also what the 403 page's "Start again"
+ * has always claimed to offer.
+ *
+ * A POST, not a link. It destroys the session, and a GET that changes what the service holds can be fired
+ * by an `<img src>` on any other site — which would discard a stranger's part-finished application. The
+ * CSRF token makes it the applicant's own decision.
+ *
+ * No template: it always redirects.
+ */
+import { clearJourney, JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
+import type { RequestHandler } from "express";
+
+export const POST: RequestHandler = async (req, res) => {
+  // Cleared BEFORE the destroy, so a store that refuses the delete still leaves an unlocked session
+  // rather than one that redirects every journey page to a finished application. The mutation is written
+  // with the response in that case, because it marks the session modified.
+  clearJourney(req.session);
+
+  await new Promise<void>((resolve) => {
+    req.session.destroy((error) => {
+      // Logged, never fatal: the applicant asked to start again and an error page is not starting again.
+      if (error) console.error("Could not destroy the session on starting again:", error);
+      resolve();
+    });
+  });
+
+  // 303 so the browser follows with a GET and a reload cannot re-post the abandonment.
+  res.redirect(303, JOURNEY_START_PATH);
+};

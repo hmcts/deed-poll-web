@@ -1,0 +1,70 @@
+# The defaults every environment shares, and the one values file `helmInstall` requires to exist.
+# Per-environment overrides are appended on top: values.aat.template.yaml and
+# values.preview.template.yaml.
+#
+# Everything here also has to survive the deploy, which is why neither override is named
+# `values.template.yaml`: `helmInstall` renders that name *over* this file (`envsubst < values.template.yaml
+# > values.yaml`) instead of appending it. `src/app.ts` reads this same file out of the image for its secret
+# alias map, so the vault list below has to be the one Helm mounts from.
+# Off everywhere except preview, which turns it on and sets the standalone / no-auth / no-persistence
+# shape in one place — `values.preview.template.yaml`. Repeating that shape here would configure a subchart
+# that is not installed.
+redis:
+  enabled: false
+
+nodejs:
+  applicationPort: 3000
+  # The Flux federated credential binds `system:serviceaccount:deed-poll:deed-poll` to the
+  # `deed-poll-{env}-mi` identity created by `hmcts/deed-poll-infra`.
+  useWorkloadIdentity: true
+  saEnabled: true
+  ingressHost: deed-poll-web.{{ .Values.global.environment }}.platform.hmcts.net
+  image: 'hmctsprod.azurecr.io/deed-poll/web:latest'
+  # `src/app.ts` mounts `healthcheck()`, which answers on these two paths.
+  readinessPath: /health/readiness
+  livenessPath: /health/liveness
+  # Exactly three secrets, and the names are fixed by `hmcts/deed-poll-infra`'s `key-vault.tf`,
+  # `redis.tf` and `app-insights.tf` — do not rename them here. The vault is `{product}-{env}`, so the
+  # key below is the product and not a component.
+  #
+  # The database connection secret the expressjs template read is deliberately absent: this service has
+  # no database (`CLAUDE.md` decision 1), and the chart fails on a missing secret, so naming one would
+  # make deployment depend on a resource this service must not open.
+  keyVaults:
+    deed-poll:
+      secrets:
+        - name: app-insights-connection-string
+          # The application reads this spelling, so the alias stays even though the secret itself was
+          # renamed from the expressjs template's CamelCase name to the neutral one all three deed-poll
+          # services now share.
+          alias: APPLICATION_INSIGHTS_CONNECTION_STRING
+        - name: redis-url
+          alias: REDIS_URL
+        # A different secret from the sister repo's `admin-session-secret`, on purpose: two frontends
+        # sharing one signing key would make a cookie forged against the caseworker service portable to
+        # the public one.
+        - name: web-session-secret
+          alias: SESSION_SECRET
+        # The shared secret `src/api/service-auth-token.ts` derives its one-time password from. Copied
+        # into this vault from the platform's `s2s-{env}` by `s2s.tf` in `hmcts/deed-poll-infra` — the
+        # pods cannot read that vault, and should not be granted access to it.
+        - name: web-s2s-secret
+          alias: S2S_SECRET
+
+  environment:
+    # The API's cluster-internal address, which is also what `deed-poll-admin`'s chart points at. Not a
+    # public ingress and deliberately cleartext: it never leaves the cluster.
+    #
+    # **This name does not resolve yet** — it needs the AppGW entry in
+    # `azure-platform-terraform#3161`. That does not block *this* service's deploy the way it blocks
+    # admin's: web's only readiness check is Redis, so its pods go Ready regardless, and an unreachable
+    # API is an ordinary journey state the pages render as copy. Payment and submission simply fail until
+    # the address exists.
+    DEED_POLL_API_URL: http://deed-poll-api-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal
+    # `service-auth-provider-api`, on the same internal zone. http on purpose: that is the only scheme it
+    # is served on in every CFT environment, which is why `readServiceAuthConfig` does not require https.
+    S2S_URL: http://rpe-service-auth-provider-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal
+    # Lower snake_case, as S2S requires and `readServiceAuthConfig` asserts. Registered by
+    # `service-auth-provider-app#1140`; until that merges, leasing fails and every API call answers
+    # `auth` rather than this service pretending it is unauthenticated.
+    S2S_MICROSERVICE: deed_poll_web

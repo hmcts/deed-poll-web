@@ -78,12 +78,16 @@ tools: Read, Write, Edit, Bash, Grep, Glob
 - **Event-Driven Architecture**: Non-blocking I/O operations
 - **Stream Processing**: Efficient handling of large data
 
-#### Database Architecture
-- **Prisma ORM**: Type-safe database operations
-- **Migration Strategy**: Version-controlled schema changes
-- **Query Optimization**: Efficient access patterns with indexes
-- **Transaction Management**: ACID compliance for critical operations
-- **Connection Pooling**: Optimized database connections
+#### State and persistence — read this before designing anything
+- **There is no database in this repo, and no ORM.** Do not add either
+- **Journey answers live in the session**, backed by Redis, until the applicant submits
+- **Everything durable belongs to `deed-poll-api`**, reached through exactly one adapter,
+  `libs/deed-poll-api-client/src/api/client.ts`
+- **That adapter never throws.** It returns `ApiResult<T>` — `{ ok: true, data }` or
+  `{ ok: false, error: { kind, message } }`. A rejected or unreachable API is an ordinary journey state a
+  page renders as copy, not an exception and not a 500
+- **Changing the contract means `openapi.yaml` first**, then the adapter, then the in-memory mock.
+  `src/api/contract.test.ts` fails if they drift
 
 ## Library and Framework Research
 
@@ -92,7 +96,6 @@ When implementing features:
 - Research production patterns from @hmcts scope packages
 - Find real-world implementations in government services
 - Look up accessibility patterns and validation strategies
-- Study database migration strategies in monorepo environments
 - Check HMCTS service standards for compliance requirements
 
 ## System Design Methodology
@@ -101,41 +104,47 @@ Read @CLAUDE.md and follow the guidelines.
 
 ### Application Structure
 
-`libs/` contains reusable business logic consumed by multiple apps. `apps/` composes libs into deployable applications — pages, routes, and templates live in apps.
+**There is one application, and it is at the repo root.** There is no `apps/` directory: the template's
+four-app layout was collapsed in `docs/plans/jenkins-pipeline-cutover.md`. `libs/` is still a Yarn
+workspace and holds reusable domain logic; `src/` composes it into the deployable app, and pages, routes
+and templates live there.
 
 ```
-apps/
-├── web/                       # Frontend application
-│   └── src/
-│       ├── pages/             # Page controllers and Nunjucks templates
-│       └── locales/           # Shared i18n translations
-└── api/                       # Backend API
-    └── src/
-        └── routes/            # API route handlers
+src/                           # the application
+├── app.ts                     # composition root: middleware order, asset entries, chart path
+├── pages/                     # routes + co-located Nunjucks templates
+│   ├── (journey)/             # the applicant's path — `(group)` is stripped from the URL
+│   ├── (payment)/
+│   ├── (errors)/
+│   └── (components)/
+├── journey/                   # Express glue for journey pages
+├── payment/  security/  submission/  api/
+└── assets/                    # SCSS and JS bundles
 
 libs/
 └── [feature]/
     ├── package.json
     ├── tsconfig.json
     └── src/
-        ├── index.ts           # Public exports (services, validation, types)
-        └── [domain]/          # Domain-driven structure
-            ├── service.ts     # Business logic
+        ├── index.ts           # public exports (services, validation, types)
+        └── [domain]/          # domain-driven structure
+            ├── service.ts     # pure business logic — no Express, no req/res
             ├── service.test.ts
-            ├── validation.ts
-            └── queries.ts     # Database queries (imports from @hmcts/postgres-prisma)
+            └── validation.ts
 ```
 
-Prisma schemas live in `libs/postgres-prisma/prisma/` — not in individual feature libs.
-
-### Using a Lib from an App
+### Using a Lib from the App
 
 Import directly from the lib package — no registration step required:
 
 ```typescript
-// apps/web/src/pages/onboarding/(name)/name.ts
-import { processNameSubmission, getSessionDataForPage } from "@hmcts/onboarding";
+// src/pages/(journey)/journeytype.ts
+import { createJourneyPage } from "@hmcts/deed-poll-journey";
 ```
+
+**For a journey page, that is the whole file.** Journey pages are data plus copy, defined in
+`libs/deed-poll-journey`, not hand-written controllers — see `.claude/rules/frontend.md` before writing one.
+The controller pattern below applies to the one-off pages outside the journey.
 
 ```typescript
 // libs/my-feature/src/index.ts
@@ -166,7 +175,7 @@ export async function createUser(request: CreateUserRequest) {
   });
 }
 
-// apps/web/src/pages/user-management/create-user.ts
+// src/pages/user-management/create-user.ts
 import type { Request, Response } from "express";
 import { createUser } from "@hmcts/user-management";
 
@@ -200,7 +209,7 @@ export const POST = async (req: Request, res: Response) => {
 
 #### Session Storage Pattern
 
-Sessions are already set up in `apps/web/src/app.ts` using secure, HTTP-only cookies. Use the session object to store temporary data.
+Sessions are already set up in `src/app.ts` using secure, HTTP-only cookies. Use the session object to store temporary data.
 
 Each module should namespace its session keys to avoid collisions.
 
@@ -269,7 +278,7 @@ interface UserSession extends Session {
 
 #### Accessible Form Pattern
 ```html
-<!-- apps/web/src/pages/user-management/create-user.njk -->
+<!-- src/pages/user-management/create-user.njk -->
 {% extends "layouts/default.njk" %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/input/macro.njk" import govukInput %}
@@ -310,44 +319,41 @@ interface UserSession extends Session {
 ```
 
 #### Data Access Pattern
+
+Everything durable goes to `deed-poll-api` through the one adapter, and **the adapter does not throw** —
+branch on `result.ok` rather than wrapping the call in `try`/`catch`:
+
 ```typescript
-// libs/user-management/src/user/user-queries.ts
-import { prisma } from "@hmcts/postgres";
+// src/submission/submit.ts
+import { submitApplication } from "@hmcts/deed-poll-api-client";
+import { apiConfig } from "../api/deed-poll-api.js";
 
-export async function findUserById(id: string) {
-  return prisma.user.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      createdAt: true
-    }
-  });
+export async function submit(id: string): Promise<SubmitOutcome> {
+  const result = await submitApplication(id, apiConfig());
+
+  if (!result.ok) {
+    // `error.message` is for logs and is never rendered — the page carries `en` and `cy` copy per outcome.
+    return { outcome: result.error.kind === "conflict" ? "already-submitted" : "unavailable" };
+  }
+
+  return { outcome: "submitted", reference: result.data.reference };
 }
 
-export async function createUser(data: CreateUserData) {
-  return prisma.user.create({
-    data: {
-      name: data.name,
-      email: data.email,
-      createdAt: new Date()
-    }
-  });
-}
-
-type CreateUserData = {
-  name: string;
-  email: string;
-};
+type SubmitOutcome =
+  | { outcome: "submitted"; reference: string }
+  | { outcome: "already-submitted" }
+  | { outcome: "unavailable" };
 ```
+
+Anything that only has to survive the journey stays in the session. Keep it small — the session is
+serialised to Redis on every request, so store answers rather than derived views.
 
 ### Production Readiness Checklist
 
 #### Module Setup ✅
 - [ ] Module registered in root `tsconfig.json` paths
 - [ ] `tsconfig.json` configured with proper includes/excludes
-- [ ] Lib exports business logic only — no pages, no routes, no Prisma schemas
+- [ ] Lib exports business logic only — no pages, no routes, no persistence
 
 #### Frontend ✅
 - [ ] WCAG 2.2 AA compliance tested
@@ -422,7 +428,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 ### Main Application Structure
 ```typescript
-// apps/api/src/app.ts
+// src/app.ts
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
@@ -491,70 +497,29 @@ export function validateRequest(schema: ValidationSchema) {
 }
 ```
 
-## Database Best Practices
+## Payment and submission — the two flows that are not ordinary pages
 
-### Prisma Schema Design
-```prisma
-model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  
-  posts     Post[]
-  
-  @@map("user")
-}
+### Submission is latched
 
-model Post {
-  id        String   @id @default(cuid())
-  title     String
-  content   String?
-  userId    String   @map("user_id")
-  createdAt DateTime @default(now()) @map("created_at")
-  
-  user      User     @relation(fields: [userId], references: [id])
-  
-  @@index([userId])
-  @@map("post")
-}
-```
+Submitting is not idempotent at the API, so the app holds a double-submit latch (`src/submission/`). A
+second submit from a double-clicked button, a browser back-and-resubmit, or a retried form must not create a
+second application. Test the second post, not just the first.
 
-### Transaction Management
-```typescript
-// libs/payment/src/payment-service.ts
-import { prisma } from "@hmcts/postgres";
+### Payment is a redirect out and back
 
-export async function processPayment(userId: string, amount: number) {
-  return prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({
-      where: { id: userId },
-      select: { balance: true }
-    });
+This app holds **no** Fees & Pay or GOV.UK Pay credentials, does not know the fee code or amount, and must
+not gain any of them — `deed-poll-api` owns all of it. The flow is:
 
-    if (!user || user.balance < amount) {
-      throw new Error("Insufficient funds");
-    }
+1. Ask the API to create a payment, passing the return URL (`src/payment/return-url.ts`).
+2. Redirect the applicant to the `next_url` the API returns.
+3. On return, ask the API for the status. Never infer it from the redirect.
 
-    await tx.user.update({
-      where: { id: userId },
-      data: { balance: { decrement: amount } }
-    });
-    
-    const transaction = await tx.paymentTransaction.create({
-      data: {
-        userId,
-        amount,
-        type: "DEBIT",
-        status: "COMPLETED"
-      }
-    });
+Two things bite here:
 
-    return transaction;
-  });
-}
-```
+- **The card page's origin must appear in the CSP's `form-action`**, or the browser silently refuses the
+  hand-over from `POST /pay` — no error, just a page that appears to do nothing.
+  `PAYMENT_REDIRECT_ORIGINS` feeds it.
+- **`pending` is a normal outcome**, not an error. There is a page for it.
 
 ## Performance Optimization
 
@@ -626,11 +591,11 @@ export function createCacheHelpers(redis: Redis) {
 - **Generic utility files**: Be specific (dates/formatting.ts not utils.ts or date-formatting.ts)
 - **Circular dependencies**: Keep clear dependency graphs
 - **Creating types.ts files**: Types should be next to implementation, DO NOT CREATE types.ts
-- **Business logic in apps/**: Services, validation, and queries belong in libs/ so they can be shared across apps
+- **Business logic in `src/`**: Services, validation and derivation belong in `libs/` so they are testable without a server
 
 ## Security Requirements
 
 - Input validation on all endpoints
-- Parameterized database queries (Prisma)
+- Server-side validation on every field — an `accept` attribute is not a rule
 - No sensitive data in logs
 - Proper authentication and authorization

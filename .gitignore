@@ -12,6 +12,7 @@ database/build
 npm-debug.log*
 
 # Environment variables
+.env
 .env.*.local
 .env.local
 
@@ -21,10 +22,17 @@ npm-debug.log*
 # Testing
 test-results/
 playwright-report/
+# Where the Playwright JUnit report and failure artifacts go — the paths `YarnBuilder.smokeTest()` archives
+smoke-output/
 coverage/
 .nyc_output/
 lcov.info
 .playwright-mcp/
+
+# Conformance harness run artefacts — whose contents depend on which target
+# HARNESS_BASE_URL pointed at, so committing one would misreport this app's score
+test/conformance/last-run.json
+test/conformance/a11y-results.json
 
 # Turborepo
 .turbo/
@@ -44,7 +52,18 @@ lcov.info
 # Helm
 **/Chart.lock
 **/charts/*.tgz
+# `helmInstall` renders each `values.${environment}.template.yaml` to the name below next to it in the
+# workspace, so these are build output rather than configuration.
 values.preview.yaml
+values.aat.yaml
 
-# Prisma generated client
-libs/postgres-prisma/generated/
+# ralphex run state
+.ralphex/progress/
+
+
+### Personal hand-off notes — not part of the service. ###
+# Note the underscores: this repo's file is steve_where_to_next.md while the sister repo's is
+# steve-where-to-next.md. Both spellings are covered so a note moved between repos stays ignored.
+steve_where_to_next.md
+steve-where-to-next.md
+*.local.md

@@ -1,0 +1,167 @@
+{#
+  Renders the fields of a journey page from the view model `journey-page.ts` builds.
+
+  One macro rather than the markup repeated per page: the journey has 25 pages that differ in their
+  fields, not in how a field is rendered, and an accessibility fix applied to some of 25 templates
+  is a fix that is still broken. A page template keeps only what is genuinely its own — its heading,
+  its body copy and its form.
+
+  Field ids are the SPEC field names, because that is what the error summary anchors to
+  (`anchorFor` in the journey lib). Submitted names keep the captured `answers[...]` envelope.
+
+  A field type not handled here renders nothing. That is caught loudly: the conformance parity
+  suite has one generated test per spec field asserting its control exists.
+#}
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+{% from "govuk/components/date-input/macro.njk" import govukDateInput %}
+{% from "govuk/components/error-message/macro.njk" import govukErrorMessage %}
+{% from "govuk/components/fieldset/macro.njk" import govukFieldset %}
+{% from "govuk/components/file-upload/macro.njk" import govukFileUpload %}
+{% from "govuk/components/hint/macro.njk" import govukHint %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/select/macro.njk" import govukSelect %}
+
+{% macro journeyFields(fields) %}
+  {% for field in fields %}
+    {% if field.type == "radios" %}
+      {# idPrefix, not the submitted name: govukRadios gives the first item the bare id prefix,
+         which is what the error summary links to. #}
+      {{ govukRadios({
+        idPrefix: field.name,
+        name: field.inputName,
+        fieldset: {
+          legend: {
+            text: field.legend,
+            isPageHeading: field.legendIsPageHeading,
+            classes: "govuk-fieldset__legend--l"
+          }
+        },
+        hint: { text: field.hint } if field.hint,
+        items: field.items,
+        errorMessage: field.errorMessage
+      }) }}
+
+    {% elif field.type == "checkboxes" %}
+      {{ govukCheckboxes({
+        idPrefix: field.name,
+        name: field.inputName,
+        fieldset: {
+          legend: {
+            text: field.legend,
+            isPageHeading: field.legendIsPageHeading,
+            classes: "govuk-fieldset__legend--l"
+          }
+        },
+        hint: { text: field.hint } if field.hint,
+        items: field.items,
+        errorMessage: field.errorMessage
+      }) }}
+
+    {% elif field.type == "select" %}
+      {# The no-JavaScript baseline for an answer drawn from a long managed list — the country
+         register. A GOV.UK accessible autocomplete can progressively enhance this element without
+         changing the markup; until it does, the select IS the control and works unaided.
+
+         The empty leading option matters: without it the browser pre-selects the first country and
+         an applicant who skips the question submits an answer they never chose. #}
+      {{ govukSelect({
+        id: field.name,
+        name: field.inputName,
+        label: { text: field.label, isPageHeading: field.legendIsPageHeading, classes: "govuk-label--l" },
+        hint: { text: field.hint } if field.hint,
+        items: field.items,
+        errorMessage: field.errorMessage,
+        attributes: { autocomplete: field.autocomplete } if field.autocomplete
+      }) }}
+
+    {% elif field.type == "date" %}
+      {# The GOV.UK dates pattern: three text inputs in a fieldset with role="group", numeric
+         inputmode, no `type="date"`. The error message and hint belong to the group, so the error
+         summary anchors to the DAY input — which is `partsFor`'s first part id. #}
+      {{ govukDateInput({
+        id: field.name,
+        fieldset: {
+          legend: {
+            text: field.legend,
+            isPageHeading: field.legendIsPageHeading,
+            classes: "govuk-fieldset__legend--l"
+          }
+        },
+        hint: { text: field.hint } if field.hint,
+        errorMessage: field.errorMessage,
+        items: field.parts
+      }) }}
+
+    {% elif field.type == "multiupload" %}
+      {# One file per round-trip, so the affordance works without JavaScript. `accept` is a picker
+         hint only — the size, count and MIME rules are enforced in `checkUpload` on the server. #}
+      {{ govukFileUpload({
+        id: field.name,
+        name: field.inputName,
+        label: { text: field.label, isPageHeading: field.legendIsPageHeading, classes: "govuk-label--l" },
+        hint: { text: field.hint } if field.hint,
+        errorMessage: field.errorMessage,
+        attributes: { accept: field.accept }
+      }) }}
+
+    {% elif field.type == "address" %}
+      {# The GOV.UK addresses pattern: one input per part inside a fieldset, each part labelled and
+         autofillable. The hint and the error message belong to the GROUP, so they are announced on
+         entering the fieldset rather than repeated against all six inputs. #}
+      {% set hintId = field.name + "-hint" if field.hint else "" %}
+      {% set errorId = field.name + "-error" if field.errorMessage else "" %}
+      <div class="govuk-form-group{{ " govuk-form-group--error" if field.errorMessage }}">
+        {% call govukFieldset({
+          legend: {
+            text: field.legend,
+            isPageHeading: field.legendIsPageHeading,
+            classes: "govuk-fieldset__legend--l"
+          },
+          describedBy: (hintId + " " + errorId) | trim
+        }) %}
+          {% if field.hint %}{{ govukHint({ id: hintId, text: field.hint }) }}{% endif %}
+          {% if field.errorMessage %}{{ govukErrorMessage({ id: errorId, text: field.errorMessage.text }) }}{% endif %}
+          {% for part in field.parts %}
+            {{ govukInput({
+              id: part.id,
+              name: part.name,
+              value: part.value,
+              autocomplete: part.autocomplete,
+              classes: part.classes,
+              label: { text: part.label }
+            }) }}
+          {% endfor %}
+        {% endcall %}
+      </div>
+
+    {% elif field.type in ["text", "email", "tel", "number"] %}
+      {# `tel` carries no numeric validation, here or on the server — a phone number people type
+         contains "+", spaces and brackets (spec defect D1). `number` does, and is rendered as a text
+         input with a numeric keypad hint per the GOV.UK guidance, NOT as `type="number"`, whose
+         spinner and scroll-wheel behaviour makes a typed value easy to change by accident. It must be
+         listed here: while it was not, a `number` field validated on the server and rendered no control
+         at all, so the page rejected an empty answer to a question it had not asked.
+
+         On a page asking one question the label IS the h1, so the question is not announced twice. A
+         page with several inputs leaves `legendIsPageHeading` unset and renders its own heading. #}
+      {{ govukInput({
+        id: field.name,
+        name: field.inputName,
+        type: "text" if field.type == "number" else field.type,
+        inputmode: "numeric" if field.type == "number",
+        value: field.value,
+        classes: field.classes,
+        autocomplete: field.autocomplete,
+        spellcheck: false if field.type == "email" or field.type == "tel",
+        label: {
+          text: field.label,
+          isPageHeading: field.legendIsPageHeading,
+          classes: "govuk-label--l" if field.legendIsPageHeading else ""
+        },
+        hint: { text: field.hint } if field.hint,
+        errorMessage: field.errorMessage
+      }) }}
+    {% endif %}
+  {% endfor %}
+{% endmacro %}

@@ -1,0 +1,287 @@
+import { describe, expect, it } from "vitest";
+import { emptyJourney, type JourneyState } from "./answer-store.js";
+import { answerGroups, CITIZENSHIP_SECTION_ROW, journeyStatus, onRouteAnswers, type SummaryCopy, submissionBlocker } from "./check-answers.js";
+
+/**
+ * Copy stands in for a page file's `en` object. Deliberately terse: what is under test is which rows
+ * appear, in what order, with what values — not the wording, which lives in the page file.
+ */
+const COPY: SummaryCopy = {
+  rows: {
+    journeytype_radios_1: "Adult or minor",
+    ajyourself_radios_1: "Own name",
+    ajnewname_text_1: "New forenames",
+    ajnewname_text_2: "New middle names (optional)",
+    ajnewname_text_3: "New surname",
+    ajoldname_text_1: "Old forenames",
+    ajoldname_text_2: "Old middle names (optional)",
+    ajoldname_text_3: "Old surname",
+    applicantsaddress_address_1: "Address",
+    ajcurrentstatus_radios_1: "Marital status",
+    ajnationality_radios_1: "Nationality",
+    naturalisation_radios_1: "Naturalisation",
+    placeofbirth_select_1: "Country of birth",
+    dateofbirth_date_1: "Date of birth",
+    britishcitizen_radios_1: "British citizen",
+    [CITIZENSHIP_SECTION_ROW]: "Act section",
+    ajuploadsupporting_multiupload_1: "Documents",
+    ajconsent_checkboxes_1: "Declaration that the information given is true",
+    submittersemailaddress_email_1: "Email address for correspondence",
+    contacttelephonenumber_number_1: "Contact number"
+  },
+  sections: { ajnewname: "New name in full" },
+  change: "Change",
+  changeVisuallyHidden: (label) => `Your answer for ${label}`,
+  notProvided: "Not provided",
+  confirmed: "Confirmed",
+  undeterminedSection: "To be checked by a caseworker",
+  months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+};
+
+describe("journeyStatus", () => {
+  it("should report the first page of the service when nothing has been answered", () => {
+    expect(journeyStatus(emptyJourney())).toEqual({ complete: false, nextPage: "/journeytype" });
+  });
+
+  it("should report the page the applicant stopped at, not the last page of the service", () => {
+    const state = ownNameJourney();
+    delete state.answers.ajcurrentstatus_radios_1;
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/ajcurrentstatus" });
+  });
+
+  it("should count an upload page as answered when a file is HELD, since Continue posts none", () => {
+    const state = ownNameJourney();
+    state.uploads = {};
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/ajuploadsupporting" });
+  });
+
+  it("should report complete once every page on the route has been answered", () => {
+    expect(journeyStatus(ownNameJourney())).toEqual({ complete: true, nextPage: null });
+  });
+
+  it("should report incomplete when changing an answer inserts pages that have no answer yet", () => {
+    // Reversing the naturalisation answer adds place and date of birth, which this journey never
+    // answered. The route is longer than it was, so the journey is no longer complete.
+    const state = ownNameJourney();
+    state.answers.naturalisation_radios_1 = "No";
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/placeofbirth" });
+  });
+
+  it("should report incomplete for a branch whose pages the registry does not hold yet", () => {
+    const state = ownNameJourney();
+    state.answers.ajyourself_radios_1 = "No, I am a legal representative changing a client's name";
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/legalrepresentative" });
+  });
+});
+
+describe("submissionBlocker", () => {
+  it("should refuse an incomplete journey, naming the page still owed an answer", () => {
+    expect(submissionBlocker(emptyJourney())).toEqual({ kind: "incomplete", page: "/journeytype" });
+  });
+
+  it("should refuse an application whose citizenship question was never resolved (I-1)", () => {
+    const state = ownNameJourney();
+    delete state.citizenship;
+
+    expect(submissionBlocker(state)).toEqual({ kind: "no-citizenship-section", page: "/citizenshipsection" });
+  });
+
+  it("should allow an undetermined section through, because it is recorded rather than missing (NAT-6)", () => {
+    const state = ownNameJourney();
+    state.citizenship = { section: null, provenance: "awaiting-caseworker" };
+
+    expect(submissionBlocker(state)).toBeNull();
+  });
+
+  it("should allow a complete journey with a derived section", () => {
+    expect(submissionBlocker(ownNameJourney())).toBeNull();
+  });
+});
+
+describe("answerGroups", () => {
+  it("should list the answers in journey order, following the route the answers imply", () => {
+    const groups = answerGroups(ownNameJourney(), COPY);
+
+    expect(groups.flatMap((group) => group.rows).map((row) => row.key.text)).toEqual([
+      "Adult or minor",
+      "Own name",
+      "New forenames",
+      "New middle names (optional)",
+      "New surname",
+      "Old forenames",
+      "Old middle names (optional)",
+      "Old surname",
+      "Address",
+      "Marital status",
+      "Nationality",
+      "Naturalisation",
+      "Act section",
+      "Documents",
+      "Declaration that the information given is true",
+      "Email address for correspondence",
+      "Contact number"
+    ]);
+  });
+
+  it("should leave out questions from a branch the applicant abandoned", () => {
+    // Answers are kept when a branch is abandoned, so an applicant who switches back finds them
+    // intact. The summary must still show only the route now being taken.
+    const state = ownNameJourney();
+    state.answers.journeytype_radios_1 = "Minor";
+
+    const labels = answerGroups(state, COPY).flatMap((group) => group.rows.map((row) => row.key.text));
+
+    expect(labels).toEqual(["Adult or minor"]);
+  });
+
+  it("should link each row back to the page that asked it, marked as a change", () => {
+    const groups = answerGroups(ownNameJourney(), COPY);
+    const row = groups.flatMap((group) => group.rows).find((candidate) => candidate.key.text === "New surname");
+
+    expect(row?.actions.items).toEqual([{ href: "/ajnewname?change=1", text: "Change", visuallyHiddenText: "Your answer for New surname" }]);
+  });
+
+  it("should head a group only where the captured summary has an h2", () => {
+    const groups = answerGroups(ownNameJourney(), COPY);
+
+    expect(groups.map((group) => group.heading)).toContain("New name in full");
+    expect(groups.filter((group) => group.heading === null).length).toBeGreaterThan(0);
+  });
+
+  it("should show an unanswered optional field as not provided, so a blank middle name is confirmable", () => {
+    const state = ownNameJourney();
+    delete state.answers.ajnewname_text_2;
+
+    const row = rowFor(state, "New middle names (optional)");
+
+    expect(row?.value.text).toBe("Not provided");
+  });
+
+  it("should render an address as its parts in postal order, skipping the blank ones", () => {
+    expect(rowFor(ownNameJourney(), "Address")?.value.text).toBe("1 Example Street, Exampleton, AA1 1AA, United Kingdom");
+  });
+
+  it("should render a ticked declaration as confirmed rather than repeating the legal sentence", () => {
+    expect(rowFor(ownNameJourney(), "Declaration that the information given is true")?.value.text).toBe("Confirmed");
+  });
+
+  it("should render a declaration ticked as a bare value, which is what a single checkbox posts", () => {
+    // A single ticked box arrives as a string, not a list. Reading it as a list showed the applicant the
+    // whole legal sentence back in the summary.
+    const state = ownNameJourney();
+    state.answers.ajconsent_checkboxes_1 = "By ticking this box, I declare that all the information provided is true and documents provided are genuine";
+
+    expect(rowFor(state, "Declaration that the information given is true")?.value.text).toBe("Confirmed");
+  });
+
+  it("should render a date with the month named in the applicant's language", () => {
+    const state = ownNameJourney();
+    state.answers.naturalisation_radios_1 = "No";
+    state.answers.placeofbirth_select_1 = "United Kingdom";
+    state.answers.dateofbirth_date_1 = { day: "3", month: "5", year: "1990" };
+    state.answers.parentstatusatbirth_radios_1 = "Yes";
+
+    expect(rowFor(state, "Date of birth")?.value.text).toBe("3 May 1990");
+  });
+
+  it("should list the files held for an upload page, which are not answers", () => {
+    expect(rowFor(ownNameJourney(), "Documents")?.value.text).toBe("birth-certificate.pdf");
+  });
+
+  it("should show the derived section, because it is part of what will be recorded (NAT-2)", () => {
+    const row = rowFor(ownNameJourney(), "Act section");
+
+    expect(row?.value.text).toBe("Section 6 (1)");
+    // Changing a derived answer means re-answering the questions it was derived from, so the link goes
+    // to the first of them rather than to the page that displays the result.
+    expect(row?.actions.items[0].href).toBe("/naturalisation?change=1");
+  });
+
+  it("should say an undetermined section will be checked rather than showing an empty row", () => {
+    const state = ownNameJourney();
+    state.citizenship = { section: null, provenance: "awaiting-caseworker" };
+
+    expect(rowFor(state, "Act section")?.value.text).toBe("To be checked by a caseworker");
+  });
+
+  it("should show nothing at all for a journey that has not started", () => {
+    expect(answerGroups(emptyJourney(), COPY)).toEqual([]);
+  });
+});
+
+function rowFor(state: JourneyState, label: string) {
+  return answerGroups(state, COPY)
+    .flatMap((group) => group.rows)
+    .find((row) => row.key.text === label);
+}
+
+/**
+ * A complete adult own-name journey, taking the shortest citizenship route: an applicant holding a
+ * certificate of naturalisation is not asked where or when they were born.
+ */
+describe("onRouteAnswers", () => {
+  it("should drop an abandoned branch's answers, so nothing is submitted that the summary did not show", () => {
+    const state = ownNameJourney();
+    // The applicant answered "No" to `/naturalisation` first, gave a country and a date of birth, then
+    // followed a change link and answered "Yes" — which routes straight past both questions. The answers
+    // stay in the session on purpose, so switching back does not lose them.
+    state.answers.placeofbirth_select_1 = "Russia";
+    state.answers.dateofbirth_date_1 = { day: "3", month: "6", year: "1990" };
+
+    const submitted = onRouteAnswers(state);
+
+    expect(submitted.placeofbirth_select_1).toBeUndefined();
+    expect(submitted.dateofbirth_date_1).toBeUndefined();
+    expect(submitted.naturalisation_radios_1).toBe("Yes");
+  });
+
+  it("should carry exactly the fields the summary put rows against", () => {
+    const state = ownNameJourney();
+    state.answers.placeofbirth_select_1 = "Russia";
+
+    const rows = answerGroups(state, COPY).flatMap((group) => group.rows.map((row) => row.key.text));
+    const submitted = Object.keys(onRouteAnswers(state)).map((field) => COPY.rows[field]);
+
+    // The derived citizenship row is not an answer, so it has no field to project — everything else must
+    // match, or the applicant is confirming one set of details and filing another.
+    expect(submitted.sort()).toEqual(
+      rows.filter((row) => row !== COPY.rows[CITIZENSHIP_SECTION_ROW] && row !== COPY.rows.ajuploadsupporting_multiupload_1).sort()
+    );
+  });
+});
+
+function ownNameJourney(): JourneyState {
+  return {
+    answers: {
+      journeytype_radios_1: "Adult",
+      ajyourself_radios_1: "Yes, I am changing my own name",
+      ajnewname_text_1: "Alex",
+      ajnewname_text_2: "Ada",
+      ajnewname_text_3: "Sample",
+      ajoldname_text_1: "Alexis",
+      ajoldname_text_2: "Ada",
+      ajoldname_text_3: "Older",
+      applicantsaddress_address_1: {
+        address_line_one: "1 Example Street",
+        city: "Exampleton",
+        postcode: "AA1 1AA",
+        country: "United Kingdom"
+      },
+      ajcurrentstatus_radios_1: "Widowed",
+      ajnationality_radios_1: "British citizen",
+      naturalisation_radios_1: "Yes",
+      ajconsent_checkboxes_1: ["By ticking this box, I declare that all the information provided is true and documents provided are genuine"],
+      submittersemailaddress_email_1: "applicant@example.com",
+      contacttelephonenumber_number_1: "01632 960001"
+    },
+    visited: [],
+    uploads: {
+      ajuploadsupporting_multiupload_1: [{ id: "1", name: "birth-certificate.pdf", mimeType: "application/pdf", size: 2048 }]
+    },
+    citizenship: { section: "Section 6 (1)", provenance: "derived" }
+  };
+}
