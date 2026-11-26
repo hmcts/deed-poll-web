@@ -1,3 +1,4 @@
+import type { Pool } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PostgresStore } from "./postgres-store.js";
 
@@ -26,8 +27,7 @@ describe("PostgresStore", () => {
       cleanupInterval: 0 // Disable auto cleanup for tests
     });
 
-    // Wait for initialization to complete
-    await new Promise((resolve) => setImmediate(resolve));
+    await store.initialize();
   });
 
   afterEach(() => {
@@ -39,6 +39,34 @@ describe("PostgresStore", () => {
       expect(() => new PostgresStore({} as any)).toThrow("PostgreSQL connection pool is required");
     });
 
+    it("should not connect to the database during construction", () => {
+      mockPool.connect.mockClear();
+
+      const uninitializedStore = new PostgresStore({ pool: mockPool as unknown as Pool });
+
+      expect(mockPool.connect).not.toHaveBeenCalled();
+      uninitializedStore.stopCleanup();
+    });
+
+    it("should propagate initialization failures to the caller", async () => {
+      const error = new Error("Database unavailable");
+      mockPool.connect.mockRejectedValueOnce(error);
+
+      await expect(store.initialize()).rejects.toThrow(error);
+    });
+
+    it("should not schedule cleanup when the interval is zero", async () => {
+      const timer = vi.spyOn(globalThis, "setInterval");
+      const noCleanupStore = new PostgresStore({ pool: mockPool as unknown as Pool, cleanupInterval: 0 });
+      try {
+        await noCleanupStore.initialize();
+        expect(timer).not.toHaveBeenCalled();
+      } finally {
+        timer.mockRestore();
+        noCleanupStore.stopCleanup();
+      }
+    });
+
     it("should set default values", () => {
       const defaultStore = new PostgresStore({
         pool: mockPool as any,
@@ -47,7 +75,7 @@ describe("PostgresStore", () => {
       expect(defaultStore).toBeDefined();
     });
 
-    it("should initialize table on construction", async () => {
+    it("should initialize the table explicitly", async () => {
       expect(mockClient.query).toHaveBeenCalledWith(expect.stringContaining("CREATE TABLE IF NOT EXISTS"));
       expect(mockClient.query).toHaveBeenCalledWith(expect.stringContaining("CREATE INDEX IF NOT EXISTS"));
     });
