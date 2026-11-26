@@ -41,10 +41,7 @@ describe("Jenkinsfile_CNP", () => {
     const jenkinsfile = read("Jenkinsfile_CNP");
     const checkoutCallback = jenkinsfile.split("afterSuccess('checkout')")[1]?.split("\n  }")[0] ?? "";
 
-    expect(checkoutCallback).toContain("az acr repository show");
-    expect(checkoutCallback).toContain("returnStatus: true");
-    expect(checkoutCallback).toContain("az acr import");
-    expect(checkoutCallback).toContain("--image deed-poll/web:bootstrap");
+    expect(checkoutCallback).toMatch(/withAcrClient\('nonprod'\)\s*\{\s*sh 'sh scripts\/bootstrap-image-repository\.sh'\s*\}/);
   });
 });
 

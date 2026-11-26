@@ -1,8 +1,9 @@
 # The contract between deed-poll-web and deed-poll-api.
 #
-# THIS IS THE CONSUMER'S VIEW, WRITTEN FIRST. `hmcts/deed-poll-api` exists but is empty
-# (docs/external-dependencies.md), so this file is the only statement of the interface. It needs
-# agreeing with whoever implements the API, and should move there once that repo has content.
+# THIS IS THE CONSUMER'S VIEW, WRITTEN FIRST. `hmcts/deed-poll-api` now serves the staff surface
+# (deed-poll-admin's contract), but none of the operations below: its foundation plan leaves the citizen
+# endpoints to a later plan of their own. Until that lands this file is the only statement of the
+# interface. It needs agreeing with whoever implements those endpoints, and should move to the API then.
 #
 # It is not documentation of the adapter: `src/api/contract.test.ts` reads this file and fails if the
 # schemas here and the schemas the adapter parses with disagree on property names, required-ness,
@@ -27,8 +28,12 @@ info:
     once the applicant submits.
 
 servers:
-  - url: http://localhost:3200
-    description: The mock in src/mock, used by yarn dev and the e2e suite
+  - url: /
+    description: Relative to the origin serving the API document; offline consumers must supply the API base URL
+
+# This avoids publishing the local mock address as the API server. It does not enforce TLS:
+# the relative URL inherits the serving scheme. Runtime routing uses DEED_POLL_API_URL independently.
+# Fortify CCA8DE5EDAD4BA0EEA095757A999BC8D still requires retesting and transport evidence before closure.
 
 # Every operation here stores or returns an applicant's full name, previous name, postal address, date
 # and country of birth, allocates a legal reference, or starts a card payment. None of it may be
@@ -40,8 +45,11 @@ servers:
 # anything that can reach the API can read any applicant's personal data by id.
 #
 # Stated on the contract rather than left to deployment because it is the contract that gets agreed with
-# whoever implements the API, and adding it afterwards is a breaking change. The adapter cannot yet
-# supply the token — see the outstanding item in docs/external-dependencies.md.
+# whoever implements the API, and adding it afterwards is a breaking change. The adapter supplies it,
+# leased by the app (repo-root `src/api/service-auth-token.ts`). The API must validate it (signature
+# and expiry with service-auth-provider-api, and an allowed-caller list naming `deed_poll_web`) when it
+# implements these operations. Its `/citizen/**` filter chain already does both, but no operation below
+# exists behind it yet, so that is evidence of intent rather than of these routes.
 security:
   - ServiceAuthorization: []
 
@@ -68,6 +76,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Application"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -86,6 +96,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Application"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -111,6 +123,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SubmittedApplication"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -136,6 +150,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Fee"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -173,6 +189,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CreatedPayment"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -197,6 +215,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaymentStatus"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -231,6 +251,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Document"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "422":
@@ -269,6 +291,14 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Problem"
+    # Description-only on purpose. The API's S2S filter answers this refusal with a bare status and no
+    # body, so declaring `content` would promise one nobody sends. Whether a refusal from an endpoint
+    # itself carries `Problem` is still to be agreed with the API (docs/external-dependencies.md).
+    Forbidden:
+      description: |
+        The service token is valid, but the calling service is not permitted to use this API. This is a
+        refusal of deed-poll-web as a caller, not of the applicant, who has no login; a missing or
+        unaccepted token is 401 instead.
     NotFound:
       description: No such application, or no payment started
       content:
