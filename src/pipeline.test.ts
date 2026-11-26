@@ -11,9 +11,8 @@ import { describe, expect, it } from "vitest";
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(APP_DIR, "..");
 
-// Pinned to the version `hmcts/deed-poll-infra` and `hmcts/deed-poll-admin` pin, so the product's three
-// pipelines move together. Raise all three at once.
-const LIBRARY_VERSION = "2.4.4";
+// Keep the reviewed library version explicit so upgrades also review this pipeline contract.
+const LIBRARY_VERSION = "2.15.0";
 const PRODUCT = "deed-poll";
 const COMPONENT = "web";
 
