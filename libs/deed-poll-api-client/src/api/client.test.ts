@@ -193,7 +193,7 @@ describe("getPaymentStatus", () => {
     const third = await getPaymentStatus(id, config);
 
     expect(first.ok && first.data.status).toBe("pending");
-    expect(first.ok && first.data.paidAt).toBe(null);
+    expect(first.ok && first.data.paidAt).toBeNull();
     expect(second.ok && second.data.status).toBe("pending");
     expect(third.ok && third.data.status).toBe("success");
   });
@@ -207,7 +207,7 @@ describe("getPaymentStatus", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.data.status).toBe("failed");
-    expect(result.data.paidAt).toBe(null);
+    expect(result.data.paidAt).toBeNull();
   });
 
   it("should report not-found when the applicant never reached the card page", async () => {

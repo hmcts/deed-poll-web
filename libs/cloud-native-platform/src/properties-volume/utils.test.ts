@@ -75,6 +75,13 @@ describe("getProperty", () => {
     expect(getProperty(obj, "b.d.e")).toBe("deep value");
   });
 
+  it("should preserve explicit null and other falsy property values", () => {
+    const values = { nil: null, flag: false, count: 0, text: "" };
+    for (const [key, value] of Object.entries(values)) {
+      expect(getProperty(values, key, "default")).toBe(value);
+    }
+  });
+
   it("should return default value for non-existent paths", () => {
     expect(getProperty(obj, "nonexistent", "default")).toBe("default");
     expect(getProperty(obj, "b.nonexistent", "default")).toBe("default");

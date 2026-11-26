@@ -43,31 +43,17 @@ describe("dateofbirth page", () => {
     ]);
   });
 
-  it("should ask about a parent when the date and place make the applicant a section 1 (1) candidate", async () => {
-    const { req, res, redirect } = context({}, { placeofbirth_select_1: "England" });
-    req.body = { answers: { [FIELD]: { day: "3", month: "6", year: "1990" } } };
+  it.each([
+    { place: "England", year: "1990", destination: "/parentstatusatbirth" },
+    { place: "England", year: "1975", destination: "/britishcitizen" },
+    { place: "Ukraine", year: "1990", destination: "/cannot-use-this-service" }
+  ])("should route a birth in $place in $year to $destination", async ({ place, year, destination }) => {
+    const { req, res, redirect } = context({}, { placeofbirth_select_1: place });
+    req.body = { answers: { [FIELD]: { day: "3", month: "6", year } } };
 
     await POST(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith("/parentstatusatbirth");
-  });
-
-  it("should ask about British citizenship for a pre-Act birth", async () => {
-    const { req, res, redirect } = context({}, { placeofbirth_select_1: "England" });
-    req.body = { answers: { [FIELD]: { day: "3", month: "6", year: "1975" } } };
-
-    await POST(req, res, vi.fn());
-
-    expect(redirect).toHaveBeenCalledWith("/britishcitizen");
-  });
-
-  it("should show the eligibility outcome for a birth outside every recognised category", async () => {
-    const { req, res, redirect } = context({}, { placeofbirth_select_1: "Ukraine" });
-    req.body = { answers: { [FIELD]: { day: "3", month: "6", year: "1990" } } };
-
-    await POST(req, res, vi.fn());
-
-    expect(redirect).toHaveBeenCalledWith("/cannot-use-this-service");
+    expect(redirect).toHaveBeenCalledWith(destination);
   });
 
   it("should show an error summary anchored at the day input when nothing is entered", async () => {

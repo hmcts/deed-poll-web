@@ -19,31 +19,17 @@ describe("payment return", () => {
     vi.clearAllMocks();
   });
 
-  it("should send a paid application to the confirmation", async () => {
-    vi.mocked(paymentOutcome).mockResolvedValue("paid");
+  it.each([
+    { outcome: "paid", destination: "/confirmation" },
+    { outcome: "not-paid", destination: "/payment-failed" },
+    { outcome: "checking", destination: "/payment-pending" }
+  ] as const)("should route a $outcome payment to $destination", async ({ outcome, destination }) => {
+    vi.mocked(paymentOutcome).mockResolvedValue(outcome);
     const { req, res, redirect } = context();
 
     await GET(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith("/confirmation");
-  });
-
-  it("should send a payment that was not taken to the retry page", async () => {
-    vi.mocked(paymentOutcome).mockResolvedValue("not-paid");
-    const { req, res, redirect } = context();
-
-    await GET(req, res, vi.fn());
-
-    expect(redirect).toHaveBeenCalledWith("/payment-failed");
-  });
-
-  it("should send an unresolved payment to the holding page rather than to either outcome", async () => {
-    vi.mocked(paymentOutcome).mockResolvedValue("checking");
-    const { req, res, redirect } = context();
-
-    await GET(req, res, vi.fn());
-
-    expect(redirect).toHaveBeenCalledWith("/payment-pending");
+    expect(redirect).toHaveBeenCalledWith(destination);
   });
 
   it("should send an applicant with nothing submitted back to the summary", async () => {
