@@ -1,7 +1,7 @@
 import * as appInsights from "applicationinsights";
 
 export class MonitoringService {
-  private client?: appInsights.TelemetryClient;
+  private readonly client?: appInsights.TelemetryClient;
 
   constructor(
     connectionString: string,
@@ -61,9 +61,8 @@ export class MonitoringService {
     });
   }
 
-  flush(): Promise<void> {
-    this.client?.flush();
-    return Promise.resolve();
+  async flush(): Promise<void> {
+    await this.client?.flush();
   }
 }
 
