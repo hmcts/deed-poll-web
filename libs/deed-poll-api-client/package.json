@@ -19,7 +19,7 @@
     "format": "biome format src/ --write"
   },
   "devDependencies": {
-    "@types/node": "24.13.3",
+    "@types/node": "24.19.4",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "yaml": "2.9.1"
