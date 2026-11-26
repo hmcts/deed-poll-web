@@ -45,6 +45,19 @@ describe("ensureJourneyId", () => {
 });
 
 describe("readPostedAnswers", () => {
+  it("should drop nested objects and arrays instead of storing their stringification", () => {
+    const body = { text: { nested: { value: "injected" } }, list: [{ value: "injected" }, " valid "], date: { day: ["1"], month: " 2 ", year: "1990" } };
+    expect(readPostedAnswers(body, ["text", "list", "date"])).toEqual({ list: ["valid"], date: { month: "2", year: "1990" } });
+  });
+
+  it("should retain primitive posted values as trimmed strings", () => {
+    expect(readPostedAnswers({ count: 2, enabled: false, text: " value " }, ["count", "enabled", "text"])).toEqual({
+      count: "2",
+      enabled: "false",
+      text: "value"
+    });
+  });
+
   it("should read no answers from a request with no body at all", () => {
     // Express's urlencoded parser leaves `req.body` UNSET, not empty, for a request with no
     // content-type. Reading through it threw, so every journey page answered such a POST with a 500

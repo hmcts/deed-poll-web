@@ -204,32 +204,40 @@ export function readPostedAnswers(body: Record<string, unknown> | undefined, fie
 
   for (const field of fields) {
     const raw = nested?.[field] ?? body[`answers[${field}]`] ?? body[field];
-    if (raw === undefined || raw === null) continue;
-
-    if (Array.isArray(raw)) {
-      const items = raw.map((item) => String(item).trim()).filter((item) => item !== "");
-      if (items.length) answers[field] = items;
-      continue;
-    }
-
-    if (typeof raw === "object") {
-      // Composites (date, address) arrive as an object of parts. Keep the KEYS: flattening to an
-      // array loses which value belongs to which part, which makes per-part validation impossible
-      // and stops an error re-render putting a postcode back in the postcode box.
-      const parts: Record<string, string> = {};
-      for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-        const trimmed = String(value).trim();
-        if (trimmed !== "") parts[key] = trimmed;
-      }
-      if (Object.keys(parts).length) answers[field] = parts;
-      continue;
-    }
-
-    const value = String(raw).trim();
-    if (value !== "") answers[field] = value;
+    const value = postedAnswer(raw);
+    if (value !== undefined) answers[field] = value;
   }
 
   return answers;
+}
+
+function postedAnswer(raw: unknown): AnswerValue | undefined {
+  if (Array.isArray(raw)) {
+    const items = raw.map(postedScalar).filter((item) => item !== "");
+    return items.length > 0 ? items : undefined;
+  }
+  if (typeof raw === "object" && raw !== null) {
+    const parts: Record<string, string> = {};
+    for (const [key, value] of Object.entries(raw)) {
+      const trimmed = postedScalar(value);
+      if (trimmed !== "") parts[key] = trimmed;
+    }
+    return Object.keys(parts).length > 0 ? parts : undefined;
+  }
+  const value = postedScalar(raw);
+  return value === "" ? undefined : value;
+}
+
+function postedScalar(value: unknown): string {
+  switch (typeof value) {
+    case "string":
+    case "number":
+    case "boolean":
+    case "bigint":
+      return String(value).trim();
+    default:
+      return "";
+  }
 }
 
 /**
