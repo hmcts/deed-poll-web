@@ -238,6 +238,27 @@ describe("MonitoringService", () => {
       service = new MonitoringService(connectionString, "test-service", mockLogger);
     });
 
+    it("should wait until telemetry has finished flushing", async () => {
+      const pending = Promise.withResolvers<void>();
+      vi.mocked(appInsights.defaultClient.flush).mockReturnValueOnce(pending.promise);
+      const completed = vi.fn();
+
+      const result = service.flush().then(completed);
+      await Promise.resolve();
+      expect(completed).not.toHaveBeenCalled();
+
+      pending.resolve();
+      await result;
+      expect(completed).toHaveBeenCalledOnce();
+    });
+
+    it("should propagate a flush failure to the caller", async () => {
+      const error = new Error("Telemetry flush failed");
+      vi.mocked(appInsights.defaultClient.flush).mockRejectedValueOnce(error);
+
+      await expect(service.flush()).rejects.toThrow(error);
+    });
+
     it("should flush and return a promise", async () => {
       const promise = service.flush();
 
