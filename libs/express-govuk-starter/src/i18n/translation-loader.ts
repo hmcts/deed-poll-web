@@ -16,9 +16,8 @@ export async function loadTranslationsFromMultiplePaths(paths: string[]): Promis
   }
 
   // Load and merge translations from each path
-  for (const localePath of paths) {
-    const translations = await loadTranslations(localePath);
-
+  const translationsByPath = await Promise.all(paths.map(loadTranslations));
+  for (const translations of translationsByPath) {
     for (const locale of supportedLocales) {
       if (translations[locale]) {
         allTranslations[locale] = {
@@ -36,28 +35,30 @@ export async function loadTranslations(localesPath: string): Promise<Translation
   const translations: Translations = {};
   const supportedLocales = ["en", "cy"];
 
-  for (const locale of supportedLocales) {
-    const tsFilePath = join(localesPath, `${locale}.ts`);
-    const jsFilePath = join(localesPath, `${locale}.js`);
+  await Promise.all(
+    supportedLocales.map(async (locale) => {
+      const tsFilePath = join(localesPath, `${locale}.ts`);
+      const jsFilePath = join(localesPath, `${locale}.js`);
 
-    // Check for .ts or .js file (compiled version)
-    const filePath = existsSync(jsFilePath) ? jsFilePath : tsFilePath;
+      // Check for .ts or .js file (compiled version)
+      const filePath = existsSync(jsFilePath) ? jsFilePath : tsFilePath;
 
-    if (existsSync(filePath)) {
-      try {
-        // Use file URL for dynamic import to work with absolute paths
-        const fileUrl = pathToFileURL(filePath).href;
-        const langContent = await import(fileUrl);
-        translations[locale] = langContent.content || langContent.default || {};
-      } catch (error) {
-        console.error(`Failed to load translations for ${locale}:`, error);
+      if (existsSync(filePath)) {
+        try {
+          // Use file URL for dynamic import to work with absolute paths
+          const fileUrl = pathToFileURL(filePath).href;
+          const langContent = await import(fileUrl);
+          translations[locale] = langContent.content || langContent.default || {};
+        } catch (error) {
+          console.error(`Failed to load translations for ${locale}:`, error);
+          translations[locale] = {};
+        }
+      } else {
+        console.warn(`Translation file not found for ${locale}: ${filePath}`);
         translations[locale] = {};
       }
-    } else {
-      console.warn(`Translation file not found for ${locale}: ${filePath}`);
-      translations[locale] = {};
-    }
-  }
+    })
+  );
 
   return translations;
 }

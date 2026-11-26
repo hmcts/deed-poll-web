@@ -99,6 +99,24 @@ describe("addFromAzureVault", () => {
     expect(mockSecretClient).toHaveBeenCalledWith("https://my-app-stg.vault.azure.net/", expect.any(Object));
   });
 
+  it("should merge overlapping aliases in chart order even when vaults complete out of order", async () => {
+    mockReadFileSync.mockReturnValue("chart");
+    mockYamlLoad.mockReturnValue({
+      keyVaults: { first: { secrets: [{ name: "first", alias: "shared" }] }, second: { secrets: [{ name: "second", alias: "shared" }] } }
+    });
+    const first = Promise.withResolvers<{ value: string }>();
+    const second = Promise.withResolvers<{ value: string }>();
+    mockClient.getSecret.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+    const loading = addFromAzureVault(config, { pathToHelmChart: "/chart.yaml" });
+    expect(mockClient.getSecret).toHaveBeenCalledTimes(2);
+    second.resolve({ value: "second-value" });
+    first.resolve({ value: "first-value" });
+    await loading;
+
+    expect(config.shared).toBe("second-value");
+  });
+
   it("should handle multiple vaults", async () => {
     const helmChart = {
       keyVaults: {

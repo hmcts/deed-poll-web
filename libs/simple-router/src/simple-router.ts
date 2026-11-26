@@ -25,14 +25,8 @@ export async function createSimpleRouter(...mounts: MountSpec[]): Promise<Router
 }
 
 async function discoverAndLoadRoutes(mounts: MountSpec[]): Promise<RouteEntry[]> {
-  const allRoutes: RouteEntry[] = [];
-
-  for (const mountSpec of mounts) {
-    const mountRoutes = await processMountSpec(mountSpec);
-    allRoutes.push(...mountRoutes);
-  }
-
-  return allRoutes;
+  const routesByMount = await Promise.all(mounts.map(processMountSpec));
+  return routesByMount.flat();
 }
 
 async function processMountSpec(mountSpec: MountSpec): Promise<RouteEntry[]> {
@@ -46,14 +40,8 @@ async function processMountSpec(mountSpec: MountSpec): Promise<RouteEntry[]> {
   const prefix = normalizePrefix(mountSpec.prefix || "");
   const routes = discoverAndSortRoutes(routesDir);
 
-  const routeEntries: RouteEntry[] = [];
-
-  for (const route of routes) {
-    const moduleRoutes = await loadModuleRoutes(route, prefix, mountSpec);
-    routeEntries.push(...moduleRoutes);
-  }
-
-  return routeEntries;
+  const routesByModule = await Promise.all(routes.map((route) => loadModuleRoutes(route, prefix, mountSpec)));
+  return routesByModule.flat();
 }
 
 function discoverAndSortRoutes(pagesDir: string) {
