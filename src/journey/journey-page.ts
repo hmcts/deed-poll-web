@@ -47,7 +47,7 @@ import { assertMirroredCopy, type LocalisedCopy, localeCopy } from "./page-copy.
 export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyPageCopy<C>, options: JourneyPageOptions<C> = {}): JourneyPageHandlers {
   assertMirroredCopy(id, copy);
 
-  const GET: RequestHandler = async (req, res) => {
+  const GET: RequestHandler = (req, res) => {
     if (lockedAfterSubmission(req, res, 302)) return;
 
     const localised = localiseFor(id, copy, res);
