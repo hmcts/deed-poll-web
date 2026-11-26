@@ -17,7 +17,7 @@ import { type Answers, type AnswerValue, isParts } from "./answer-store.js";
 import { ADDRESS_PARTS, type FieldDefinition, type PageDefinition } from "./page-definition.js";
 
 /** Permissive by design: GOV.UK guidance is to check for a plausible shape, not RFC 5322. */
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+$/;
 
 const DIGITS_ONLY = /^\d+$/;
 
@@ -237,7 +237,7 @@ function scalarSchema(field: FieldDefinition): z.ZodType {
   }
 
   if (field.type === "email") {
-    schema = schema.regex(EMAIL_SHAPE, { error: field.errors?.format ?? "Enter an email address in the correct format, like name@example.com" });
+    schema = schema.refine(hasEmailShape, { error: field.errors?.format ?? "Enter an email address in the correct format, like name@example.com" });
   }
 
   if (field.type === "number") {
@@ -394,6 +394,13 @@ function lower(value: string): string {
 
 function capitalise(value: string): string {
   return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
+}
+
+function hasEmailShape(value: string): boolean {
+  if (!EMAIL_SHAPE.test(value)) return false;
+  const domainStart = value.indexOf("@") + 1;
+  const dot = value.lastIndexOf(".", value.length - 2);
+  return dot > domainStart;
 }
 
 /** Which of a date's rules was broken. Keys the per-problem copy in `DateErrorCopy`. */

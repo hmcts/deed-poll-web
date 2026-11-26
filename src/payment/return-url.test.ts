@@ -11,8 +11,8 @@ describe("paymentReturnUrl", () => {
     expect(paymentReturnUrl(request("https", "deed-poll.test"))).toBe("https://deed-poll.test/payment-return");
   });
 
-  it("should use the configured public URL when one is set, trailing slash and all", () => {
-    process.env.WEB_PUBLIC_URL = "https://name-change.service.gov.uk/";
+  it.each(["", "/", "///", "/".repeat(20000)])("should remove trailing slashes from the configured public URL (%#)", (suffix) => {
+    process.env.WEB_PUBLIC_URL = `https://name-change.service.gov.uk${suffix}`;
 
     expect(paymentReturnUrl(request("http", "internal:3000"))).toBe("https://name-change.service.gov.uk/payment-return");
   });

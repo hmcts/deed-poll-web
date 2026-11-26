@@ -118,7 +118,7 @@ export async function uploadDocument(id: string, file: DocumentUpload, config: A
  * of defect that only shows up in production.
  */
 async function request<S extends z.ZodType>(config: ApiConfig, method: string, path: string, schema: S, body?: unknown): Promise<ApiResult<z.infer<S>>> {
-  const url = `${config.baseUrl.replace(/\/+$/, "")}${path}`;
+  const url = `${withoutTrailingSlashes(config.baseUrl)}${path}`;
   const isForm = body instanceof FormData;
   const headers: Record<string, string> = { accept: "application/json" };
 
@@ -254,6 +254,12 @@ function toPaymentStatus(wire: WirePaymentStatus): PaymentStatus {
 
 function toStoredDocument(wire: WireDocument): StoredDocument {
   return { id: wire.id, name: wire.name, mimeType: wire.mime_type, size: wire.size };
+}
+
+function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end--;
+  return value.slice(0, end);
 }
 
 /** Where the API is and how long to wait for it. Supplied by the app's config, never read from here. */

@@ -32,6 +32,11 @@ beforeEach(() => {
 });
 
 describe("createApplication", () => {
+  it.each(["/", "///", "/".repeat(20000)])("should tolerate trailing base URL slashes (%#)", async (suffix) => {
+    const result = await createApplication(DRAFT, { ...config, baseUrl: `${config.baseUrl}${suffix}` });
+    expect(result.ok).toBe(true);
+  });
+
   it("should return a draft with camelCase properties when the API accepts it", async () => {
     const result = await createApplication(DRAFT, config);
 
