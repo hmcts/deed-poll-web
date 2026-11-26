@@ -32,7 +32,9 @@ withPipeline(type, product, component) {
 
 The library is pinned to 2.15.0 and validated for this service. The infra and admin repositories
 manage their own pins. Version 2.15.0 also checks Node.js inside the built container against the
-platform's deprecation policy; `.nvmrc` alone does not establish the runtime version.
+platform's deprecation policy; `.nvmrc` alone does not establish the runtime version. The build pin
+is 24.22.2, meeting the 30 November 2026 deadline. The Node 22 container must provide at least
+22.23.4; Jenkins checks the actual version after pulling the private HMCTS base image.
 
 **Application secrets are not injected by the pipeline.** This app reads them from a
 properties volume mounted by the chart's `keyVaults:` block, so there is no `loadVaultSecrets` call. The
@@ -172,8 +174,8 @@ Inside this repo:
    per decision 7 of the cutover plan rather than bumped blind; moving to the OCI repository is a one-line
    change when something wants it.
 3. **The image runs Node 22 while everything that validates the code runs Node 24.** `Dockerfile` builds
-   `FROM hmctsprod.azurecr.io/base/node:22-alpine`, but `.nvmrc` is 24.20.0 and `@types/node` is pinned to
-   24.13.3 — and `yarn build:web` (`tsc`) is the only type-check in the pipeline. So a Node 24-only API
+   `FROM hmctsprod.azurecr.io/base/node:22-alpine`, but `.nvmrc` is 24.22.2 and `@types/node` is pinned to
+   24.19.4 — and `yarn build:web` (`tsc`) is the only type-check in the pipeline. So a Node 24-only API
    type-checks clean, passes `yarn test` (vitest transpiles without type-checking) and throws
    `TypeError: … is not a function` only in the pod. `../deed-poll-admin` carries the identical split, so
    this is product-wide rather than a slip in this repo, and closing it means confirming a `24-alpine` tag
