@@ -87,7 +87,7 @@ export const { GET, POST } = createJourneyPage(
      * Attaching and withdrawing a file both end in a redirect back to this page rather than a render,
      * so a browser reload does not re-attach the file the applicant just added.
      */
-    post: async ({ req, res, page, copy }) => {
+    post: ({ req, res, page, copy }) => {
       const offered = offeredFile(req);
       const state = getJourney(req.session);
       const held = state.uploads?.[FIELD]?.length ?? 0;

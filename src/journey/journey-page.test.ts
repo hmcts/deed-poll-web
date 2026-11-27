@@ -27,10 +27,10 @@ describe("createJourneyPage", () => {
     expect(() => createJourneyPage("journeytype", copy)).toThrow("Not in en: fields.journeytype_radios_1.hint");
   });
 
-  it("should throw for an unregistered page id on the first request", async () => {
+  it("should throw for an unregistered page id on the first request", () => {
     const { req, res } = context();
 
-    await expect(createJourneyPage("no-such-page", COPY).GET(req, res, vi.fn())).rejects.toThrow('Unknown journey page id "no-such-page"');
+    expect(() => createJourneyPage("no-such-page", COPY).GET(req, res, vi.fn())).toThrow('Unknown journey page id "no-such-page"');
   });
 
   it("should render the template named after the page id", async () => {

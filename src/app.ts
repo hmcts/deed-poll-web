@@ -104,7 +104,7 @@ export async function createApp(): Promise<Express> {
   app.use(parseMultipart());
   app.use(csrfProtection());
 
-  await configureCookieManager(app, {
+  configureCookieManager(app, {
     categories: {
       essential: ["connect.sid"],
       analytics: ["_ga", "_gid", "dtCookie", "dtSa", "rxVisitor", "rxvt"],
