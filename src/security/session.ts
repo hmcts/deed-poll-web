@@ -23,7 +23,7 @@ export const IDLE_TIMEOUT_MINUTES = 24;
  * Secrets that are published in this repository, so a deployment that reaches production still
  * carrying one is signing session cookies with a key anybody can read.
  */
-const PUBLISHED_SECRETS = ["session-secret", "default-secret-change-in-production"];
+const PUBLISHED_SECRETS = new Set(["session-secret", "default-secret-change-in-production"]);
 
 /**
  * Session options for `expressSessionRedis`.
@@ -75,7 +75,7 @@ export function sessionSettings(secret: string, isProduction = process.env.NODE_
 function assertUsableSecret(secret: string, isProduction: boolean): void {
   if (!isProduction) return;
 
-  if (!secret || PUBLISHED_SECRETS.includes(secret)) {
+  if (!secret || PUBLISHED_SECRETS.has(secret)) {
     throw new Error("SESSION_SECRET is not set: the session cookie would be signed with a secret published in this repository");
   }
 }

@@ -198,7 +198,9 @@ function fieldView(field: FieldDefinition, model: PageViewModel): FieldView {
  */
 function itemsFor(field: FieldDefinition, value: AnswerValue | undefined): OptionItem[] | undefined {
   if (!field.options) return undefined;
-  const chosen = value === undefined ? [] : Array.isArray(value) ? value : [String(value)];
+  let chosen: string[] = [];
+  if (typeof value === "string") chosen = [value];
+  else if (Array.isArray(value)) chosen = value;
 
   const items = field.options.map((option) => ({
     value: option.value,

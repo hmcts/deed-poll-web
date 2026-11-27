@@ -188,7 +188,7 @@ describe("check-answers page", () => {
 
     await POST(req, res, vi.fn());
 
-    expect(rows(render).length).toBe(17);
+    expect(rows(render)).toHaveLength(17);
   });
 
   it("should render Welsh copy when the locale is cy", async () => {

@@ -140,10 +140,12 @@ async function request<S extends z.ZodType>(config: ApiConfig, method: string, p
   let response: Response;
 
   try {
+    let requestBody: BodyInit | undefined;
+    if (body !== undefined) requestBody = isForm ? body : JSON.stringify(body);
     response = await fetch(url, {
       method,
       headers,
-      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+      body: requestBody,
       signal: AbortSignal.timeout(config.timeoutMs ?? DEFAULT_TIMEOUT_MS)
     });
   } catch (error) {

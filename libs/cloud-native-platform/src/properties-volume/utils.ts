@@ -33,7 +33,8 @@ export function getProperty(obj: Config, path: string, defaultValue?: any): any 
     current = current[key];
   }
 
-  return current !== undefined ? current : defaultValue;
+  if (current === null) return null;
+  return current ?? defaultValue;
 }
 
 /**
@@ -51,7 +52,7 @@ export function setProperty(obj: Config, path: string, value: any): void {
     current = current[key];
   }
 
-  current[keys[keys.length - 1]] = value;
+  current[keys.at(-1) ?? ""] = value;
 }
 
 /**
