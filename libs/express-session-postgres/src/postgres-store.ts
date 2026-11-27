@@ -1,15 +1,15 @@
 import type { SessionData } from "express-session";
 import { Store } from "express-session";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import format from "pg-format";
 
 export class PostgresStore extends Store {
-  private pool: Pool;
-  private tableName: string;
-  private schemaName: string;
-  private ttl: number;
-  private disableTouch: boolean;
-  private cleanupInterval: number;
+  private readonly pool: Pool;
+  private readonly tableName: string;
+  private readonly schemaName: string;
+  private readonly ttl: number;
+  private readonly disableTouch: boolean;
+  private readonly cleanupInterval: number;
   private cleanupTimer?: NodeJS.Timeout;
   private tableInitialized = false;
 
@@ -86,146 +86,125 @@ export class PostgresStore extends Store {
     return new Date(Date.now() + ttl * 1000);
   }
 
-  async get(sid: string, callback: (err: any, session?: SessionData | null) => void): Promise<void> {
+  get(sid: string, callback: (err: unknown, session?: SessionData | null) => void): void {
     if (!this.tableInitialized) {
-      return callback(null, null);
+      callback(null, null);
+      return;
     }
-
-    const client = await this.pool.connect();
-    try {
-      const query = format("SELECT sess FROM %I.%I WHERE sid = $1 AND expire > NOW()", this.schemaName, this.tableName);
-      const result = await client.query(query, [sid]);
-
-      if (result.rows.length === 0) {
-        return callback(null, null);
-      }
-
-      const session = result.rows[0].sess;
-      callback(null, session);
-    } catch (error) {
-      callback(error);
-    } finally {
-      client.release();
-    }
+    this.complete(
+      this.withClient(async (client) => {
+        const query = format("SELECT sess FROM %I.%I WHERE sid = $1 AND expire > NOW()", this.schemaName, this.tableName);
+        const result = await client.query<{ sess: SessionData }>(query, [sid]);
+        return result.rows[0]?.sess ?? null;
+      }),
+      callback
+    );
   }
 
-  async set(sid: string, session: SessionData, callback?: (err?: any) => void): Promise<void> {
-    if (!this.tableInitialized) {
-      await this.initTable();
-    }
+  set(sid: string, session: SessionData, callback?: (err?: unknown) => void): void {
+    this.complete(this.setSession(sid, session), callback);
+  }
 
-    const client = await this.pool.connect();
-    try {
-      const expire = this.getExpireDate(session);
-
+  private async setSession(sid: string, session: SessionData): Promise<void> {
+    if (!this.tableInitialized) await this.initTable();
+    await this.withClient(async (client) => {
       const query = format(
         "INSERT INTO %I.%I (sid, sess, expire) VALUES ($1, $2, $3) ON CONFLICT (sid) DO UPDATE SET sess = $2, expire = $3",
         this.schemaName,
         this.tableName
       );
-      await client.query(query, [sid, JSON.stringify(session), expire]);
-
-      callback?.(null);
-    } catch (error) {
-      callback?.(error);
-    } finally {
-      client.release();
-    }
+      await client.query(query, [sid, JSON.stringify(session), this.getExpireDate(session)]);
+    });
   }
 
-  async destroy(sid: string, callback?: (err?: any) => void): Promise<void> {
+  destroy(sid: string, callback?: (err?: unknown) => void): void {
     if (!this.tableInitialized) {
-      return callback?.(null);
-    }
-
-    const client = await this.pool.connect();
-    try {
-      const query = format("DELETE FROM %I.%I WHERE sid = $1", this.schemaName, this.tableName);
-      await client.query(query, [sid]);
       callback?.(null);
-    } catch (error) {
-      callback?.(error);
-    } finally {
-      client.release();
+      return;
     }
+    this.complete(
+      this.withClient(async (client) => {
+        const query = format("DELETE FROM %I.%I WHERE sid = $1", this.schemaName, this.tableName);
+        await client.query(query, [sid]);
+      }),
+      callback
+    );
   }
 
-  async touch(sid: string, session: SessionData, callback?: (err?: any) => void): Promise<void> {
+  touch(sid: string, session: SessionData, callback?: (err?: unknown) => void): void {
     if (this.disableTouch || !this.tableInitialized) {
-      return callback?.(null);
-    }
-
-    const client = await this.pool.connect();
-    try {
-      const expire = this.getExpireDate(session);
-
-      const query = format("UPDATE %I.%I SET expire = $2 WHERE sid = $1", this.schemaName, this.tableName);
-      await client.query(query, [sid, expire]);
-
       callback?.(null);
-    } catch (error) {
-      callback?.(error);
-    } finally {
-      client.release();
+      return;
     }
+    this.complete(
+      this.withClient(async (client) => {
+        const query = format("UPDATE %I.%I SET expire = $2 WHERE sid = $1", this.schemaName, this.tableName);
+        await client.query(query, [sid, this.getExpireDate(session)]);
+      }),
+      callback
+    );
   }
 
-  async clear(callback?: (err?: any) => void): Promise<void> {
+  clear(callback?: (err?: unknown) => void): void {
     if (!this.tableInitialized) {
-      return callback?.(null);
-    }
-
-    const client = await this.pool.connect();
-    try {
-      const query = format("DELETE FROM %I.%I", this.schemaName, this.tableName);
-      await client.query(query);
       callback?.(null);
-    } catch (error) {
-      callback?.(error);
+      return;
+    }
+    this.complete(
+      this.withClient(async (client) => {
+        const query = format("DELETE FROM %I.%I", this.schemaName, this.tableName);
+        await client.query(query);
+      }),
+      callback
+    );
+  }
+
+  length(callback: (err: unknown, length?: number) => void): void {
+    if (!this.tableInitialized) {
+      callback(null, 0);
+      return;
+    }
+    this.complete(
+      this.withClient(async (client) => {
+        const query = format("SELECT COUNT(*) FROM %I.%I", this.schemaName, this.tableName);
+        const result = await client.query<{ count: string }>(query);
+        return Number.parseInt(result.rows[0].count, 10);
+      }),
+      callback
+    );
+  }
+
+  all(callback: (err: unknown, sessions?: SessionData[] | { [sid: string]: SessionData } | null) => void): void {
+    if (!this.tableInitialized) {
+      callback(null, {});
+      return;
+    }
+    this.complete(
+      this.withClient(async (client) => {
+        const query = format("SELECT sid, sess FROM %I.%I WHERE expire > NOW()", this.schemaName, this.tableName);
+        const result = await client.query<{ sid: string; sess: SessionData }>(query);
+        const sessions: { [sid: string]: SessionData } = {};
+        for (const row of result.rows) sessions[row.sid] = row.sess;
+        return sessions;
+      }),
+      callback
+    );
+  }
+
+  private async withClient<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      return await operation(client);
     } finally {
       client.release();
     }
   }
 
-  async length(callback: (err: any, length?: number) => void): Promise<void> {
-    if (!this.tableInitialized) {
-      return callback(null, 0);
-    }
-
-    const client = await this.pool.connect();
-    try {
-      const query = format("SELECT COUNT(*) FROM %I.%I", this.schemaName, this.tableName);
-      const result = await client.query(query);
-      const count = parseInt(result.rows[0].count, 10);
-      callback(null, count);
-    } catch (error) {
-      callback(error);
-    } finally {
-      client.release();
-    }
-  }
-
-  async all(callback: (err: any, sessions?: SessionData[] | { [sid: string]: SessionData } | null) => void): Promise<void> {
-    if (!this.tableInitialized) {
-      return callback(null, {});
-    }
-
-    const client = await this.pool.connect();
-    try {
-      const query = format("SELECT sid, sess FROM %I.%I WHERE expire > NOW()", this.schemaName, this.tableName);
-      const result = await client.query(query);
-
-      const sessions: { [sid: string]: SessionData } = {};
-      for (const row of result.rows) {
-        sessions[row.sid] = row.sess;
-      }
-
-      callback(null, sessions);
-    } catch (error) {
-      callback(error);
-    } finally {
-      client.release();
-    }
+  private complete<T>(operation: Promise<T>, callback?: (err: unknown, result?: T) => void): void {
+    void operation.then(
+      (result) => callback?.(null, result),
+      (error: unknown) => callback?.(error)
+    );
   }
 
   stopCleanup(): void {

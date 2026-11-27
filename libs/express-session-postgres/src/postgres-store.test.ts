@@ -34,6 +34,49 @@ describe("PostgresStore", () => {
     store.stopCleanup();
   });
 
+  describe("callback contract", () => {
+    const operations = [
+      ["get", (callback: (error?: unknown) => void) => store.get("id", callback)],
+      ["set", (callback: (error?: unknown) => void) => store.set("id", {}, callback)],
+      ["destroy", (callback: (error?: unknown) => void) => store.destroy("id", callback)],
+      ["touch", (callback: (error?: unknown) => void) => store.touch("id", {}, callback)],
+      ["clear", (callback: (error?: unknown) => void) => store.clear(callback)],
+      ["length", (callback: (error?: unknown) => void) => store.length(callback)],
+      ["all", (callback: (error?: unknown) => void) => store.all(callback)]
+    ] as const;
+
+    it.each(operations)("should return void and report connection failure through %s's callback", async (_name, invoke) => {
+      const error = new Error("Pool unavailable");
+      mockPool.connect.mockRejectedValueOnce(error);
+      mockClient.release.mockClear();
+      const completed = Promise.withResolvers<unknown>();
+      const callback = vi.fn(completed.resolve);
+
+      const returned = invoke(callback);
+      const reported = await completed.promise;
+
+      expect(returned).toBeUndefined();
+      expect(reported).toBe(error);
+      expect(callback).toHaveBeenCalledExactlyOnceWith(error);
+      expect(mockClient.release).not.toHaveBeenCalled();
+    });
+
+    it.each(operations)("should release its connection and report query failure through %s's callback", async (_name, invoke) => {
+      const error = new Error("Query failed");
+      mockClient.query.mockRejectedValueOnce(error);
+      mockClient.release.mockClear();
+      const completed = Promise.withResolvers<unknown>();
+      const callback = vi.fn(completed.resolve);
+
+      invoke(callback);
+      const reported = await completed.promise;
+
+      expect(reported).toBe(error);
+      expect(callback).toHaveBeenCalledExactlyOnceWith(error);
+      expect(mockClient.release).toHaveBeenCalledOnce();
+    });
+  });
+
   describe("constructor", () => {
     it("should throw error if pool is not provided", () => {
       expect(() => new PostgresStore({} as any)).toThrow("PostgreSQL connection pool is required");
