@@ -30,15 +30,17 @@ export async function addFromAzureVault(config: Config, options: AzureVaultOptio
       console.warn(`Azure Vault: Invalid vault configuration for '${vaultName}', missing secrets`);
     }
 
-    for (const vault of vaults) {
-      await processVault(config, vault, vaultUriSuffix);
+    const vaultConfigs = await Promise.all(vaults.map((vault) => processVault(vault, vaultUriSuffix)));
+    // Merge in chart order so duplicate aliases do not depend on network timing.
+    for (const secretsConfig of vaultConfigs) {
+      Object.assign(config, deepMerge(config, secretsConfig));
     }
   } catch (error: unknown) {
     throw new Error(`Azure Key Vault: ${errorMessage(error)}`);
   }
 }
 
-async function processVault(config: Config, vault: VaultDefinition, vaultUriSuffix: string): Promise<void> {
+async function processVault(vault: VaultDefinition, vaultUriSuffix: string): Promise<Config> {
   const { name: vaultName, secrets } = vault;
 
   const vaultUri = `https://${vaultName}-${vaultUriSuffix}.vault.azure.net/`;
@@ -47,8 +49,7 @@ async function processVault(config: Config, vault: VaultDefinition, vaultUriSuff
 
   try {
     const secretResults = await Promise.all(secrets.map((secret) => processSecret(client, secret)));
-    const secretsConfig: Config = Object.fromEntries(secretResults.map(({ key, value }) => [key, value]));
-    Object.assign(config, deepMerge(config, secretsConfig));
+    return Object.fromEntries(secretResults.map(({ key, value }) => [key, value]));
   } catch (error: unknown) {
     const message = errorMessage(error);
     if (message && !message.includes(vaultName)) {

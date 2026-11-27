@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getTranslation, loadTranslations } from "./translation-loader.js";
+import { getTranslation, loadTranslations, loadTranslationsFromMultiplePaths } from "./translation-loader.js";
 
 describe("getTranslation", () => {
   const translations = {
@@ -88,6 +88,25 @@ describe("loadTranslations", () => {
     // Clean up the test directory
     rmSync(testDir, { recursive: true, force: true });
     vi.restoreAllMocks();
+  });
+
+  it("should preserve path precedence when translation imports finish out of order", async () => {
+    const first = join(testDir, "first");
+    const second = join(testDir, "second");
+    mkdirSync(first);
+    mkdirSync(second);
+    writeFileSync(
+      join(first, "en.js"),
+      `await new Promise(resolve => setTimeout(resolve, 30)); export const content = { title: "first", fallback: "retained" };`
+    );
+    writeFileSync(join(second, "en.js"), `export const content = { title: "second" };`);
+    writeFileSync(join(first, "cy.js"), `export const content = {};`);
+    writeFileSync(join(second, "cy.js"), `export const content = {};`);
+
+    const result = await loadTranslationsFromMultiplePaths([first, second]);
+
+    expect(result.en).toEqual({ title: "second", fallback: "retained" });
+    expect(result.cy).toEqual({});
   });
 
   it("should load translations from .js files", async () => {

@@ -110,6 +110,35 @@ export const PUT = (req, res) => res.send('PUT response');
       expect(response.text).toBe("Admin Home");
     });
 
+    it("should retain static route precedence when its module loads after a dynamic route", async () => {
+      writeFileSync(
+        join(testDir, "specific.ts"),
+        `await new Promise(resolve => setTimeout(resolve, 30)); export const GET = (req, res) => res.send("static");`
+      );
+      writeFileSync(join(testDir, "[id].ts"), `export const GET = (req, res) => res.send("dynamic");`);
+      const app = express();
+
+      app.use(await createSimpleRouter({ path: testDir }));
+      const response = await request(app).get("/specific");
+
+      expect(response.text).toBe("static");
+    });
+
+    it("should retain mount precedence when the first mount loads more slowly", async () => {
+      const first = join(testDir, "first");
+      const second = join(testDir, "second");
+      mkdirSync(first);
+      mkdirSync(second);
+      writeFileSync(join(first, "[id].ts"), `await new Promise(resolve => setTimeout(resolve, 30)); export const GET = (req, res) => res.send("first");`);
+      writeFileSync(join(second, "specific.ts"), `export const GET = (req, res) => res.send("second");`);
+      const app = express();
+
+      app.use(await createSimpleRouter({ path: first }, { path: second }));
+      const response = await request(app).get("/specific");
+
+      expect(response.text).toBe("first");
+    });
+
     it("should handle multiple mount points", async () => {
       const pagesDir = join(testDir, "pages");
       const adminDir = join(testDir, "admin");
