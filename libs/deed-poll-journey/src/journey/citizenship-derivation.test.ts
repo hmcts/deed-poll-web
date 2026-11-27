@@ -213,6 +213,16 @@ function journeyWith(answers: Answers): JourneyState {
 }
 
 describe("parseDateParts", () => {
+  it.each([{ part: ["1"] }, { part: { value: "1" } }, { part: true }])("should reject non-scalar numeric date parts (%#)", ({ part }) => {
+    expect(parseDateParts({ day: part, month: "3", year: "1982" })).toBeNull();
+    expect(parseDateParts({ day: "1", month: part, year: "1982" })).toBeNull();
+    expect(parseDateParts({ day: "1", month: "3", year: part })).toBeNull();
+  });
+
+  it("should accept numeric date parts as well as strings", () => {
+    expect(parseDateParts({ day: 27, month: 3, year: 1982 })).toEqual(new Date(1982, 2, 27));
+  });
+
   it("should read a date composite into a Date", () => {
     const date = parseDateParts({ day: "27", month: "3", year: "1982" });
 

@@ -64,25 +64,8 @@ export function deriveCitizenshipSection(answers: Answers): DerivedSection {
     return { section: null, provenance: "awaiting-caseworker", category, basis: [{ code: "no-date-of-birth" }] };
   }
 
-  const isSectionOneCandidate =
-    (category === "uk" && dateOfBirth >= ACT_COMMENCEMENT) || ((category === "territory" || category === "commonwealth") && dateOfBirth >= TERRITORY_THRESHOLD);
-
-  if (isSectionOneCandidate) {
-    const parentStatus = single(answers, "parentstatusatbirth_radios_1");
-    if (parentStatus === "Yes") {
-      return {
-        section: "Section 1 (1)",
-        provenance: "derived",
-        category,
-        basis: [{ code: "place-of-birth", place }, { code: "date-of-birth", date: dateOfBirth }, { code: "parent-was-british" }]
-      };
-    }
-    if (parentStatus === DONT_KNOW) {
-      return { section: null, provenance: "awaiting-caseworker", category, basis: [{ code: "parent-status-unknown" }] };
-    }
-    // "No" falls through: an applicant who fails the section 1(1) parental test may still meet
-    // another limb, so the remaining checks below still run.
-  }
+  const sectionOne = deriveSectionOne(answers, category, place, dateOfBirth);
+  if (sectionOne) return sectionOne;
 
   if (dateOfBirth <= PRE_ACT_CUTOFF && category !== "elsewhere") {
     const isBritishCitizen = single(answers, "britishcitizen_radios_1");
@@ -182,9 +165,9 @@ export function parseDateParts(value: unknown): Date | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const parts = value as Record<string, unknown>;
 
-  const day = Number(String(parts.day ?? "").trim());
-  const month = Number(String(parts.month ?? "").trim());
-  const year = Number(String(parts.year ?? "").trim());
+  const day = datePart(parts.day);
+  const month = datePart(parts.month);
+  const year = datePart(parts.year);
   if (!Number.isInteger(day) || !Number.isInteger(month) || !Number.isInteger(year)) return null;
   if (year < 1000) return null;
 
@@ -192,6 +175,35 @@ export function parseDateParts(value: unknown): Date | null {
   if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
 
   return date;
+}
+
+function deriveSectionOne(answers: Answers, category: CountryCategory, place: string | undefined, dateOfBirth: Date): DerivedSection | undefined {
+  const isSectionOneCandidate =
+    (category === "uk" && dateOfBirth >= ACT_COMMENCEMENT) || ((category === "territory" || category === "commonwealth") && dateOfBirth >= TERRITORY_THRESHOLD);
+
+  if (isSectionOneCandidate) {
+    const parentStatus = single(answers, "parentstatusatbirth_radios_1");
+    if (parentStatus === "Yes") {
+      return {
+        section: "Section 1 (1)",
+        provenance: "derived",
+        category,
+        basis: [{ code: "place-of-birth", place }, { code: "date-of-birth", date: dateOfBirth }, { code: "parent-was-british" }]
+      };
+    }
+    if (parentStatus === DONT_KNOW) {
+      return { section: null, provenance: "awaiting-caseworker", category, basis: [{ code: "parent-status-unknown" }] };
+    }
+    // "No" falls through: an applicant who fails the section 1(1) parental test may still meet
+    // another limb, so the caller continues with the remaining checks.
+  }
+
+  return undefined;
+}
+
+function datePart(value: unknown): number {
+  if (typeof value !== "string" && typeof value !== "number") return Number.NaN;
+  return Number(value);
 }
 
 function single(answers: Answers, field: string): string | undefined {
