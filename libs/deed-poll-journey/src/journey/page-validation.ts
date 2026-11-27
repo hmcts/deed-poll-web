@@ -121,7 +121,8 @@ export function anchorFor(field: FieldDefinition): string {
 function isEffectivelyRequired(field: FieldDefinition, answers: Answers): boolean {
   if (field.required) return true;
   if (!field.requiredWhen) return false;
-  return field.requiredWhen.hasValue.includes(String(answers[field.requiredWhen.field] ?? ""));
+  const trigger = answers[field.requiredWhen.field];
+  return typeof trigger === "string" && field.requiredWhen.hasValue.includes(trigger);
 }
 
 /**
@@ -136,39 +137,37 @@ function normalise(page: PageDefinition, answers: Answers, required: Map<string,
   const out: Record<string, unknown> = {};
 
   for (const field of page.fields) {
-    const isRequired = required.get(field.name) === true;
-    const raw = answers[field.name];
-
-    if (field.type === "multiupload") {
-      const held = heldUploads[field.name] ?? 0;
-      out[field.name] = held > 0 ? held : isRequired ? 0 : undefined;
-      continue;
-    }
-
-    if (field.type === "address" || field.type === "date") {
-      const parts = isParts(raw) ? raw : undefined;
-      const answered = parts !== undefined && Object.keys(parts).length > 0;
-      // A partly-completed OPTIONAL composite is still an error, so anything started is validated.
-      out[field.name] = answered || isRequired ? (parts ?? {}) : undefined;
-      continue;
-    }
-
-    if (field.type === "checkboxes") {
-      const selected = toList(raw);
-      out[field.name] = selected.length > 0 || isRequired ? selected : undefined;
-      continue;
-    }
-
-    // Scalars. An array reaches the schema unchanged so `z.string()` rejects it — see scalarSchema.
-    if (Array.isArray(raw)) {
-      out[field.name] = raw;
-      continue;
-    }
-    const value = raw === undefined ? "" : isParts(raw) ? raw : String(raw).trim();
-    out[field.name] = value === "" && !isRequired ? undefined : value;
+    out[field.name] = normaliseField(field, answers[field.name], required.get(field.name) === true, heldUploads[field.name] ?? 0);
   }
-
   return out;
+}
+
+function normaliseField(field: FieldDefinition, raw: AnswerValue | undefined, isRequired: boolean, held: number): unknown {
+  switch (field.type) {
+    case "multiupload":
+      if (held > 0) return held;
+      return isRequired ? 0 : undefined;
+    case "address":
+    case "date":
+      return normaliseComposite(raw, isRequired);
+    case "checkboxes": {
+      const selected = toList(raw);
+      return selected.length > 0 || isRequired ? selected : undefined;
+    }
+    default: {
+      // Keep non-scalar answers intact so the string schema rejects them.
+      if (raw !== undefined && typeof raw !== "string") return raw;
+      const value = raw?.trim() ?? "";
+      return value === "" && !isRequired ? undefined : value;
+    }
+  }
+}
+
+function normaliseComposite(raw: AnswerValue | undefined, isRequired: boolean): Record<string, string> | undefined {
+  const parts = isParts(raw) ? raw : undefined;
+  const answered = parts !== undefined && Object.keys(parts).length > 0;
+  // A partly-completed optional composite still needs validation.
+  return answered || isRequired ? (parts ?? {}) : undefined;
 }
 
 function toList(raw: AnswerValue | undefined): string[] {
@@ -385,7 +384,7 @@ function missingMessage(field: FieldDefinition): string {
  * fallback ("address line one") is only ever seen on a page whose copy is incomplete.
  */
 function partName(field: FieldDefinition, key: string): string {
-  return lower(field.partLabels?.[key] ?? key.replace(/_/g, " "));
+  return lower(field.partLabels?.[key] ?? key.replaceAll("_", " "));
 }
 
 function lower(value: string): string {

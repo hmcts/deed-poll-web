@@ -83,7 +83,7 @@ export function narrowComposites(page: PageDefinition, answers: Answers): Answer
   const narrowed: Answers = { ...answers };
 
   for (const field of page.fields) {
-    const keys = field.type === "address" ? ADDRESS_PARTS : field.type === "date" ? DATE_PARTS : undefined;
+    const keys = compositeKeys(field.type);
     const value = narrowed[field.name];
     if (!keys || typeof value !== "object" || value === null || Array.isArray(value)) continue;
 
@@ -97,6 +97,12 @@ export function narrowComposites(page: PageDefinition, answers: Answers): Answer
   }
 
   return narrowed;
+}
+
+function compositeKeys(type: FieldDefinition["type"]) {
+  if (type === "address") return ADDRESS_PARTS;
+  if (type === "date") return DATE_PARTS;
+  return undefined;
 }
 
 /** One field of a page, by name. Throws rather than returning undefined so a typo fails loudly. */
