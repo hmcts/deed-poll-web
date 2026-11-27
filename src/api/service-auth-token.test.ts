@@ -73,12 +73,12 @@ describe("readServiceAuthConfig", () => {
 });
 
 describe("createServiceAuthTokenProvider", () => {
-  it("should lease a token, posting the microservice and a six-digit one-time password", async () => {
+  it.each(["", "/", "///", "/".repeat(20000)])("should lease a token with trailing URL slashes (%#)", async (suffix) => {
     const leases: { path: string; body: unknown }[] = [];
     const s2s = await listen(leaseServer(jwt({ exp: secondsFromNow(3600) }), leases));
 
     try {
-      const result = await createServiceAuthTokenProvider(config(s2s.url))();
+      const result = await createServiceAuthTokenProvider(config(`${s2s.url}${suffix}`))();
 
       expect(result.ok).toBe(true);
       expect(leases).toHaveLength(1);

@@ -22,7 +22,13 @@ export function paymentReturnUrl(req: Request): string {
 
 function publicOrigin(req: Request): string {
   const configured = process.env.WEB_PUBLIC_URL?.trim();
-  if (configured) return configured.replace(/\/+$/, "");
+  if (configured) return withoutTrailingSlashes(configured);
 
   return `${req.protocol}://${req.get("host") ?? "localhost"}`;
+}
+
+function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end--;
+  return value.slice(0, end);
 }

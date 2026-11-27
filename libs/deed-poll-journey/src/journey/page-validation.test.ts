@@ -351,3 +351,23 @@ describe("validatePage", () => {
     });
   });
 });
+
+describe("email shape edge cases", () => {
+  it.each([
+    ["ada@example.com", true],
+    ["ada@.example.com", true],
+    ["ada@example..com", true],
+    ["ada@example.com.", true],
+    ["ada@..", false],
+    ["ada@...", true],
+    ["ada@.com", false],
+    ["ada@example.", false],
+    ["ada@@example.com", false],
+    ["ada@exam ple.com", false],
+    [`ada@${".".repeat(20000)} `, false],
+    [`ada@${".".repeat(20000)}@`, false]
+  ])("should preserve email shape validation (%#)", (value, valid) => {
+    const definition = page([{ name: "email", type: "email", required: true, label: "Email" }]);
+    expect(validatePage(definition, { email: value }).valid).toBe(valid);
+  });
+});

@@ -172,7 +172,7 @@ async function lease(config: ServiceAuthConfig): Promise<ServiceTokenResult> {
 
   let response: Response;
   try {
-    response = await fetch(`${config.url.replace(/\/+$/, "")}${LEASE_PATH}`, {
+    response = await fetch(`${withoutTrailingSlashes(config.url)}${LEASE_PATH}`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "text/plain" },
       body: JSON.stringify({ microservice: config.microservice, oneTimePassword: password }),
@@ -264,6 +264,12 @@ function isJwt(value: string): boolean {
   const parts = value.split(".");
 
   return parts.length === 3 && parts.every((part) => part.length > 0);
+}
+
+function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end--;
+  return value.slice(0, end);
 }
 
 /** Where S2S is, who we say we are, and the shared secret that proves it. */
