@@ -105,7 +105,12 @@ Record the baselines in Task 0 before changing anything, and measure against the
 
 ### Task 0: Baselines
 
-- [ ] Record `yarn lint`, `yarn test` and `yarn build` results on this branch's base in this section.
+- [x] Record `yarn lint`, `yarn test` and `yarn build` results on this branch's base in this section.
+
+**Baselines, 2026-12-01, on `origin/master` `ff6ccdf`:** `yarn lint` exit 0; `yarn build` exit 0; `yarn test`
+`14 successful, 14 total`. Web: 53 files, 563 tests. Libraries: `@hmcts/deed-poll-journey` 297 (29 files);
+`@hmcts/deed-poll-api-client` 91 (3); `cloud-native-platform` 128 (9); `express-govuk-starter` 134 (12);
+`express-session-postgres` 40 (2); `simple-router` 43 (4); `express-session-redis` 7 (1).
 
 ### Task 1: The vault secret (deed-poll-infra)
 
