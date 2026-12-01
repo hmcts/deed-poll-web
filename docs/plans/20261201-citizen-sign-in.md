@@ -114,14 +114,14 @@ Record the baselines in Task 0 before changing anything, and measure against the
 
 ### Task 1: The vault secret (deed-poll-infra)
 
-- [ ] Add `random_password.web_idam_client_secret` (64, no specials) and the `web-idam-client-secret` vault secret,
+- [x] Add `random_password.web_idam_client_secret` (64, no specials) and the `web-idam-client-secret` vault secret,
   commented as admin's is (a rotation invalidates every code exchange until IDAM's pipeline runs again).
-- [ ] PR, then confirm the secret in `deed-poll-aat`, `deed-poll-demo` and, after the `ithc` branch update,
+- [ ] PR ([deed-poll-infra#52](https://github.com/hmcts/deed-poll-infra/pull/52)), then confirm the secret in `deed-poll-aat`, `deed-poll-demo` and, after the `ithc` branch update,
   `deed-poll-ithc`.
 
 ### Task 2: The IDAM client (idam-access-config)
 
-- [ ] Add `deed-poll-web` per decision 1, with the overlays. Note the `required_issuer`/`idam_frontend` choice and the
+- [x] Add `deed-poll-web` per decision 1, with the overlays ([idam-access-config#1095](https://github.com/hmcts/idam-access-config/pull/1095), draft until #52 applies). The non-prod grants are in base, safe while prod is excluded, so as not to collide with #1093's new `demo/services.yaml`. Note the `required_issuer`/`idam_frontend` choice and the
   shared `citizen` role in the PR, and that no AM change is needed.
 - [ ] After it applies, create a citizen test user in AAT (`scripts/idam-test-user user -p deed-poll --client-id
   deed-poll-web -r citizen`) and prove a password-grant login.
