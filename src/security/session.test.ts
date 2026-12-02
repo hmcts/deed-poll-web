@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ABSOLUTE_TIMEOUT_HOURS, IDLE_TIMEOUT_MINUTES, sessionSettings } from "./session.js";
+import { ABSOLUTE_TIMEOUT_HOURS, IDLE_TIMEOUT_MINUTES, sessionCookieName, sessionSettings } from "./session.js";
 
 const SECRET = "a-real-secret-from-the-key-vault";
 
@@ -28,6 +28,15 @@ describe("sessionSettings", () => {
     // Rolling is what makes it an IDLE timeout: without it the 24 minutes run from the first page and an
     // applicant is thrown out mid-journey however busy they have been.
     expect(settings.rolling).toBe(true);
+  });
+
+  it("should name the cookie __Host- when deployed, so no sibling host can plant one, and plainly over local http", () => {
+    expect(sessionSettings(SECRET, true).name).toBe("__Host-connect.sid");
+    expect(sessionSettings(SECRET, false).name).toBe("connect.sid");
+    // What `__Host-` requires of the cookie, or the browser drops it.
+    expect(sessionSettings(SECRET, true).cookie).toMatchObject({ secure: true, path: "/" });
+    expect(sessionSettings(SECRET, true).cookie).not.toHaveProperty("domain");
+    expect(sessionCookieName(false)).toBe("connect.sid");
   });
 
   it("should not store a session for someone who has answered nothing", () => {

@@ -57,17 +57,24 @@ Decisions 2, 3, 5, 6 and 10 were changed or added after Birch's review (2026-12-
    the api is what protects an application. Nothing from AM.
 3. **A public eligibility check, then sign-in when the application starts** (Steve, 2026-12-02). The questions that
    can rule someone out sit after the names and address in the journey, so they cannot simply be left public. Instead:
-   - The start page says plainly who can and cannot use the service.
-   - **"Start now" goes to one public page, `/eligibility`**, which asks `/ajnationality`'s question with its four
-     options. It holds no name, date or address.
+   - **There is no start page in this service**: GOV.UK's guidance page is the start, and its "Start now" enters at
+     `/`. `/` sends a visitor who is not signed in to **`/eligibility`**, and a signed-in one on to `/journeytype`
+     (phase 3: their dashboard). `/eligibility` says plainly who can and cannot use the service, then asks
+     `/ajnationality`'s question with its four options. It holds no name, date or address (Birch's second review,
+     P1-3).
    - **"None of these"** goes to a public page that says the applicant may not be able to use the service, and lets
      them carry on, as `/cannot-use-this-service` does today (the rebuild warns rather than stops, so that a
      caseworker decides). The other three options go straight to sign-in.
    - **That one answer, and nothing else, crosses sign-in** (decision 5) and prefills `/ajnationality`, so nobody is
-     asked twice. The applicant can still change it there.
+     asked twice. The pre-sign-in session may have been planted, so it is copied only if it is exactly one of the
+     four option values, checked again at prefill, and only ever prefills: `/ajnationality` still has to be posted,
+     and its own validation still applies (P1-5). In phase 2 it goes into the draft when the draft is created, and a
+     returning citizen's existing draft wins over it.
    - The place-of-birth exit (`dateofbirth.ts`) depends on later answers and stays in the journey.
-   - The start page, `/eligibility` and its warning page, the footer pages, cookies, errors, health, assets,
-     `/session-timed-out` and `/signed-out` are public. **Every journey page from `/journeytype` on needs a signed-in
+   - `/`, `/eligibility` and its warning page, the footer pages, `/cookies` and `/cookies/save-preferences` (the
+     banner's form, P1-2), `/health` and `/health/…`, `/favicon.ico`, `/assets/…`, `/logout`, `/session-timed-out`
+     and `/signed-out` are public, each by exact path or a `/`-terminated prefix, and Vite's paths only in
+     development (P1-6). **Every journey page from `/journeytype` on needs a signed-in
      citizen.** A request for one without a session is sent to sign in and brought back (`returnTo`, a same-site path
      only, checked again at the callback). `/payment-return` stays gated.
 4. **Port deed-poll-admin's sign-in, do not invent one.** Take, adapted and with their tests: discovery with its
@@ -94,6 +101,8 @@ Decisions 2, 3, 5, 6 and 10 were changed or added after Birch's review (2026-12-
    - **The guarded session store** (admin's E01 fix): a request still in flight after sign-out or a timeout must not
      recreate the record. Take that store alone, not the rest of admin's `session.ts`.
    - Tokens are held server-side in the session, never in a cookie.
+   - **The session cookie is `__Host-connect.sid` when deployed** (P1-8), `connect.sid` over local http. Both are in
+     the cookie manifest. Front Door's WAF cookie exclusion (azure-platform-terraform#3323) must name the new one.
 6. **Nothing is sent to deed-poll-api yet.** Phase 2 adds the citizen's bearer to api calls and the api's check of it.
    This plan stores the IDAM user id and the access token for phase 2. **The user id is `uid` from `/o/userinfo`**,
    as pcs-api and pt-api use, not the id token's `sub` (in IDAM that can be the email address). Confirm both claim
@@ -223,12 +232,16 @@ them.
   discovered. IDAM's issuer origin is added to the CSP's `form-action`. `/logout`, `/signed-out` and
   `/session-timed-out` are public.
 
+**Birch's second review, 2026-12-02**, of Task 4's commit: P1-1 (the cookie outliving the idle limit) and the order of
+the lifetime check before the gate were already met by Task 5. P1-2, P1-4 (the callback checks `state` before
+consuming the flow, error responses included), P1-6 and P1-8 are fixed after Task 6; P1-3 and P1-5 are Task 7.
+
 **After Tasks 5 and 6, 2026-12-02:** `yarn lint` exit 0; `yarn build` exit 0; `yarn test` `14 successful, 14 total`.
 Web: 664 tests (+26), the guarded store's five against a local Redis.
 
 ### Task 7: Pages, copy and the payment binding
 
-- [ ] Start page: who can and cannot use the service; "Start now" goes to `/eligibility`.
+- [ ] `/` sends a visitor to `/eligibility`, or a signed-in citizen on to `/journeytype` (decision 3).
 - [ ] `/eligibility` and its "you may not be able to use this service" page (decision 3), the eligibility answer
   carried across sign-in and prefilling `/ajnationality`.
 - [ ] Header: "Sign out" when signed in. The signed-out and timed-out pages. All copy in `en` and `cy` (`cy`
@@ -247,7 +260,8 @@ Web: 664 tests (+26), the guarded store's five against a local Redis.
   port 3200: give web's e2e run its own port. Add a journey: the start page, the eligibility page, sign in, a journey
   page with the nationality prefilled, sign out, the signed-out page, and a journey page refused without a session.
 - [ ] Smoke: the deployed smoke has no citizen to sign in as, so `@smoke` checks the start page answers 200 and that
-  `/journeytype` without a session redirects to IDAM's `/o/authorize` with `client_id=deed-poll-web`. Update
+  `/journeytype` without a session redirects to IDAM's `/o/authorize` with `client_id=deed-poll-web`, and `/`
+  answers 302 to `/eligibility`. Update
   `docs/PIPELINES.md`.
 - [ ] Conformance: the captured MoJ service is anonymous. Give the harness a `signIn()` step so the journey suites
   still reach their pages, and record the start page, `/eligibility` and the header link as expected differences in

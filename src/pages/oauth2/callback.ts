@@ -6,7 +6,7 @@
  * its staff access check: a citizen needs no role (plan decision 2).
  */
 import type { Request, Response } from "express";
-import { signIn, takeFlow } from "../../auth/citizen-session.js";
+import { peekFlow, signIn, takeFlow } from "../../auth/citizen-session.js";
 import { callbackUrl, completeLogin, describeIdamError } from "../../auth/idam.js";
 import { readIdamSettings } from "../../auth/idam-settings.js";
 import { safeReturnTo } from "../../auth/return-to.js";
@@ -24,17 +24,19 @@ const cy = { ...en };
 assertMirroredCopy("sign-in-failed", { en, cy });
 
 export const GET = async (req: Request, res: Response) => {
-  const flow = takeFlow(req.session);
+  const flow = peekFlow(req.session);
 
   // A bookmarked callback, a replayed code, or a session that expired while the citizen was at IDAM. All are put
-  // right by signing in again, so they start again rather than showing an error (Birch's review).
+  // right by signing in again, so they start again rather than showing an error.
   if (!flow) return res.redirect("/login");
 
-  // A second tab, or the back button, started a newer sign-in: this code belongs to a flow this session no longer
-  // holds. Starting again takes the citizen where they were going, and IDAM usually signs them straight back in.
-  if (typeof req.query.error !== "string" && req.query.state !== flow.state) {
+  // Checked for an error response too, since IDAM echoes `state` on both, and before the flow is consumed: a link to
+  // `/oauth2/callback?error=x` made by someone else must not be able to spend a sign-in in progress (Birch, P1-4).
+  // A mismatch is also a second tab or the back button, so it starts again, to where the citizen was going.
+  if (req.query.state !== flow.state) {
     return res.redirect(`/login?returnTo=${encodeURIComponent(flow.returnTo)}`);
   }
+  takeFlow(req.session);
 
   const copy = localeCopy({ en, cy }, res);
 

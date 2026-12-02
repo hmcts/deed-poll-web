@@ -15,7 +15,8 @@ import { signedInCitizen } from "./citizen-session.js";
  *
  * `/` is the start of the service. `/login` and `/oauth2/callback` are the flow itself. `/logout`, `/signed-out` and
  * `/session-timed-out` are where a session that is ending, or has just ended, goes. The footer pages and `/cookies`
- * are statutory content a visitor must be able to read first.
+ * are statutory content a visitor must be able to read first, and `/cookies/save-preferences` is where the cookie
+ * banner and the cookie page post a visitor's choice (`configureCookieManager`).
  */
 const PUBLIC_PATHS = new Set([
   "/",
@@ -28,14 +29,24 @@ const PUBLIC_PATHS = new Set([
   "/contact-us",
   "/privacy-policy",
   "/terms-and-conditions",
-  "/cookies"
+  "/cookies",
+  "/cookies/save-preferences",
+  "/health",
+  "/favicon.ico"
 ]);
 
-/** Probes have no session, and assets are served under these in development and from `/assets` when built. */
-const PUBLIC_PREFIXES = ["/health", "/assets/", "/@vite", "/@fs", "/src/", "/node_modules/", "/favicon"];
+/** Exact paths for the probes and the icon, so a page later called `/healthcare` is not public by accident. */
+const PUBLIC_PREFIXES = ["/health/", "/assets/"];
 
-export function isPublicPath(path: string): boolean {
-  return PUBLIC_PATHS.has(path) || PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix));
+/**
+ * Served by Vite's middleware in development only. In a deployed pod nothing answers them, and they are not
+ * made public there (Birch's review, P1-6).
+ */
+const DEVELOPMENT_PREFIXES = ["/@vite/", "/@fs/", "/src/", "/node_modules/"];
+
+export function isPublicPath(path: string, isProduction = process.env.NODE_ENV === "production"): boolean {
+  if (PUBLIC_PATHS.has(path) || PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
+  return !isProduction && DEVELOPMENT_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
 export function requireCitizen(): RequestHandler {

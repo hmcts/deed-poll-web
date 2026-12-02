@@ -15,6 +15,11 @@ export function startFlow(session: Session, flow: AuthFlowState): void {
   store[SESSION_KEY] = { ...store[SESSION_KEY], flow };
 }
 
+/** The flow in progress, left in place: the callback reads it, and consumes it only once IDAM's `state` matches. */
+export function peekFlow(session: Session): AuthFlowState | undefined {
+  return (session as CitizenSession)[SESSION_KEY]?.flow;
+}
+
 /** The flow in progress, removed as it is read, so a callback URL can be redeemed once. */
 export function takeFlow(session: Session): AuthFlowState | undefined {
   const store = session as CitizenSession;

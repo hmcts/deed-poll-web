@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PAGES } from "@hmcts/deed-poll-journey";
+import { configureCookieManager } from "@hmcts-cft/express-govuk-starter";
 import express, { type Express } from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
@@ -58,6 +59,32 @@ describe("requireCitizen", () => {
       expect(response.status).toBe(200);
     }
   );
+
+  it("should leave every route the starter's cookie manager registers public, so a visitor can accept or reject cookies", () => {
+    const server = express();
+    configureCookieManager(server, { categories: { essential: ["connect.sid"] } });
+
+    const routes = (server.router.stack as { route?: { path: string } }[]).flatMap((layer) => (layer.route ? [layer.route.path] : []));
+
+    expect(routes).toEqual(expect.arrayContaining(["/cookies", "/cookies/save-preferences"]));
+    for (const route of routes) {
+      expect(isPublicPath(route), `${route} is gated`).toBe(true);
+    }
+  });
+
+  it("should not make a page public just because its name starts like a public one", () => {
+    expect(isPublicPath("/healthcare")).toBe(false);
+    expect(isPublicPath("/favicon-page")).toBe(false);
+    expect(isPublicPath("/health")).toBe(true);
+    expect(isPublicPath("/health/readiness")).toBe(true);
+  });
+
+  it("should not make Vite's development paths public in a deployed pod", () => {
+    for (const devPath of ["/@vite/client", "/@fs/x", "/src/assets/js/index.ts", "/node_modules/.vite/deps/x.js"]) {
+      expect(isPublicPath(devPath, true), devPath).toBe(false);
+      expect(isPublicPath(devPath, false), devPath).toBe(true);
+    }
+  });
 
   it("should gate every page of the journey, payment included", () => {
     const gated = [...PAGES.map((page) => page.path), "/check-answers", "/pay", "/payment-return", "/confirmation", "/start-again"];

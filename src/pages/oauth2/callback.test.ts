@@ -59,7 +59,7 @@ describe("GET /oauth2/callback", () => {
   });
 
   it("should say signing in was cancelled when IDAM reports access_denied, without signing in", async () => {
-    const { req, res } = context({ error: "access_denied", error_description: "someone@example.com" });
+    const { req, res } = context({ error: "access_denied", error_description: "someone@example.com", state: "expected" });
 
     await GET(req, res);
 
@@ -67,6 +67,24 @@ describe("GET /oauth2/callback", () => {
     expect(res.render).toHaveBeenCalledWith("sign-in-failed", expect.objectContaining({ reason: "Signing in was cancelled." }));
     expect(JSON.stringify(vi.mocked(res.render).mock.calls)).not.toContain("someone@example.com");
     expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it("should not let an error link made by someone else spend the sign-in in progress", async () => {
+    const { req, res, session } = context({ error: "access_denied" });
+
+    await GET(req, res);
+
+    expect((session.citizenSignIn as { flow?: unknown }).flow).toEqual(FLOW);
+    expect(res.render).not.toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith(`/login?returnTo=${encodeURIComponent("/journeytype")}`);
+  });
+
+  it("should leave the flow in place when the state does not match", async () => {
+    const { req, res, session } = context({ code: "c", state: "from-another-tab" });
+
+    await GET(req, res);
+
+    expect((session.citizenSignIn as { flow?: unknown }).flow).toEqual(FLOW);
   });
 
   it("should refuse, and log only a summary, when the code exchange fails", async () => {

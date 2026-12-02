@@ -126,7 +126,7 @@ export async function createApp(): Promise<Express> {
 
   configureCookieManager(app, {
     categories: {
-      essential: ["connect.sid"],
+      essential: ["connect.sid", "__Host-connect.sid"],
       analytics: ["_ga", "_gid", "dtCookie", "dtSa", "rxVisitor", "rxvt"],
       preferences: ["language"]
     }
