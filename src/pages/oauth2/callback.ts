@@ -7,7 +7,7 @@
  */
 import type { Request, Response } from "express";
 import { peekFlow, signIn, takeFlow } from "../../auth/citizen-session.js";
-import { callbackUrl, completeLogin, describeIdamError } from "../../auth/idam.js";
+import { callbackUrl, completeLogin, describeIdamError, RESTART_STATE_SUFFIX } from "../../auth/idam.js";
 import { readIdamSettings } from "../../auth/idam-settings.js";
 import { safeReturnTo } from "../../auth/return-to.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
@@ -18,7 +18,8 @@ const en = {
   title: "There is a problem signing you in",
   cancelled: "Signing in was cancelled.",
   failed: "We could not sign you in. This can happen if you used the back button or signed in from an old link.",
-  action: "Try signing in again"
+  action: "Try signing in again",
+  cookies: "We could not keep you signed in. Check that your browser allows cookies from this service, then try again."
 };
 const cy = { ...en };
 assertMirroredCopy("sign-in-failed", { en, cy });
@@ -26,9 +27,17 @@ assertMirroredCopy("sign-in-failed", { en, cy });
 export const GET = async (req: Request, res: Response) => {
   const flow = peekFlow(req.session);
 
-  // A bookmarked callback, a replayed code, or a session that expired while the citizen was at IDAM. All are put
-  // right by signing in again, so they start again rather than showing an error.
-  if (!flow) return res.redirect("/login");
+  // A bookmarked callback, a replayed code, a session that expired while the citizen was at IDAM, or an activation
+  // link opened in another browser. All are put right by signing in again, so the first is restarted. A second, from
+  // a sign-in that was itself that restart, means the session cookie is not being kept, and restarting again would
+  // loop until the browser gave up (Birch's review, finding 5).
+  if (!flow) {
+    if (typeof req.query.state === "string" && req.query.state.endsWith(RESTART_STATE_SUFFIX)) {
+      const copy = localeCopy({ en, cy }, res);
+      return res.status(400).render("sign-in-failed", { ...copy, reason: copy.cookies, loginPath: "/login" });
+    }
+    return res.redirect("/login?retry=1");
+  }
 
   // Checked for an error response too, since IDAM echoes `state` on both, and before the flow is consumed: a link to
   // `/oauth2/callback?error=x` made by someone else must not be able to spend a sign-in in progress (Birch, P1-4).

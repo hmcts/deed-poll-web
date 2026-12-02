@@ -13,7 +13,8 @@ export const GET = async (req: Request, res: Response) => {
   const returnTo = safeReturnTo(req.query.returnTo);
   if (signedInCitizen(req.session)) return res.redirect(returnTo);
 
-  const { authorizationUrl, flow } = await beginLogin(readIdamSettings(), returnTo, res.locals.locale);
+  // `retry=1` is the callback restarting a sign-in it had no flow for; see `RESTART_STATE_SUFFIX`.
+  const { authorizationUrl, flow } = await beginLogin(readIdamSettings(), returnTo, res.locals.locale, req.query.retry === "1");
   startFlow(req.session, flow);
 
   // Saved before redirecting: the callback may reach another pod, and without the PKCE verifier in the store

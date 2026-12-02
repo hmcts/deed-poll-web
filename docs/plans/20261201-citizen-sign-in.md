@@ -283,6 +283,27 @@ libraries unchanged. `yarn test:e2e --workers=1`: 23 passed. Conformance against
 integrity 29/29 both; parity 64/136 both, the same failures; improvements 19/29 both, the same failures; a11y 14
 passed, 11 failed, 1 skipped both, the same failures (`docs/conformance.md`).
 
+**Birch's review of the code, 2026-12-02** (`ff6ccdf..cb58429`), fixed after Task 8:
+
+1. The guarded store compares only the incarnation on an update, not `rev`: web has no `saveReconciled`, so two
+   overlapping requests would have lost a write behind an ordinary page. A refused save after the response is
+   dropped with a fixed line (`src/auth/session-write-refusals.ts`).
+2. Only a navigation or a non-GET ends a timed-out session: a subresource, fetch, prefetch or prerender
+   (`Sec-Fetch-Mode` other than `navigate`, or `Sec-Purpose`) is left for the next navigation, and assets, probes
+   and the icon never end one or count as activity.
+4. `Cache-Control: no-store` on every page (`src/security/no-store.ts`), and `Clear-Site-Data: "cache"` on sign-out.
+5. A callback with no flow restarts sign-in once, marking the new `state`; a second is the sign-in-failed page with
+   a line about cookies, not a redirect loop.
+6. The eligibility answer is cleared on start again and once `/ajnationality` has been posted.
+- A session part-way through signing in is kept two hours, for an activation email. A conformance integrity check
+  (`S-1`, `S-2`) proves a request without a session is refused, since the harness otherwise signs in by itself.
+
+**Open, for Steve (finding 3):** a citizen back from GOV.UK Pay after more than 24 idle minutes is timed out at
+`/payment-return` and lands on `/session-timed-out`, without their payment outcome.
+
+**After the fixes:** `yarn lint` exit 0; `yarn build` exit 0; `yarn test` `14 successful, 14 total`, web 711 tests;
+`yarn test:e2e --workers=1` 23 passed; conformance integrity 31/31.
+
 ## Not in this plan
 
 - Anything in deed-poll-api (phase 2), saving answers (phase 2), the dashboard (phase 3) and timings (phase 4).

@@ -37,8 +37,18 @@ describe("GET /oauth2/callback", () => {
 
     await GET(req, res);
 
-    expect(res.redirect).toHaveBeenCalledWith("/login");
+    expect(res.redirect).toHaveBeenCalledWith("/login?retry=1");
     expect(completeLogin).not.toHaveBeenCalled();
+  });
+
+  it("should show a failure, not restart again, when a restarted sign-in comes back with no flow either", async () => {
+    const { req, res } = context({ code: "c", state: "random.1" }, null);
+
+    await GET(req, res);
+
+    expect(res.redirect).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.render).toHaveBeenCalledWith("sign-in-failed", expect.objectContaining({ reason: expect.stringContaining("cookies") }));
   });
 
   it("should start sign-in again, to the same page, when the state belongs to another flow", async () => {

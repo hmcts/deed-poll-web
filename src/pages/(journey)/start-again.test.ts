@@ -22,6 +22,7 @@ describe("start-again", () => {
     // Otherwise the applicant is returned to a first page that `createJourneyPage` redirects straight back
     // to the payment outcome, which is the dead end this route exists to remove.
     expect(session.deedPollJourney).toBeUndefined();
+    expect(session.eligibility).toBeUndefined();
     expect(redirect).toHaveBeenCalledWith(303, "/journeytype");
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
@@ -30,7 +31,7 @@ describe("start-again", () => {
   it("should keep a signed-in citizen signed in, and clear only the journey", async () => {
     const { req, res, redirect, destroy, session } = context({ answers: { ajnewname_text_1: "Ada" }, visited: [] });
     const save = vi.fn((callback: (error?: Error) => void) => callback());
-    Object.assign(session, { citizenSignIn: { citizen: { uid: "u" } }, save });
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u" } }, eligibility: { nationality: "British citizen" }, save });
 
     await POST(req, res, vi.fn());
 

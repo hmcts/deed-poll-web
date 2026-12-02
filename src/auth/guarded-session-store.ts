@@ -10,13 +10,20 @@
  * `sess`, the session as JSON. A loaded session carries the `inc` and `rev` it was read at in a `WeakMap` keyed on the
  * session object itself, so `express-session`'s automatic saves carry them too without being told, and nothing the
  * browser sends is consulted — the cookie only says which key to read. A write is refused when the key has gone
- * (revoked or expired), when its incarnation is another one, or when another write has moved `rev` on: a refused
+ * (revoked or expired), or when its incarnation is another one: a refused
  * write changes nothing and fails its callback with `SessionWriteRefusedError`. Never a fallback to a plain write.
  *
  * Destruction is a plain `DEL` and always wins: after it, no snapshot can satisfy the update script. There is no
  * tombstone because none is needed — a missing key is refused for an update, and only a session that was never
  * stored may be created, under an id `express-session` has just generated. Rev and data share one key and one TTL,
  * so no metadata can outlive, or expire before, the session it describes.
+ *
+ * **Unlike admin's, an update does not compare `rev`** (Birch's review of the sign-in code, finding 1). Admin refuses
+ * a write whose revision has moved and re-applies it in `saveReconciled`; web has no such layer, and its answers are
+ * written by `express-session`'s own save at the end of the request, so two overlapping requests (a double click, a
+ * second tab, a slow upload) would lose one write silently behind an ordinary page. E01 is about not bringing a
+ * destroyed session back, which the missing key and the incarnation already guarantee; between two live requests
+ * the last write wins, as it did before this store. `rev` is still counted, for diagnosis.
  *
  * Ported from deed-poll-admin's `src/auth/guarded-session-store.ts` (its E01 fix) without the refresh lease, because
  * this service does not refresh (plan `docs/plans/20261201-citizen-sign-in.md`, decision 5). Its keyspace is its own:
@@ -35,7 +42,7 @@ return 1`;
 const UPDATE = `
 local current = redis.call('HMGET', KEYS[1], 'inc', 'rev')
 if not current[1] then return -1 end
-if current[1] ~= ARGV[1] or current[2] ~= ARGV[2] then return -2 end
+if current[1] ~= ARGV[1] then return -2 end
 local rev = redis.call('HINCRBY', KEYS[1], 'rev', 1)
 redis.call('HSET', KEYS[1], 'sess', ARGV[3])
 redis.call('EXPIRE', KEYS[1], ARGV[4])

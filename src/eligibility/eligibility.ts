@@ -37,6 +37,15 @@ export function eligibilityNationality(session: Session | undefined): string | u
   return isNationalityOption(value) ? value : undefined;
 }
 
+/**
+ * Forget the answer, so it can never be suggested for another application (Birch's review, finding 6): a
+ * representative starting client B's application must not find client A's nationality already selected. Called when
+ * the journey starts again, and once `/ajnationality` has been posted.
+ */
+export function clearEligibility(session: Session): void {
+  delete (session as EligibilitySession)[SESSION_KEY];
+}
+
 interface EligibilitySession extends Session {
   [SESSION_KEY]?: { nationality?: unknown };
 }

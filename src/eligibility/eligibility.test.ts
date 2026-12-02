@@ -1,6 +1,6 @@
 import type { Session } from "express-session";
 import { describe, expect, it } from "vitest";
-import { eligibilityNationality, isNationalityOption, mayBeIneligible, NATIONALITY_OPTIONS, recordEligibility } from "./eligibility.js";
+import { clearEligibility, eligibilityNationality, isNationalityOption, mayBeIneligible, NATIONALITY_OPTIONS, recordEligibility } from "./eligibility.js";
 
 describe("the eligibility answer", () => {
   it("should offer exactly /ajnationality's options", () => {
@@ -23,6 +23,15 @@ describe("the eligibility answer", () => {
     const planted = { eligibility: { nationality: { toString: () => "British citizen" } } } as unknown as Session;
     expect(eligibilityNationality(planted)).toBeUndefined();
     expect(isNationalityOption(["British citizen"])).toBe(false);
+  });
+
+  it("should forget the answer when cleared", () => {
+    const session = {} as Session;
+    recordEligibility(session, "British citizen");
+
+    clearEligibility(session);
+
+    expect(eligibilityNationality(session)).toBeUndefined();
   });
 
   it("should treat only None of these as possibly ineligible", () => {

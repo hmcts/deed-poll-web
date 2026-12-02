@@ -100,6 +100,45 @@ describe("sessionLifetime", () => {
     expect(endSession).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["a subresource", { "sec-fetch-mode": "no-cors" }],
+    ["a fetch", { "sec-fetch-mode": "cors" }],
+    ["a prefetch", { "sec-fetch-mode": "navigate", "sec-purpose": "prefetch" }]
+  ])("should leave a timed-out session for the next navigation when %s arrives first", async (_kind, headers) => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/journeytype", "GET", headers);
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSession).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalled();
+  });
+
+  it.each(["/favicon.ico", "/assets/css/index.css", "/health/readiness"])("should never end a session on %s", async (path) => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), path);
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSession).not.toHaveBeenCalled();
+  });
+
+  it("should end a timed-out session on a form post, and on a navigation from an older browser that sends no fetch headers", async () => {
+    const post = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/journeytype", "POST", { "sec-fetch-mode": "navigate" });
+    const old = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/journeytype", "GET", {});
+
+    await sessionLifetime()(post.req, post.res, post.next);
+    await sessionLifetime()(old.req, old.res, old.next);
+
+    expect(endSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("should not count a background request as activity", async () => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - 120 }), "/journeytype", "GET", { "sec-fetch-mode": "cors" });
+
+    await sessionLifetime()(req, res, next);
+
+    expect(lastSeen(req)).toBe(NOW - 120);
+  });
+
   it("should pass a visitor who is not signed in straight through", async () => {
     const { req, res, next } = context({});
 
@@ -110,6 +149,10 @@ describe("sessionLifetime", () => {
 });
 
 describe("sessionStoreTtl", () => {
+  it("should keep a visitor part-way through signing in for two hours, for an activation email", () => {
+    expect(sessionStoreTtl({ citizenSignIn: { flow: { state: "s" } } } as unknown as SessionData)).toBe(2 * 60 * 60);
+  });
+
   it("should keep an anonymous record for the idle limit only", () => {
     expect(sessionStoreTtl({} as SessionData)).toBe(IDLE_SECONDS);
   });
@@ -141,7 +184,8 @@ function lastSeen(req: Request): number {
   return (req.session as unknown as { citizenSignIn: { citizen: { lastSeenAt: number } } }).citizenSignIn.citizen.lastSeenAt;
 }
 
-function context(session: Record<string, unknown>, path = "/journeytype") {
+function context(session: Record<string, unknown>, path = "/journeytype", method = "GET", headers: Record<string, string> = { "sec-fetch-mode": "navigate" }) {
   const res = { redirect: vi.fn() };
-  return { req: { path, session } as unknown as Request, res: res as unknown as Response & typeof res, next: vi.fn() as NextFunction };
+  const req = { path, method, session, get: (name: string) => headers[name.toLowerCase()] };
+  return { req: req as unknown as Request, res: res as unknown as Response & typeof res, next: vi.fn() as NextFunction };
 }

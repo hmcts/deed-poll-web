@@ -51,16 +51,27 @@ describe.skipIf(!redisReachable)("the guarded session store", () => {
     expect(await get(store, sid)).toBeNull();
   });
 
-  it("should refuse a write based on a version another request has already moved on", async () => {
+  it("should let the later of two overlapping requests win, rather than lose a write behind an ordinary page", async () => {
     const sid = randomUUID();
     await set(store, sid, session({ n: 0 }));
     const first = (await get(store, sid)) as SessionData;
     const second = (await get(store, sid)) as SessionData;
 
     await set(store, sid, Object.assign(first, { n: 1 }));
+    await set(store, sid, Object.assign(second, { n: 2 }));
 
-    await expect(set(store, sid, Object.assign(second, { n: 2 }))).rejects.toMatchObject({ reason: "conflict" });
-    expect(await get(store, sid)).toMatchObject({ n: 1 });
+    expect(await get(store, sid)).toMatchObject({ n: 2 });
+  });
+
+  it("should refuse a write to a session regenerated under the same id since it was read", async () => {
+    const sid = randomUUID();
+    await set(store, sid, session({ owner: "before" }));
+    const stale = (await get(store, sid)) as SessionData;
+    await destroy(store, sid);
+    await set(store, sid, session({ owner: "after" }));
+
+    await expect(set(store, sid, Object.assign(stale, { owner: "stale" }))).rejects.toMatchObject({ reason: "conflict" });
+    expect(await get(store, sid)).toMatchObject({ owner: "after" });
   });
 
   it("should not create a session for an id that already exists", async () => {

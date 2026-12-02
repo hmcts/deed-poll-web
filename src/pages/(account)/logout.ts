@@ -27,6 +27,8 @@ export const GET = (_req: Request, res: Response) => {
 
 export const POST = async (req: Request, res: Response) => {
   const idToken = await endSession(req);
+  // The browser's cache only: the cookie manager owns the cookies, and a cookie choice outlives a sign-out.
+  res.set("Clear-Site-Data", '"cache"');
   const address = await endSessionUrl(readIdamSettings(), idToken, SIGNED_OUT_PATH);
   res.redirect(303, address ?? SIGNED_OUT_PATH);
 };

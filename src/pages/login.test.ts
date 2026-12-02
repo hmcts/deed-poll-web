@@ -28,7 +28,7 @@ describe("GET /login", () => {
 
     await GET(req, res);
 
-    expect(beginLogin).toHaveBeenCalledWith(expect.anything(), "/", "cy");
+    expect(beginLogin).toHaveBeenCalledWith(expect.anything(), "/", "cy", false);
   });
 
   it("should send a citizen who is already signed in straight on", async () => {

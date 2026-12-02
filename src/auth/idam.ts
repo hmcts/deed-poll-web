@@ -18,6 +18,12 @@ const DISCOVERY_RETRY_COOLDOWN_MS = 5_000;
 /** Used only when IDAM omits `expires_in`, which OIDC permits. */
 const ASSUMED_TOKEN_LIFETIME_SECONDS = 3600;
 
+/**
+ * Marks the `state` of a sign-in that is itself a restart after a callback with no flow in this session, so a second
+ * one is shown as a failure rather than restarted again (Birch's review, finding 5).
+ */
+export const RESTART_STATE_SUFFIX = ".1";
+
 /** The languages IDAM's pages are offered in. Anything else is sent as English. */
 const IDAM_LOCALES = new Set(["en", "cy"]);
 
@@ -67,13 +73,14 @@ export async function idamConfiguration(settings: IdamSettings): Promise<client.
 export async function beginLogin(
   settings: IdamSettings,
   returnTo: string,
-  locale: string | undefined
+  locale: string | undefined,
+  isRestart = false
 ): Promise<{ authorizationUrl: string; flow: AuthFlowState }> {
   const configuration = await idamConfiguration(settings);
 
   const codeVerifier = client.randomPKCECodeVerifier();
   const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
-  const state = client.randomState();
+  const state = client.randomState() + (isRestart ? RESTART_STATE_SUFFIX : "");
 
   const authorizationUrl = client.buildAuthorizationUrl(configuration, {
     redirect_uri: settings.redirectUri,

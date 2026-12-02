@@ -104,6 +104,14 @@ describe("beginLogin", () => {
     expect(new URL(authorizationUrl).searchParams.get("ui_locales")).toBe(expected);
   });
 
+  it("should mark the state of a restarted sign-in, and only that one", async () => {
+    const restarted = await beginLogin(settings, "/journeytype", "en", true);
+    const first = await beginLogin(settings, "/journeytype", "en");
+
+    expect(restarted.flow.state.endsWith(".1")).toBe(true);
+    expect(first.flow.state.endsWith(".1")).toBe(false);
+  });
+
   it("should start a fresh state and verifier for every sign-in", async () => {
     const first = await beginLogin(settings, "/journeytype", "en");
     const second = await beginLogin(settings, "/journeytype", "en");

@@ -13,9 +13,11 @@ import { readIdamSettings } from "./auth/idam-settings.js";
 import { requireCitizen } from "./auth/require-citizen.js";
 import { serviceNavigation } from "./auth/service-navigation.js";
 import { sessionLifetime, sessionStoreTtl } from "./auth/session-lifetime.js";
+import { sessionWriteRefusals } from "./auth/session-write-refusals.js";
 import { assertDeployedConfiguration } from "./deployed-configuration.js";
 import { paymentRedirectOrigins } from "./payment/payment-origins.js";
 import { csrfProtection } from "./security/csrf.js";
+import { noStore } from "./security/no-store.js";
 import { parseMultipart } from "./security/parse-multipart.js";
 import { rateLimitPageViews, rateLimitPosts } from "./security/rate-limit.js";
 import { sessionSettings } from "./security/session.js";
@@ -45,6 +47,7 @@ export async function createApp(): Promise<Express> {
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
   app.use(monitoringMiddleware(config.get("applicationInsights")));
+  app.use(noStore());
   app.use(configureNonce());
   // The card page is on another origin and is reached by a redirect from a POST, so it has to be named
   // in `form-action` or the browser refuses the hand-over — see `payment/payment-origins.ts`.
@@ -65,6 +68,7 @@ export async function createApp(): Promise<Express> {
       store: new GuardedSessionStore({ client: redisConnection, prefix: SESSION_KEY_PREFIX, ttl: sessionStoreTtl })
     })
   );
+  app.use(sessionWriteRefusals());
   app.use(sessionLifetime());
   // Redis is a readiness check and deliberately not a liveness one. Now that the middleware answers 503
   // rather than 200 for a DOWN result, a check on `checks` reaches the liveness probe too — and a cache

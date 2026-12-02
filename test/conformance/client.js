@@ -17,8 +17,9 @@ class TargetUnreachableError extends Error {}
  * A cookie-jar-backed session. One instance = one applicant walking the journey.
  */
 class Session {
-  constructor(baseUrl = BASE_URL) {
+  constructor(baseUrl = BASE_URL, { signIn = true } = {}) {
     this.baseUrl = baseUrl.replace(/\/$/, '');
+    this.autoSignIn = signIn;
     this.cookies = new Map();
     this.history = [];
   }
@@ -68,6 +69,7 @@ class Session {
       location.startsWith('/login') &&
       !this._signingIn &&
       !this._signedIn &&
+      this.autoSignIn &&
       process.env.HARNESS_SIGN_IN !== 'false'
     ) {
       await this.signIn(location);
