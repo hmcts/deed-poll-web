@@ -175,12 +175,18 @@ Record the baselines in Task 0 before changing anything, and measure against the
 
 ### Task 3: Configuration, chart and the deployed guard
 
-- [ ] Add `openid-client` `6.8.9`. Config: `idam.issuerUrl`, `idam.clientId` (`deed-poll-web`), `idam.clientSecret`,
-  `idam.redirectUri`, with `custom-environment-variables.json` mappings.
-- [ ] Chart: `IDAM_ISSUER_URL` `https://hmcts-access.{{ .Values.global.environment }}.platform.hmcts.net/o`,
+- [x] Settings: `src/auth/idam-settings.ts` reads `IDAM_ISSUER_URL`, `IDAM_CLIENT_ID`, `IDAM_CLIENT_SECRET` and
+  `IDAM_REDIRECT_URI` from `process.env`, with local defaults for the simulator. **Not through `config`**, as this
+  task first said: `config` resolves before the vault is mounted, which is why `service-auth-token.ts` reads
+  `process.env` too. `openid-client` is added in Task 4, where it is first used.
+- [x] Chart: `IDAM_ISSUER_URL` `https://hmcts-access.{{ .Values.global.environment }}.platform.hmcts.net/o`,
   `IDAM_CLIENT_ID`, `IDAM_REDIRECT_URI` from the ingress host, and `web-idam-client-secret` as `IDAM_CLIENT_SECRET`
   in `keyVaults`. Preview: the AAT issuer, and its own `${SERVICE_FQDN}` redirect (AAT's `allow-pr-redirects`).
-- [ ] Extend `assertDeployedConfiguration` (decision 7), with tests. Update `src/deployment-chart.test.ts`.
+- [x] Extend `assertDeployedConfiguration` (decision 7), with tests. Update `src/deployment-chart.test.ts`.
+
+**After Task 3, 2026-12-02:** `yarn lint` exit 0; `yarn build` exit 0; `yarn test` `14 successful, 14 total`. Web:
+54 files, 581 tests (+18). Libraries unchanged. A chart with the new secret cannot deploy anywhere until
+deed-poll-infra#52 has applied there (decision 9); preview mounts AAT's.
 
 ### Task 4: Sign-in, callback and the gate
 

@@ -10,7 +10,11 @@ const DEPLOYED = {
   S2S_URL: "http://rpe-service-auth-provider-aat.service.core-compute-aat.internal",
   S2S_MICROSERVICE: "deed_poll_web",
   S2S_SECRET: SECRET,
-  WEB_PUBLIC_URL: "https://deed-poll-web-staging.aat.platform.hmcts.net"
+  WEB_PUBLIC_URL: "https://deed-poll-web-staging.aat.platform.hmcts.net",
+  IDAM_ISSUER_URL: "https://hmcts-access.aat.platform.hmcts.net/o",
+  IDAM_CLIENT_ID: "deed-poll-web",
+  IDAM_CLIENT_SECRET: "not-a-real-client-secret",
+  IDAM_REDIRECT_URI: "https://deed-poll-web-staging.aat.platform.hmcts.net/oauth2/callback"
 };
 
 describe("assertDeployedConfiguration", () => {
@@ -62,6 +66,16 @@ describe("assertDeployedConfiguration", () => {
     expect(() => assertDeployedConfiguration({ ...DEPLOYED, WEB_PUBLIC_URL: "" })).toThrow(/WEB_PUBLIC_URL is not set/);
   });
 
+  it("should refuse to start without the IDAM client secret, so no sign-in fails at the code exchange", () => {
+    expect(() => assertDeployedConfiguration({ ...DEPLOYED, IDAM_CLIENT_SECRET: "" })).toThrow(/IDAM_CLIENT_SECRET is not set/);
+  });
+
+  it("should refuse to start with the local IDAM redirect, which IDAM would reject after sign-in", () => {
+    expect(() => assertDeployedConfiguration({ ...DEPLOYED, IDAM_REDIRECT_URI: "http://localhost:3000/oauth2/callback" })).toThrow(
+      /IDAM_REDIRECT_URI must be an https address/
+    );
+  });
+
   it("should report every problem at once rather than one restart at a time", () => {
     // A deploy that reveals three missing variables one pod restart at a time costs three deploys to
     // diagnose, and each one takes about twenty minutes.
@@ -70,6 +84,8 @@ describe("assertDeployedConfiguration", () => {
     expect(message).toContain("DEED_POLL_API_URL");
     expect(message).toContain("S2S is not configured");
     expect(message).toContain("WEB_PUBLIC_URL");
+    expect(message).toContain("IDAM_ISSUER_URL");
+    expect(message).toContain("IDAM_CLIENT_SECRET");
   });
 
   it("should not mention PAYMENT_REDIRECT_ORIGINS, which cannot be a startup gate yet", () => {
@@ -81,7 +97,10 @@ describe("assertDeployedConfiguration", () => {
 
   it("should not put a secret in the message it throws", () => {
     // The message reaches the pod's logs and the deploy output.
-    expect(messageFrom({ ...DEPLOYED, WEB_PUBLIC_URL: "" })).not.toContain(SECRET);
+    const message = messageFrom({ ...DEPLOYED, WEB_PUBLIC_URL: "", IDAM_REDIRECT_URI: "" });
+
+    expect(message).not.toContain(SECRET);
+    expect(message).not.toContain(DEPLOYED.IDAM_CLIENT_SECRET);
   });
 });
 
