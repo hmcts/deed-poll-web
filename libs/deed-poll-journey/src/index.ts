@@ -10,4 +10,6 @@ export * from "./journey/page-validation.js";
 // The declaration sentence is a spec field VALUE, so the page file that renders its Welsh needs the
 // same string the definition offers. Exported by name rather than re-exporting the whole page module.
 export { AJCONSENT_DECLARATION } from "./journey/pages/ajconsent.js";
+// The eligibility check before sign-in asks the same question and branches on the same option.
+export { NATIONALITY_NONE_OF_THESE } from "./journey/pages/ajnationality.js";
 export * from "./journey/uploads.js";

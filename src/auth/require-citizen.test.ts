@@ -15,6 +15,8 @@ const EXPECTED_PUBLIC = [
   "/",
   "/accessibility-statement",
   "/contact-us",
+  "/eligibility",
+  "/eligibility/may-not-be-eligible",
   "/login",
   "/logout",
   "/oauth2/callback",

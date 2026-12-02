@@ -241,13 +241,21 @@ Web: 664 tests (+26), the guarded store's five against a local Redis.
 
 ### Task 7: Pages, copy and the payment binding
 
-- [ ] `/` sends a visitor to `/eligibility`, or a signed-in citizen on to `/journeytype` (decision 3).
-- [ ] `/eligibility` and its "you may not be able to use this service" page (decision 3), the eligibility answer
-  carried across sign-in and prefilling `/ajnationality`.
-- [ ] Header: "Sign out" when signed in. The signed-out and timed-out pages. All copy in `en` and `cy` (`cy`
-  mirroring `en` pending translation, as elsewhere).
+- [x] `/` sends a visitor to `/eligibility`, or a signed-in citizen on to `/journeytype` (decision 3).
+- [x] `/eligibility` (`src/pages/eligibility/`) with `/ajnationality`'s four options read from its definition, and
+  `/eligibility/may-not-be-eligible`. The answer crosses sign-in only if it is one of the options
+  (`src/eligibility/eligibility.ts`) and prefills `/ajnationality` through a GET-only `prefill` option on
+  `createJourneyPage`, which never stores it. **The "who can use this service" copy is a draft for Steve.**
+- [x] "Sign out" under the header when signed in: the starter's `site-header.njk` renders an optional
+  `serviceNavigation` (GOV.UK Frontend 6's header has no navigation), set by `src/auth/service-navigation.ts`. The
+  signed-out and timed-out pages came with Tasks 5 and 6. `cy` mirrors `en` pending translation, except the header
+  link.
 - [ ] The payment binding keyed to the `uid` (decision 10), with tests that a return for another citizen is not
-  restored.
+  restored. **Deferred to the submission plan**: nothing reaches payment until submission exists, and the binding's
+  shape will change with it.
+
+**After Task 7, 2026-12-02:** `yarn lint` exit 0; `yarn build` exit 0; `yarn test` `14 successful, 14 total`. Web:
+686 tests, 5 of them the guarded store's, skipped without Redis.
 
 ### Task 8: End to end, docs and measurements
 

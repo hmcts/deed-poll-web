@@ -6,6 +6,7 @@
  */
 import type { Request } from "express";
 import type { Session } from "express-session";
+import { eligibilityNationality, recordEligibility } from "../eligibility/eligibility.js";
 import type { AuthFlowState, SignedInCitizen } from "./idam.js";
 
 const SESSION_KEY = "citizenSignIn";
@@ -35,7 +36,8 @@ export function signedInCitizen(session: Session | undefined): SessionCitizen | 
 /**
  * Sign the citizen in on a new, empty session.
  *
- * **Nothing from before sign-in is carried across** (plan decision 5, Birch's review). Web's existing
+ * **Nothing from before sign-in is carried across** (plan decision 5, Birch's review), except the eligibility
+ * check's one answer, re-checked against the options on the way (decision 3). Web's existing
  * `regenerateSession` carries everything, which is right after submission and wrong here: a session that existed
  * before sign-in may have been planted, and whatever it held would become the citizen's. A new id also means a
  * session id seen before sign-in is worth nothing after it.
@@ -53,10 +55,13 @@ export function signIn(req: Request, citizen: SignedInCitizen): Promise<void> {
     lastSeenAt: now
   };
 
+  const nationality = eligibilityNationality(req.session);
+
   return new Promise((resolve, reject) => {
     req.session.regenerate((error) => {
       if (error) return reject(error);
       (req.session as CitizenSession)[SESSION_KEY] = { citizen: record };
+      if (nationality) recordEligibility(req.session, nationality);
       req.session.save((saveError) => (saveError ? reject(saveError) : resolve()));
     });
   });

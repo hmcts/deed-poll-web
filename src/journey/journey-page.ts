@@ -52,7 +52,7 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
 
     const localised = localiseFor(id, copy, res);
     noteChangeLink(req);
-    render(res, id, getPageData(localised.page, req.session), extras(options, req, localised));
+    render(res, id, withPrefill(getPageData(localised.page, req.session), options.prefill?.(req)), extras(options, req, localised));
   };
 
   const POST: RequestHandler = async (req, res) => {
@@ -136,6 +136,16 @@ function noteChangeLink(req: Request): void {
 
 function extras<C extends PageCopy>(options: JourneyPageOptions<C>, req: Request, localised: LocalisedPage<C>): Record<string, unknown> {
   return options.view?.({ state: getJourney(req.session), ...localised }) ?? {};
+}
+
+/**
+ * Suggested values for fields the applicant has not answered, shown on a GET only. Never stored: the page still has to
+ * be posted, and `submitPage` validates what is posted, not what was suggested.
+ */
+function withPrefill(model: PageViewModel, prefill: Record<string, string> | undefined): PageViewModel {
+  if (!prefill) return model;
+  const suggested = Object.fromEntries(Object.entries(prefill).filter(([name]) => model.page.fields.some((field) => field.name === name)));
+  return { ...model, values: { ...suggested, ...model.values } };
 }
 
 /**
@@ -274,6 +284,8 @@ export interface JourneyPageOptions<C extends PageCopy> {
    * derived text is in the applicant's language.
    */
   view?: (context: { state: JourneyState; page: PageDefinition; copy: C }) => Record<string, unknown>;
+  /** Values to show in fields the applicant has not answered yet, on a GET. Never stored (`withPrefill`). */
+  prefill?: (req: Request) => Record<string, string> | undefined;
   /** Handle the POST. Return true when it has responded; false to validate and continue as usual. */
   post?: (context: { req: Request; res: Response; page: PageDefinition; copy: C }) => boolean | Promise<boolean>;
 }

@@ -42,6 +42,23 @@ describe("signIn", () => {
     expect(req.saved).toBe(true);
   });
 
+  it("should carry the eligibility answer across sign-in, and nothing else", async () => {
+    const req = fakeRequest({ eligibility: { nationality: "Commonwealth citizen" }, deedPollJourney: { answers: { planted: "yes" } } });
+
+    await signIn(req, CITIZEN);
+
+    expect(req.session).toMatchObject({ eligibility: { nationality: "Commonwealth citizen" } });
+    expect(req.session).not.toHaveProperty("deedPollJourney");
+  });
+
+  it("should not carry an eligibility answer that is not one of the options", async () => {
+    const req = fakeRequest({ eligibility: { nationality: "planted" } });
+
+    await signIn(req, CITIZEN);
+
+    expect(req.session).not.toHaveProperty("eligibility");
+  });
+
   it("should not keep the roles, which nothing decides anything from", async () => {
     const req = fakeRequest({});
 

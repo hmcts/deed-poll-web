@@ -11,6 +11,7 @@ import { createClient } from "redis";
 import { GuardedSessionStore } from "./auth/guarded-session-store.js";
 import { readIdamSettings } from "./auth/idam-settings.js";
 import { requireCitizen } from "./auth/require-citizen.js";
+import { serviceNavigation } from "./auth/service-navigation.js";
 import { sessionLifetime, sessionStoreTtl } from "./auth/session-lifetime.js";
 import { assertDeployedConfiguration } from "./deployed-configuration.js";
 import { paymentRedirectOrigins } from "./payment/payment-origins.js";
@@ -121,6 +122,7 @@ export async function createApp(): Promise<Express> {
   // without a session can make this pod parse an upload (plan `docs/plans/20261201-citizen-sign-in.md`,
   // decision 3).
   app.use(requireCitizen());
+  app.use(serviceNavigation());
   app.use(parseMultipart());
   app.use(csrfProtection());
 
