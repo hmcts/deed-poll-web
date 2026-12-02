@@ -298,8 +298,12 @@ passed, 11 failed, 1 skipped both, the same failures (`docs/conformance.md`).
 - A session part-way through signing in is kept two hours, for an activation email. A conformance integrity check
   (`S-1`, `S-2`) proves a request without a session is refused, since the harness otherwise signs in by itself.
 
-**Open, for Steve (finding 3):** a citizen back from GOV.UK Pay after more than 24 idle minutes is timed out at
-`/payment-return` and lands on `/session-timed-out`, without their payment outcome.
+3. **A slow payer** (Steve, 2026-12-02). GOV.UK Pay allows 90 minutes against our 24. A citizen back at
+   `/payment-return` after the idle limit, **in a browser holding the payment binding cookie**, has the session ended
+   here but not at IDAM, and goes straight to `/login?returnTo=/payment-return`. IDAM signs them back in (or asks
+   for their password if its session has lapsed), and the binding cookie restores the application and reference.
+   Nothing is lost: by payment the answers are already submitted. Without the cookie, `/payment-return` times out like
+   any page. Unit-tested in `session-lifetime.test.ts`; no e2e, which would mean waiting out the idle limit.
 
 **After the fixes:** `yarn lint` exit 0; `yarn build` exit 0; `yarn test` `14 successful, 14 total`, web 711 tests;
 `yarn test:e2e --workers=1` 23 passed; conformance integrity 31/31.

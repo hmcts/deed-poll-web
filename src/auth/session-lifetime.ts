@@ -17,6 +17,8 @@
  */
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { SessionData } from "express-session";
+import { readPaymentBinding } from "../payment/payment-binding.js";
+import { PAYMENT_RETURN_PATH } from "../payment/payment-paths.js";
 import { ABSOLUTE_TIMEOUT_HOURS, IDLE_TIMEOUT_MINUTES } from "../security/session.js";
 import { endSession, peekFlow, type SessionCitizen, signedInCitizen, touchLastSeen } from "./citizen-session.js";
 import { endSessionUrl } from "./idam.js";
@@ -64,6 +66,15 @@ export function sessionLifetime(): RequestHandler {
       // session would survive and the real navigation after it would be signed straight back in. Left for the next
       // navigation instead, as deed-poll-admin does.
       if (isBackgroundRequest(req)) return next();
+
+      // Back from GOV.UK Pay, which allows 90 minutes against our 24 (Steve, 2026-12-02; Birch's review, finding 3).
+      // The session still ends here, but IDAM's is left alone and the citizen goes straight back through sign-in to
+      // their payment outcome, which the payment binding cookie restores. Only with that cookie, so only in a
+      // browser that started a payment in the last 150 minutes: anywhere else this path times out like any page.
+      if (req.path === PAYMENT_RETURN_PATH && readPaymentBinding(req) !== null) {
+        await endSession(req);
+        return res.redirect(303, `/login?returnTo=${encodeURIComponent(req.originalUrl)}`);
+      }
       const idToken = await endSession(req);
       const address = await endSessionUrl(readIdamSettings(), idToken, TIMED_OUT_PATH);
       return res.redirect(303, address ?? TIMED_OUT_PATH);

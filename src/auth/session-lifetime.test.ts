@@ -1,11 +1,13 @@
 import type { NextFunction, Request, Response } from "express";
 import type { SessionData } from "express-session";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readPaymentBinding } from "../payment/payment-binding.js";
 import { endSession } from "./citizen-session.js";
 import { endSessionUrl } from "./idam.js";
 import { ABSOLUTE_SECONDS, IDLE_SECONDS, sessionLifetime, sessionStoreTtl } from "./session-lifetime.js";
 
 vi.mock("./idam.js", () => ({ endSessionUrl: vi.fn() }));
+vi.mock("../payment/payment-binding.js", () => ({ readPaymentBinding: vi.fn() }));
 vi.mock("./citizen-session.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./citizen-session.js")>()),
   endSession: vi.fn()
@@ -19,6 +21,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW * 1000);
   vi.mocked(endSession).mockResolvedValue("id-token");
   vi.mocked(endSessionUrl).mockResolvedValue("https://idam.example/o/endSession?x");
+  vi.mocked(readPaymentBinding).mockReturnValue(null);
 });
 
 afterEach(() => {
@@ -137,6 +140,26 @@ describe("sessionLifetime", () => {
     await sessionLifetime()(req, res, next);
 
     expect(lastSeen(req)).toBe(NOW - 120);
+  });
+
+  it("should send a slow payer back through sign-in to their payment outcome, leaving IDAM's session alone", async () => {
+    vi.mocked(readPaymentBinding).mockReturnValue("app-1");
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/payment-return");
+    (req as unknown as { originalUrl: string }).originalUrl = "/payment-return";
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSession).toHaveBeenCalledWith(req);
+    expect(endSessionUrl).not.toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith(303, `/login?returnTo=${encodeURIComponent("/payment-return")}`);
+  });
+
+  it("should time out /payment-return like any page in a browser that started no payment", async () => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/payment-return");
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSessionUrl).toHaveBeenCalledWith(expect.anything(), "id-token", "/session-timed-out");
   });
 
   it("should pass a visitor who is not signed in straight through", async () => {
