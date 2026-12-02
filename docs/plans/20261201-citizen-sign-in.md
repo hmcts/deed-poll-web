@@ -7,9 +7,14 @@ citizen login can be added later"). Citizens are to be able to save an applicati
 dashboard of their applications, and see how long the next step usually takes. All of that needs an account, so this
 first phase adds **IDAM citizen sign-in** and nothing else: no saving, no dashboard and no api change.
 
+The decision is recorded in deed-poll-documentation as **ADR-0011** ("Citizens sign in to deed-poll-web with IDAM",
+superseding ADR-0001) and **ADR-0012** ("Ending a deed-poll-web session ends the citizen's IDAM session"),
+[deed-poll-documentation#15](https://github.com/hmcts/deed-poll-documentation/pull/15).
+
 The four phases (Steve, 2026-12-01), each its own plan:
 
-1. **Sign-in (this plan).** An IDAM client for deed-poll-web, sign-in before an application is started, sign-out.
+1. **Sign-in (this plan).** An IDAM client for deed-poll-web, a public eligibility check, sign-in before the
+   application starts, sign-out.
 2. **Save and return.** deed-poll-api's first `/citizen/**` operations: the application is created as a draft when the
    citizen starts and saved page by page, owned by the citizen's IDAM user id. A draft is kept for a **Delivery
    Manager setting, 30 days to start**. These are also the citizen endpoints submission has been waiting for.
@@ -27,8 +32,8 @@ Every CFT citizen service signs people in the same way, and none needs anything 
   prefer, and which deed-poll-admin's client already uses.
 - **The `citizen` role is shared**, defined once in `apps/common/base/roles.yaml`. Services do not define their own.
 - **"Create an account" is IDAM's own page** ("Sign in or create an account"). No frontend builds its own.
-- **Sign-in is a server-side authorization-code flow**: `openid-client` 6 with discovery, PKCE and refresh in
-  pcs-frontend (`src/main/modules/oidc/oidc.ts`) and finrem-citizen-ui, which is the same library and approach as
+- **Sign-in is a server-side authorization-code flow**: `openid-client` 6 with discovery and PKCE in pcs-frontend
+  (`src/main/modules/oidc/oidc.ts`) and finrem-citizen-ui, which is the same library and approach as
   deed-poll-admin's `src/auth/idam.ts`.
 - **Backends own their citizen data by IDAM user id**, where they are Postgres-first: pcs-api's
   `GET /cases/citizen-claims` and pt-api's `GET /applications` resolve the bearer through IDAM and filter their own rows
@@ -36,51 +41,89 @@ Every CFT citizen service signs people in the same way, and none needs anything 
 
 ## Decisions (implement these, do not revisit)
 
+Decisions 2, 3, 5, 6 and 10 were changed or added after Birch's review (2026-12-02); Steve's choices are marked.
+
 1. **The IDAM client is `deed-poll-web`**, shaped like `finrem-citizen-ui`: `idam_frontend: HMCTS_ACCESS`,
-   `required_issuer: IDAM`, `self_registration_allowed: true`, `mfa_required: false`, grant types
-   `authorization_code` and `refresh_token`, scopes `openid profile roles`, redirect
-   `https://deed-poll-web.<<ENV>>.platform.hmcts.net/oauth2/callback` and post-logout
+   `required_issuer: IDAM`, `self_registration_allowed: true`, `mfa_required: false`, scopes `openid profile roles`,
+   redirect `https://deed-poll-web.<<ENV>>.platform.hmcts.net/oauth2/callback` and post-logout
    `https://deed-poll-web.<<ENV>>.platform.hmcts.net/signed-out`. AAT adds the staging host
-   (`deed-poll-web-staging.aat.platform.hmcts.net`) and `http://localhost:3000`. AAT, demo and ITHC add the
+   (`deed-poll-web-staging.aat.platform.hmcts.net`) and `http://localhost:3000`. AAT, demo and ITHC have the
    `password` and `client_credentials` grants for the test-user tooling, as admin's do. **Prod and perftest are
    excluded** until web is deployed there. The secret is `web-idam-client-secret` in `deed-poll-<<ENV>>`, prefixed by
-   component as `admin-idam-client-secret` is (`IDAM-REPLY.local.md`).
-2. **Citizens hold the shared `citizen` role, and nothing else is asked of IDAM or AM.** A signed-in user without
-   `citizen` (a caseworker, say) is refused with a page that says this service is for applicants, signs them out
-   locally, and links to IDAM's sign-out. Nothing from AM.
-3. **Sign in before starting an application.** The start page, the footer pages, cookies, errors, health, assets and
-   the signed-out page stay public. Every journey page needs a signed-in citizen. A request for one without a session
-   is sent to sign in and brought back (`returnTo`, a same-site path only, checked again at the callback).
+   component as `admin-idam-client-secret` is (`IDAM-REPLY.local.md`). The client also has the `refresh_token`
+   grant (idam-access-config#1095); web does not use it (decision 5), and it can be dropped with the prod change.
+2. **No role check on the citizen** (Steve, 2026-12-02). A signed-in user without the shared `citizen` role is
+   logged (a fixed message, no identifier) and carries on. There is no refusal page. Phase 2's ownership check in
+   the api is what protects an application. Nothing from AM.
+3. **A public eligibility check, then sign-in when the application starts** (Steve, 2026-12-02). The questions that
+   can rule someone out sit after the names and address in the journey, so they cannot simply be left public. Instead:
+   - The start page says plainly who can and cannot use the service.
+   - **"Start now" goes to one public page, `/eligibility`**, which asks `/ajnationality`'s question with its four
+     options. It holds no name, date or address.
+   - **"None of these"** goes to a public page that says the applicant may not be able to use the service, and lets
+     them carry on, as `/cannot-use-this-service` does today (the rebuild warns rather than stops, so that a
+     caseworker decides). The other three options go straight to sign-in.
+   - **That one answer, and nothing else, crosses sign-in** (decision 5) and prefills `/ajnationality`, so nobody is
+     asked twice. The applicant can still change it there.
+   - The place-of-birth exit (`dateofbirth.ts`) depends on later answers and stays in the journey.
+   - The start page, `/eligibility` and its warning page, the footer pages, cookies, errors, health, assets,
+     `/session-timed-out` and `/signed-out` are public. **Every journey page from `/journeytype` on needs a signed-in
+     citizen.** A request for one without a session is sent to sign in and brought back (`returnTo`, a same-site path
+     only, checked again at the callback). `/payment-return` stays gated.
 4. **Port deed-poll-admin's sign-in, do not invent one.** Take, adapted and with their tests: discovery with its
    failure cooldown (`src/auth/idam.ts`), the login and callback with PKCE, state and nonce, `returnTo`
-   (`src/auth/return-to.ts`), session regeneration at sign-in (web already has `src/security/regenerate-session.ts`),
-   the refresh middleware, end-session-first sign-out to a public `/signed-out` (`src/auth/end-session.ts`,
-   `src/pages/signed-out/`), and the global allowlist gate (`src/auth/require-auth.ts`). **Do not** take the persona
-   switcher, `GET /me` capabilities or role gates: they are staff concepts. `openid-client` is pinned to admin's
-   version (`6.8.9`).
-5. **The session keeps its 24-minute idle limit** (`src/security/session.ts`), with tokens held server-side in it.
-   Sign-in regenerates the session, so nothing from before sign-in is carried across. Because sign-in comes before the
-   first question, there are no answers to lose.
+   (`src/auth/return-to.ts`), end-session-first sign-out to a public `/signed-out` (`src/auth/end-session.ts`,
+   `src/pages/signed-out/`), the global allowlist gate (`src/auth/require-auth.ts`), and the guarded session store
+   (decision 5). **Do not** take the refresh middleware, the persona switcher, `GET /me` capabilities or role gates.
+   `openid-client` is pinned to admin's version (`6.8.9`).
+   - **The callback restarts sign-in** (a fresh `/login` with the same `returnTo`) when its `state` is missing or does
+     not match, for example after a back button or a second tab, rather than showing an error.
+   - **The applicant's language goes to IDAM** (`ui_locales`), so a Welsh session gets IDAM's Welsh pages.
+5. **The session** (Steve, 2026-12-02; ADR-0011 and ADR-0012):
+   - **Sign-in starts an empty session.** It is a new, sign-in-specific regenerate, not web's existing
+     `regenerateSession`, which carries everything across. Only the eligibility answer (decision 3) is copied, named
+     in one allowlist, with a test that nothing else crosses.
+   - **Idle 24 minutes, as now, plus an absolute limit.** The absolute limit is measured from sign-in and is never
+     longer than the access token's lifetime; read the lifetime from the token's `exp` rather than assuming it.
+   - **No refresh.** When the access token expires, the session ends.
+   - **Ending a session ends the IDAM session too**, on sign-out and on a timeout, as admin does (ADR-0012). For
+     that, the session record is kept a while past the idle limit (the store's TTL is longer than the cookie's), and
+     the idle and absolute limits are decided from timestamps held in the session, not from the record vanishing. A
+     timed-out request ends the session here, then goes to IDAM's end-session, then to `/session-timed-out`. If IDAM
+     discovery is failing, only the local end happens and the local page is shown.
+   - **The guarded session store** (admin's E01 fix): a request still in flight after sign-out or a timeout must not
+     recreate the record. Take that store alone, not the rest of admin's `session.ts`.
+   - Tokens are held server-side in the session, never in a cookie.
 6. **Nothing is sent to deed-poll-api yet.** Phase 2 adds the citizen's bearer to api calls and the api's check of it.
-   This plan stores the IDAM user id (`sub`/`uid`) and the access token for phase 2 to use.
+   This plan stores the IDAM user id and the access token for phase 2. **The user id is `uid` from `/o/userinfo`**,
+   as pcs-api and pt-api use, not the id token's `sub` (in IDAM that can be the email address). Confirm both claim
+   names against AAT in Task 2 before relying on them.
 7. **A deployed pod refuses to start without its IDAM settings**, as it does today without S2S
    (`src/deployed-configuration.ts`): issuer, client id, client secret and redirect URI, the redirect on `https`.
 8. **This replaces `CLAUDE.md`'s architecture decision 3** ("The citizen is anonymous. No login."), by Steve's
-   decision of 2026-12-01. Decision 2 there ("`deed-poll-api` does not exist yet") is also out of date: the api is
-   deployed, it just has no citizen operations. Both are rewritten in Task 8, so the next reader is not told to keep
-   the service anonymous.
+   decision of 2026-12-01 (ADR-0011). Decision 2 there ("`deed-poll-api` does not exist yet") is also out of date: the
+   api is deployed, it just has no citizen operations. Both are rewritten in Task 8, so the next reader is not told to
+   keep the service anonymous.
 9. **Order across repos:** the vault secret (deed-poll-infra) must exist in an environment before a chart that mounts
    it deploys there, or the pod's Key Vault mount fails. So: deed-poll-infra, then idam-access-config, then this
    repo's chart.
+10. **The payment binding follows the citizen.** `src/payment/payment-binding.ts`'s cookie restores a payment return
+    to the session that started it. Once there is an account, bind it to a keyed hash of the `uid` as well, so a
+    return is restored only for the citizen who started the payment. The cookie still carries no answers.
+11. **Before prod** (not in this plan, recorded so it is not lost): remove the `password` and `client_credentials`
+    grants from the client, add the prod redirect URIs, and set prod's issuer
+    (`https://hmcts-access.service.gov.uk/o`) by a flux override, since the chart derives it from
+    `global.environment`. If IDAM asks about `issuer_override`, finrem-citizen-ui is the precedent.
 
 ## Repos and changes
 
 | Repo | Change |
 |---|---|
 | `hmcts/deed-poll-infra` | `random_password.web_idam_client_secret` and `azurerm_key_vault_secret` `web-idam-client-secret`, as `admin_idam_client_secret` (`key-vault.tf`). Applies to AAT and prod from master, demo by the master sync, ITHC from the `ithc` branch. |
-| `hmcts/idam-access-config` | `apps/deed-poll/base/services.yaml`: the `deed-poll-web` client (decision 1). `aat/`, `demo/`, `ithc/` `services.yaml`: the non-prod grants and AAT's extra redirects. |
+| `hmcts/idam-access-config` | `apps/deed-poll/base/services.yaml`: the `deed-poll-web` client (decision 1). `aat/services.yaml`: AAT's extra redirects. |
+| `hmcts/deed-poll-documentation` | ADR-0011 and ADR-0012 (#15). |
 | `hmcts/deed-poll-web` | Sign-in itself (tasks 3–8). |
-| `hmcts/cnp-flux-config` | Nothing: the chart derives the IDAM settings from `global.environment`. |
+| `hmcts/cnp-flux-config` | Nothing in non-prod: the chart derives the IDAM settings from `global.environment`. |
 
 ## Validation commands
 
@@ -98,7 +141,7 @@ Record the baselines in Task 0 before changing anything, and measure against the
 - Run every build and test in the foreground. Check `pgrep -f 'turbo|vitest|playwright'` first and wait if one is
   running.
 - No new dependency beyond `openid-client` (pinned).
-- Never log a token, an id token, a code, a `state`, an email address or a name.
+- Never log a token, an id token, a code, a `state`, a `uid`, an email address or a name.
 - Commit after each task.
 
 ## Tasks
@@ -116,15 +159,19 @@ Record the baselines in Task 0 before changing anything, and measure against the
 
 - [x] Add `random_password.web_idam_client_secret` (64, no specials) and the `web-idam-client-secret` vault secret,
   commented as admin's is (a rotation invalidates every code exchange until IDAM's pipeline runs again).
-- [ ] PR ([deed-poll-infra#52](https://github.com/hmcts/deed-poll-infra/pull/52)), then confirm the secret in `deed-poll-aat`, `deed-poll-demo` and, after the `ithc` branch update,
-  `deed-poll-ithc`.
+- [ ] PR ([deed-poll-infra#52](https://github.com/hmcts/deed-poll-infra/pull/52)), then confirm the secret in
+  `deed-poll-aat`, `deed-poll-demo` and, after the `ithc` branch update, `deed-poll-ithc`.
 
 ### Task 2: The IDAM client (idam-access-config)
 
-- [x] Add `deed-poll-web` per decision 1, with the overlays ([idam-access-config#1095](https://github.com/hmcts/idam-access-config/pull/1095), draft until #52 applies). The non-prod grants are in base, safe while prod is excluded, so as not to collide with #1093's new `demo/services.yaml`. Note the `required_issuer`/`idam_frontend` choice and the
-  shared `citizen` role in the PR, and that no AM change is needed.
+- [x] Add `deed-poll-web` per decision 1, with the overlays
+  ([idam-access-config#1095](https://github.com/hmcts/idam-access-config/pull/1095), draft until #52 applies). The
+  non-prod grants are in base, safe while prod is excluded, so as not to collide with #1093's new
+  `demo/services.yaml`. The PR notes the `required_issuer`/`idam_frontend` choice, the shared `citizen` role, and
+  that no AM change is needed.
 - [ ] After it applies, create a citizen test user in AAT (`scripts/idam-test-user user -p deed-poll --client-id
-  deed-poll-web -r citizen`) and prove a password-grant login.
+  deed-poll-web -r citizen`) and prove a password-grant login. Record which userinfo claims carry `uid`, the email
+  and the roles, and the access token's lifetime (decisions 5 and 6).
 
 ### Task 3: Configuration, chart and the deployed guard
 
@@ -137,16 +184,21 @@ Record the baselines in Task 0 before changing anything, and measure against the
 
 ### Task 4: Sign-in, callback and the gate
 
-- [ ] Port `idam.ts` (discovery, cooldown), `/login`, `/oauth2/callback` and `return-to.ts` (decision 4), with tests.
-  The callback regenerates the session and stores `{ accessToken, refreshToken, idToken, subject, roles }`.
-- [ ] The `citizen` role check and its refusal page (decision 2).
+- [ ] Port `idam.ts` (discovery, cooldown), `/login`, `/oauth2/callback` and `return-to.ts` (decision 4), with tests:
+  the restart on a missing or mismatched `state`, and `ui_locales`.
+- [ ] The callback fetches `/o/userinfo`, starts an empty session (decision 5) and stores
+  `{ accessToken, idToken, uid, roles, authenticatedAt, lastSeenAt }`. Log a missing `citizen` role (decision 2).
 - [ ] The allowlist gate (decision 3): public paths listed once, everything else needs a signed-in citizen.
-  `app.test.ts` proves every journey page is covered.
+  `app.test.ts` reads the journey's page registry and proves every journey page, and `/payment-return`, is covered.
 
-### Task 5: Refresh
+### Task 5: Session lifetime and the guarded store
 
-- [ ] Port the refresh middleware: refresh before the access token expires, and end the session if IDAM refuses.
-  Make sure the idle limit still applies (a refresh must not extend a session past 24 minutes idle).
+- [ ] Idle and absolute limits decided from the session's timestamps, the absolute limit capped by the token's `exp`,
+  and the store's TTL longer than the idle limit (decision 5). Tests for each limit, and that an expired token ends
+  the session.
+- [ ] A timeout ends the session here, then at IDAM, then shows `/session-timed-out`; with discovery failing, the
+  local end only (ADR-0012).
+- [ ] Port the guarded session store, with its tests: no request can recreate a record after it has been destroyed.
 
 ### Task 6: Sign-out
 
@@ -154,26 +206,38 @@ Record the baselines in Task 0 before changing anything, and measure against the
   IDAM's end-session URL with `id_token_hint` and the post-logout URI, falling back to the public `/signed-out` page if
   IDAM cannot be discovered. Add IDAM's issuer origin to the CSP's `form-action`.
 
-### Task 7: Pages and copy
+### Task 7: Pages, copy and the payment binding
 
-- [ ] Header: "Sign out" when signed in. Start page: "Start now" goes to sign-in. The signed-out and refusal pages.
-  All copy in `en` and `cy` (`cy` mirroring `en` pending translation, as elsewhere).
+- [ ] Start page: who can and cannot use the service; "Start now" goes to `/eligibility`.
+- [ ] `/eligibility` and its "you may not be able to use this service" page (decision 3), the eligibility answer
+  carried across sign-in and prefilling `/ajnationality`.
+- [ ] Header: "Sign out" when signed in. The signed-out and timed-out pages. All copy in `en` and `cy` (`cy`
+  mirroring `en` pending translation, as elsewhere).
+- [ ] The payment binding keyed to the `uid` (decision 10), with tests that a return for another citizen is not
+  restored.
 
 ### Task 8: End to end, docs and measurements
 
 - [ ] Local IDAM: reuse the IDAM simulator deed-poll-admin's `docker-compose.yml` runs (`rse-idam-simulator:local`,
   port 5556), rather than a second one, which would collide with it in the shared devcontainer as web's Redis already
-  does (`CLAUDE.md`, "Core Development Commands"). Seed a citizen user for web's client. Document both in README.
-- [ ] Every existing e2e journey now has to sign in first: give them one shared signed-in storage state (as
-  deed-poll-admin's `e2e-tests/tests/auth.setup.ts` does). Add a journey: the start page, sign in, a journey page,
-  sign out, the signed-out page, and a journey page refused without a session.
-- [ ] Conformance: the captured MoJ service is anonymous, so the start page's "Start now" going to IDAM, and the new
-  header link, are expected differences. Record them in `docs/conformance.md` rather than chase the parity score.
-- [ ] Update `CLAUDE.md` (decisions 2 and 3, decision 8 above), `docs/ARCHITECTURE.md` ("the citizen is anonymous") and
-  `docs/DEPLOYMENT.md` (the secret, the variables, the order).
+  does (`CLAUDE.md`, "Core Development Commands"). Check the simulator accepts web's client and redirect, and seed a
+  citizen user for it. Document both in README.
+- [ ] e2e: every journey spec signs in first, **per test or per spec file**, not with one shared storage state (the
+  journeys drive one shared mock and a shared session would leak between them). Web's api mock and admin's both use
+  port 3200: give web's e2e run its own port. Add a journey: the start page, the eligibility page, sign in, a journey
+  page with the nationality prefilled, sign out, the signed-out page, and a journey page refused without a session.
+- [ ] Smoke: the deployed smoke has no citizen to sign in as, so `@smoke` checks the start page answers 200 and that
+  `/journeytype` without a session redirects to IDAM's `/o/authorize` with `client_id=deed-poll-web`. Update
+  `docs/PIPELINES.md`.
+- [ ] Conformance: the captured MoJ service is anonymous. Give the harness a `signIn()` step so the journey suites
+  still reach their pages, and record the start page, `/eligibility` and the header link as expected differences in
+  `docs/conformance.md` rather than chase the parity score.
+- [ ] Update `CLAUDE.md` (decisions 2 and 3, decision 8 above), `docs/ARCHITECTURE.md` ("the citizen is anonymous")
+  and `docs/DEPLOYMENT.md` (the secret, the variables, the order). Link ADR-0011 and ADR-0012.
 - [ ] Record final `yarn lint`, `yarn test`, `yarn build` and `yarn test:e2e` against Task 0.
 
 ## Not in this plan
 
 - Anything in deed-poll-api (phase 2), saving answers (phase 2), the dashboard (phase 3) and timings (phase 4).
-- Prod: web isn't deployed there yet. The prod IDAM client and its `www` host come with web's prod deployment.
+- Prod: web isn't deployed there yet. The prod IDAM client changes (decision 11) and its `www` host come with web's
+  prod deployment.
