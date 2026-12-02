@@ -259,24 +259,29 @@ Web: 664 tests (+26), the guarded store's five against a local Redis.
 
 ### Task 8: End to end, docs and measurements
 
-- [ ] Local IDAM: reuse the IDAM simulator deed-poll-admin's `docker-compose.yml` runs (`rse-idam-simulator:local`,
-  port 5556), rather than a second one, which would collide with it in the shared devcontainer as web's Redis already
-  does (`CLAUDE.md`, "Core Development Commands"). Check the simulator accepts web's client and redirect, and seed a
-  citizen user for it. Document both in README.
-- [ ] e2e: every journey spec signs in first, **per test or per spec file**, not with one shared storage state (the
-  journeys drive one shared mock and a shared session would leak between them). Web's api mock and admin's both use
-  port 3200: give web's e2e run its own port. Add a journey: the start page, the eligibility page, sign in, a journey
-  page with the nationality prefilled, sign out, the signed-out page, and a journey page refused without a session.
-- [ ] Smoke: the deployed smoke has no citizen to sign in as, so `@smoke` checks the start page answers 200 and that
-  `/journeytype` without a session redirects to IDAM's `/o/authorize` with `client_id=deed-poll-web`, and `/`
-  answers 302 to `/eligibility`. Update
-  `docs/PIPELINES.md`.
-- [ ] Conformance: the captured MoJ service is anonymous. Give the harness a `signIn()` step so the journey suites
-  still reach their pages, and record the start page, `/eligibility` and the header link as expected differences in
-  `docs/conformance.md` rather than chase the parity score.
-- [ ] Update `CLAUDE.md` (decisions 2 and 3, decision 8 above), `docs/ARCHITECTURE.md` ("the citizen is anonymous")
-  and `docs/DEPLOYMENT.md` (the secret, the variables, the order). Link ADR-0011 and ADR-0012.
-- [ ] Record final `yarn lint`, `yarn test`, `yarn build` and `yarn test:e2e` against Task 0.
+- [x] Local IDAM: deed-poll-admin's simulator (`deed-poll-idam`, `rse-idam-simulator:local`, 5556), which accepts
+  web's client and redirect and returns `uid` from userinfo. It advertises `endSession` but answers 404, as admin's
+  `sign-out.spec.ts` records, so the e2e checks the redirect to it. README documents both.
+- [x] e2e: `e2e-tests/tests/deed-poll/sign-in.ts` signs in per test through `/eligibility` and the simulator's form;
+  `e2e-tests/global-setup.ts` seeds the citizen. `walkToCheckAnswers`, the journey spec, the Welsh spec and the
+  homepage spec sign in or expect `/eligibility`. New `sign-in.spec.ts`: the eligibility check with its error and
+  warning, sign-in, the prefill, sign-out and the refusal afterwards. `/start-again` now keeps a signed-in
+  citizen signed in and clears only the journey, since "Sign out" is how a shared machine is left. **Not done:**
+  web's mock and admin's both default to port 3200; the e2e reuses whatever is listening there.
+- [x] Smoke: `/` answers 302 to `/eligibility`, and `/journeytype` without a session goes to `/login` and then IDAM's
+  `/o/authorize` with `client_id=deed-poll-web`. `docs/PIPELINES.md` updated.
+- [x] Conformance: the harness client signs in through the simulator when the gate sends it to `/login`, and the a11y
+  suite signs in before each page when pointed at the app; fixture mode is untouched. Results against
+  `origin/master` `ff6ccdf` in `docs/conformance.md`.
+- [x] `CLAUDE.md` decisions 2 and 3, `docs/ARCHITECTURE.md` and `docs/DEPLOYMENT.md` updated, linking ADR-0011 and
+  ADR-0012.
+- [x] Final results, below.
+
+**Final, 2026-12-02, against Task 0:** `yarn lint` exit 0 (was 0); `yarn build` exit 0 (was 0); `yarn test`
+`14 successful, 14 total` (was 14). Web 687 tests (was 563), the guarded store's five against a local Redis;
+libraries unchanged. `yarn test:e2e --workers=1`: 23 passed. Conformance against `origin/master` `ff6ccdf`:
+integrity 29/29 both; parity 64/136 both, the same failures; improvements 19/29 both, the same failures; a11y 14
+passed, 11 failed, 1 skipped both, the same failures (`docs/conformance.md`).
 
 ## Not in this plan
 

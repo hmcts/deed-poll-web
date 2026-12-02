@@ -130,7 +130,8 @@ hand instead, as [`docs/PIPELINES.md`](docs/PIPELINES.md) describes.
 
 | Service | URL | Description |
 |---------|-----|-------------|
-| Web Application | http://localhost:3000 | The deed-poll service. Journey starts at `/journeytype` |
+| Web Application | http://localhost:3000 | The deed-poll service. `/` goes to the eligibility check, then sign-in, then `/journeytype` |
+| IDAM simulator | http://localhost:5556 | Citizen sign-in. Not started here: it is deed-poll-admin's `deed-poll-idam` container (`rse-idam-simulator:local`), so one simulator serves both apps in the shared devcontainer. `docker start deed-poll-idam`, then sign in as `citizen@example.com` / `Pa55word11`, which `yarn test:e2e` seeds (`e2e-tests/global-setup.ts`). The simulator has no end-session handler, so signing out locally ends on its 404 after the session has already ended here |
 | deed-poll-api mock | http://localhost:3200 | In-memory implementation of `libs/deed-poll-api-client/openapi.yaml`. Started by `yarn dev`, or on its own with `yarn mock:api` |
 | Conformance fixtures | http://localhost:3100 | Serves the captured pages. Started with `yarn fixtures` |
 

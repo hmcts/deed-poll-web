@@ -3,7 +3,8 @@
 `deed-poll-web` is the public-facing **"Change your name by deed poll"** service: an Express 5 +
 Nunjucks server-rendered application on the GOV.UK Design System, deployed to AKS as a single component.
 
-It is a **frontend calling an API**. It holds no database, and the citizen is anonymous. Everything an
+It is a **frontend calling an API**. It holds no database, and the citizen signs in with HMCTS IDAM (ADR-0011,
+`docs/plans/20261201-citizen-sign-in.md`). Everything an
 applicant enters lives in the session until they submit, at which point it goes to `deed-poll-api` through
 one adapter. See [`../CLAUDE.md`](../CLAUDE.md) for the architecture decisions and
 [`conformance.md`](conformance.md) for how the rebuild is measured against the captured spec.
@@ -14,7 +15,7 @@ one adapter. See [`../CLAUDE.md`](../CLAUDE.md) for the architecture decisions a
 ┌──────────────────────────────────────────────────────────────────┐
 │                          Citizen's browser                       │
 └──────────────────────────────┬───────────────────────────────────┘
-                               │ HTTPS, no login
+                               │ HTTPS, signed in with IDAM
 ┌──────────────────────────────┴───────────────────────────────────┐
 │  deed-poll-web  (this repo — one image, one chart, port 3000)     │
 │                                                                   │
@@ -177,8 +178,14 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
 
 ## Security posture
 
-- **No login, so no authorisation model.** An application is reachable only through the session that
-  created it, which is why the session boundary is the security boundary. Application ids from the API must
+- **Sign-in, and a session that ends at IDAM too.** Citizens sign in with IDAM (authorization code with PKCE,
+  `src/auth/`); every journey and payment page is behind an allowlist gate (`src/auth/require-citizen.ts`).
+  The session ends after 24 idle minutes, 8 hours or the token's expiry, decided from its own timestamps
+  (`src/auth/session-lifetime.ts`), and ending it here ends it at IDAM (ADR-0012). The store is
+  deed-poll-admin's guarded one, so a request in flight cannot write a session back after it ended. The
+  deployed cookie is `__Host-connect.sid`. **Phase 1 holds answers in the session still**, so until phase 2
+  moves them to `deed-poll-api`, owned by the IDAM `uid`, the session boundary remains the boundary for
+  answers. Application ids from the API must
   be unguessable — the contract says so — because `GET /applications/{id}` returns personal data.
 - **CSRF**: a session-backed synchroniser token, `src/security/csrf.ts`.
 - **CSP**: Helmet with nonces, and `form-action` naming the card page's origin — without which the browser

@@ -26,6 +26,20 @@ describe("start-again", () => {
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
   });
+
+  it("should keep a signed-in citizen signed in, and clear only the journey", async () => {
+    const { req, res, redirect, destroy, session } = context({ answers: { ajnewname_text_1: "Ada" }, visited: [] });
+    const save = vi.fn((callback: (error?: Error) => void) => callback());
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u" } }, save });
+
+    await POST(req, res, vi.fn());
+
+    expect(destroy).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalled();
+    expect(session.citizenSignIn).toEqual({ citizen: { uid: "u" } });
+    expect(session.deedPollJourney).toBeUndefined();
+    expect(redirect).toHaveBeenCalledWith(303, "/journeytype");
+  });
 });
 
 function context(journey: Record<string, unknown>, destroyError?: Error) {

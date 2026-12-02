@@ -20,13 +20,21 @@ measured.
    (`libs/deed-poll-journey`) until submission; sessions themselves live in Redis. All persistence, fee
    resolution and payment state belong to `deed-poll-api`. There is no ORM schema, no database connection
    string and no database secret in the chart — do not add one, and do not add a persistence layer here.
-2. **`deed-poll-api` does not exist yet.** The contract is defined here in
+2. **`deed-poll-api` is deployed, but has no citizen operations yet** (its `/citizen/**` chain admits only
+   this service's S2S token; phase 2 of the citizen plans adds the first operations and the citizen's own IDAM
+   bearer). Until then the contract is defined here in
    `libs/deed-poll-api-client/openapi.yaml` and consumed through **one** adapter,
    `libs/deed-poll-api-client/src/api/client.ts`. Nothing above the adapter may know the API exists:
    `wire.ts` (the snake_case wire shape) and `src/mock/` are deliberately not exported from the package
    index. The adapter returns `ApiResult<T>`, a discriminated union, and **never throws** on a failed
    call — a rejected or unreachable API is an ordinary journey state a page renders as copy.
-3. **The citizen is anonymous.** No login.
+3. **Citizens sign in with HMCTS IDAM** (ADR-0011 and ADR-0012 in deed-poll-documentation, replacing "the
+   citizen is anonymous"; plan `docs/plans/20261201-citizen-sign-in.md`). Client `deed-poll-web`, the shared
+   `citizen` role (logged if missing, never required), nothing from Access Management. Every journey and payment
+   page needs a signed-in citizen (`src/auth/require-citizen.ts`, an allowlist: a page is gated unless it is
+   listed); `/`, the eligibility check, the footer pages, cookies and the sign-in and sign-out pages are public.
+   A session ends after 24 idle minutes, 8 hours, or when the access token expires, and ending it here ends it at
+   IDAM too. There is no token refresh.
 4. **`deed-poll-api` owns Fees & Pay.** This app redirects to `next_url` and asks the API for status on
    return. No Fees & Pay or GOV.UK Pay credentials, no fee code or amount anywhere in this repo. This
    says nothing about authenticating this app **to** `deed-poll-api`, which `openapi.yaml` requires and
@@ -45,6 +53,9 @@ yarn dev                        # Start all services concurrently. Starts with `
                                 #   yarn build:web:dev
                                 #   yarn mock:api &
                                 #   REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false tsx src/server.ts
+                                # Sign-in needs deed-poll-admin's IDAM simulator (`deed-poll-idam`, :5556):
+                                # `docker start deed-poll-idam`. `yarn test:e2e` seeds its citizen
+                                # (citizen@example.com / Pa55word11) in `e2e-tests/global-setup.ts`
 
 # Testing
 yarn test                       # Run all tests across workspaces
