@@ -11,7 +11,7 @@ rather than reproducing them. Progress against the spec is measured by a conform
 judgement — see [`docs/conformance.md`](docs/conformance.md).
 
 **It holds no database.** Journey answers live in the session until submission; persistence, fee
-resolution and payment state belong to `deed-poll-api`, which **does not exist yet**. The contract is
+resolution and payment state belong to `deed-poll-api`, which is deployed but has no citizen operations yet. The contract is
 defined here in [`libs/deed-poll-api-client/openapi.yaml`](libs/deed-poll-api-client/openapi.yaml) and an
 in-memory mock stands in for it locally and in tests.
 
@@ -77,6 +77,7 @@ deed-poll-web/
 │   ├── api/                    # deed-poll-api configuration (base URL, timeout)
 │   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
 │   ├── payment/                # Fee, payment hand-over, status and destination
+│   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
 │   ├── security/               # CSRF, session, rate limit, multipart parsing
 │   ├── submission/             # Create + submit the application, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite

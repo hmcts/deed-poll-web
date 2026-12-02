@@ -129,7 +129,7 @@ AAT's vault), and #1095 must have applied before anyone can sign in. Prod needs 
 test-user grants removed. Front Door's WAF cookie exclusion must name `__Host-connect.sid`
 (azure-platform-terraform#3323).
 
-`web-s2s-secret` is the fourth as of 2026-09-21, and it is the only one this product does not originate.
+`web-s2s-secret` is the only one of the five this product does not originate.
 `service-auth-provider-api` validates a one-time password derived from a shared secret that lives in the
 platform's own `s2s-{env}` vault, written there by whoever registers the microservice
 ([`service-auth-provider-app#1140`](https://github.com/hmcts/service-auth-provider-app/pull/1140)). The pods

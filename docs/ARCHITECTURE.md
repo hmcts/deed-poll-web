@@ -57,6 +57,7 @@ deed-poll-web/
 │   ├── api/                    # deed-poll-api configuration (base URL, timeout)
 │   ├── journey/                # Express glue for journey pages
 │   ├── payment/                # fee, hand-over, status, destination
+│   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
 │   ├── security/               # CSRF, session, rate limit, multipart parsing
 │   ├── submission/             # create + submit, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles
@@ -130,14 +131,14 @@ Two properties of the adapter shape everything that consumes it:
 - **It is the only thing that knows the API exists.** A page never constructs a URL, a header or a wire
   payload.
 
-`deed-poll-api` does not exist yet; `openapi.yaml` is the consumer's draft and needs agreeing with whoever
-implements it. Authenticating this app **to** that API is outstanding and tracked in
+`deed-poll-api` is deployed but has no citizen operations yet; `openapi.yaml` is the consumer's draft and needs
+agreeing with whoever implements them. Authenticating this app **to** that API is outstanding and tracked in
 [`external-dependencies.md`](external-dependencies.md) — a real credential, not an optional one.
 
 ## State: the session, and nothing else
 
-Answers live in an Express session backed by Redis (`@hmcts-cft/express-session-redis`), signed with
-`SESSION_SECRET`, on a 24-minute rolling timeout. Consequences worth stating:
+Answers live in an Express session backed by Redis (the guarded store in `src/auth/`), signed with
+`SESSION_SECRET`, ending after 24 idle minutes, 8 hours or the access token's expiry (see "Security posture" below). Consequences worth stating:
 
 - **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks.
 - **The session is serialised on every request.** Store answers, not derived views.

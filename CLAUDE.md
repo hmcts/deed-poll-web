@@ -95,6 +95,7 @@ deed-poll-web/
 │   ├── api/                    # deed-poll-api configuration (base URL, timeout)
 │   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
 │   ├── payment/                # Fee, payment hand-over, status and destination
+│   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
 │   ├── security/               # CSRF, session, rate limit, multipart parsing
 │   ├── submission/             # Create + submit the application, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite
