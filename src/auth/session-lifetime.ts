@@ -64,8 +64,9 @@ export function sessionLifetime(): RequestHandler {
       // Only the citizen's own navigation, or a form, may spend the timeout (Birch's review, finding 2). A favicon,
       // a prefetch or a late image would be redirected to IDAM's end-session without IDAM's cookie, so IDAM's
       // session would survive and the real navigation after it would be signed straight back in. Left for the next
-      // navigation instead, as deed-poll-admin does.
-      if (isBackgroundRequest(req)) return next();
+      // navigation instead, as deed-poll-admin does. Refused rather than passed on: the headers are the client's to
+      // set, and passing on would serve the expired session's pages to anyone who sends them.
+      if (isBackgroundRequest(req)) return res.sendStatus(401);
 
       // Back from GOV.UK Pay, which allows 90 minutes against our 24 (Steve, 2026-12-02; Birch's review, finding 3).
       // The session still ends here, but IDAM's is left alone and the citizen goes straight back through sign-in to

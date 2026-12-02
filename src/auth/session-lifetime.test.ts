@@ -113,7 +113,8 @@ describe("sessionLifetime", () => {
     await sessionLifetime()(req, res, next);
 
     expect(endSession).not.toHaveBeenCalled();
-    expect(next).toHaveBeenCalled();
+    expect(res.sendStatus).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
   });
 
   it.each(["/favicon.ico", "/assets/css/index.css", "/health/readiness"])("should never end a session on %s", async (path) => {
@@ -208,7 +209,7 @@ function lastSeen(req: Request): number {
 }
 
 function context(session: Record<string, unknown>, path = "/journeytype", method = "GET", headers: Record<string, string> = { "sec-fetch-mode": "navigate" }) {
-  const res = { redirect: vi.fn() };
+  const res = { redirect: vi.fn(), sendStatus: vi.fn() };
   const req = { path, method, session, get: (name: string) => headers[name.toLowerCase()] };
   return { req: req as unknown as Request, res: res as unknown as Response & typeof res, next: vi.fn() as NextFunction };
 }
