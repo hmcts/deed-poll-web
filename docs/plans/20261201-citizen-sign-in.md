@@ -207,18 +207,24 @@ them.
 
 ### Task 5: Session lifetime and the guarded store
 
-- [ ] Idle and absolute limits decided from the session's timestamps, the absolute limit capped by the token's `exp`,
-  and the store's TTL longer than the idle limit (decision 5). Tests for each limit, and that an expired token ends
-  the session.
-- [ ] A timeout ends the session here, then at IDAM, then shows `/session-timed-out`; with discovery failing, the
-  local end only (ADR-0012).
-- [ ] Port the guarded session store, with its tests: no request can recreate a record after it has been destroyed.
+- [x] Idle (24 minutes) and absolute (8 hours, `ABSOLUTE_TIMEOUT_HOURS`) limits decided from the session's
+  timestamps in `src/auth/session-lifetime.ts`, the absolute end never later than the token's `exp`. The store keeps a
+  signed-in record until just after that end (`sessionStoreTtl`), an anonymous one for 24 minutes as before, and
+  the cookie lasts the absolute limit, so a timed-out browser still sends it.
+- [x] A timeout ends the session here, then at IDAM, then shows `/session-timed-out`; with discovery failing, the
+  local end only (ADR-0012). `/session-timed-out` is added to #1095's post-logout addresses.
+- [x] The guarded session store (`src/auth/guarded-session-store.ts`), admin's without the refresh lease, under its
+  own key prefix `web-sess:`; its tests run against a real Redis and skip without one, as admin's do.
 
 ### Task 6: Sign-out
 
-- [ ] `POST /logout` (a GET renders a page whose one button posts, as admin's does): end the session here first, then
-  IDAM's end-session URL with `id_token_hint` and the post-logout URI, falling back to the public `/signed-out` page if
-  IDAM cannot be discovered. Add IDAM's issuer origin to the CSP's `form-action`.
+- [x] `GET /logout` shows a button that posts; `POST /logout` ends the session here, then sends the browser to
+  IDAM's end-session with `id_token_hint` and `/signed-out`, or straight to `/signed-out` if IDAM cannot be
+  discovered. IDAM's issuer origin is added to the CSP's `form-action`. `/logout`, `/signed-out` and
+  `/session-timed-out` are public.
+
+**After Tasks 5 and 6, 2026-12-02:** `yarn lint` exit 0; `yarn build` exit 0; `yarn test` `14 successful, 14 total`.
+Web: 664 tests (+26), the guarded store's five against a local Redis.
 
 ### Task 7: Pages, copy and the payment binding
 

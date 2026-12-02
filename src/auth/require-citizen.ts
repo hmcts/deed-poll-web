@@ -13,13 +13,17 @@ import { signedInCitizen } from "./citizen-session.js";
 /**
  * Reachable without signing in.
  *
- * `/` is the start of the service. `/login` and `/oauth2/callback` are the flow itself. The footer pages and
- * `/cookies` are statutory content a visitor must be able to read first.
+ * `/` is the start of the service. `/login` and `/oauth2/callback` are the flow itself. `/logout`, `/signed-out` and
+ * `/session-timed-out` are where a session that is ending, or has just ended, goes. The footer pages and `/cookies`
+ * are statutory content a visitor must be able to read first.
  */
 const PUBLIC_PATHS = new Set([
   "/",
   "/login",
   "/oauth2/callback",
+  "/logout",
+  "/signed-out",
+  "/session-timed-out",
   "/accessibility-statement",
   "/contact-us",
   "/privacy-policy",

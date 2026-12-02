@@ -134,6 +134,29 @@ export function callbackUrl(settings: IdamSettings, originalUrl: string): URL {
 }
 
 /**
+ * IDAM's end-session URL, or undefined when IDAM advertises none or cannot be discovered right now.
+ *
+ * Asked only after the session has ended here (ADR-0012), so a failure leaves the citizen signed out locally and sent
+ * to this service's own page rather than a 500 with the ending half done. The `id_token_hint` says which IDAM session
+ * to end; IDAM refuses a post-logout address not registered for the client (idam-access-config#1095).
+ */
+export async function endSessionUrl(settings: IdamSettings, idToken: string | undefined, postLogoutPath: string): Promise<string | undefined> {
+  try {
+    const metadata = (await idamConfiguration(settings)).serverMetadata();
+    if (!metadata.end_session_endpoint) return undefined;
+
+    const url = new URL(metadata.end_session_endpoint);
+    if (idToken) url.searchParams.set("id_token_hint", idToken);
+    url.searchParams.set("post_logout_redirect_uri", new URL(postLogoutPath, settings.redirectUri).href);
+    return url.href;
+  } catch {
+    // Fixed text: the error would carry IDAM's response.
+    console.warn("IDAM end-session address unavailable; the session was ended locally only");
+    return undefined;
+  }
+}
+
+/**
  * What of an IDAM failure is safe to log: its kind, IDAM's error code and the HTTP status.
  *
  * Never the error object: `openid-client`'s errors carry IDAM's whole response, and console output is collected

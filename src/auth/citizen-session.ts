@@ -57,6 +57,25 @@ export function signIn(req: Request, citizen: SignedInCitizen): Promise<void> {
   });
 }
 
+/** Record activity. Only the timestamp changes, so the idle limit runs from the last page the citizen asked for. */
+export function touchLastSeen(session: Session, now: number): void {
+  const store = session as CitizenSession;
+  const citizen = store[SESSION_KEY]?.citizen;
+  if (citizen) store[SESSION_KEY] = { ...store[SESSION_KEY], citizen: { ...citizen, lastSeenAt: now } };
+}
+
+/**
+ * End the session here, answering the ID token IDAM's end-session needs. Destroyed rather than emptied, so the guarded
+ * store refuses any request still in flight that would write it back (E01).
+ */
+export function endSession(req: Request): Promise<string | undefined> {
+  const idToken = signedInCitizen(req.session)?.idToken;
+
+  return new Promise((resolve, reject) => {
+    req.session.destroy((error) => (error ? reject(error) : resolve(idToken)));
+  });
+}
+
 /** What is kept of a signed-in citizen. Roles are not: nothing here decides anything from them (decision 2). */
 export interface SessionCitizen {
   /** IDAM's user id, which phase 2's api owns applications by. Never logged. */

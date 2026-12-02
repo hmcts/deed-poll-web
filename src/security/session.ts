@@ -14,10 +14,18 @@ import type { SessionOptions } from "express-session";
  *
  * Rolling, so the clock is measured from the last request rather than from sign-in: an applicant
  * working steadily through 25 pages is never timed out mid-journey, and one who walks away loses their
- * answers 24 minutes later. The same number is the Redis TTL without being written down twice —
- * `connect-redis` derives the record's expiry from `cookie.expires` whenever the cookie has a `maxAge`.
+ * answers 24 minutes later. For a visitor not signed in it is also the store's TTL; a signed-in record is kept to the
+ * absolute limit instead, and `auth/session-lifetime.ts` ends it after 24 idle minutes (`sessionStoreTtl`).
  */
 export const IDLE_TIMEOUT_MINUTES = 24;
+
+/**
+ * The longest a sign-in lasts however active the citizen (plan `docs/plans/20261201-citizen-sign-in.md`, decision 5),
+ * and so the cookie's lifetime. Since sign-in, the idle limit is decided from the session's own timestamps by
+ * `auth/session-lifetime.ts`, not by the cookie or the record expiring: a session that simply vanished after 24 idle
+ * minutes could not be ended at IDAM (ADR-0012). The token's expiry usually comes sooner.
+ */
+export const ABSOLUTE_TIMEOUT_HOURS = 8;
 
 /**
  * Secrets that are published in this repository, so a deployment that reaches production still
@@ -61,7 +69,7 @@ export function sessionSettings(secret: string, isProduction = process.env.NODE_
       // `csrf.ts` is what actually enforces that, since `sameSite` is a browser courtesy.
       sameSite: "lax",
       path: "/",
-      maxAge: IDLE_TIMEOUT_MINUTES * 60 * 1000
+      maxAge: ABSOLUTE_TIMEOUT_HOURS * 60 * 60 * 1000
     }
   };
 }

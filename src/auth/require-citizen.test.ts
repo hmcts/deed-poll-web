@@ -10,7 +10,18 @@ import { isPublicPath, requireCitizen } from "./require-citizen.js";
 const PAGES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "../pages");
 
 /** The pages a visitor reaches without signing in, by decision 3. Anything else added under `pages/` is gated. */
-const EXPECTED_PUBLIC = ["/", "/accessibility-statement", "/contact-us", "/login", "/oauth2/callback", "/privacy-policy", "/terms-and-conditions"];
+const EXPECTED_PUBLIC = [
+  "/",
+  "/accessibility-statement",
+  "/contact-us",
+  "/login",
+  "/logout",
+  "/oauth2/callback",
+  "/privacy-policy",
+  "/session-timed-out",
+  "/signed-out",
+  "/terms-and-conditions"
+];
 
 describe("requireCitizen", () => {
   it("should send a visitor without a session to sign in, remembering the page", async () => {

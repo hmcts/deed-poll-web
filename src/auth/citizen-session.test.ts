@@ -1,7 +1,7 @@
 import type { Request } from "express";
 import type { Session } from "express-session";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { signedInCitizen, signIn, startFlow, takeFlow } from "./citizen-session.js";
+import { endSession, signedInCitizen, signIn, startFlow, takeFlow, touchLastSeen } from "./citizen-session.js";
 
 const FLOW = { codeVerifier: "v", state: "s", returnTo: "/journeytype" };
 const CITIZEN = { uid: "uid-1", roles: ["citizen"], accessToken: "a", idToken: "i", expiresAt: 2_000 };
@@ -55,6 +55,28 @@ describe("signIn", () => {
 
     await expect(signIn(req, CITIZEN)).rejects.toThrow("store down");
     expect(signedInCitizen(req.session)).toBeUndefined();
+  });
+});
+
+describe("touchLastSeen and endSession", () => {
+  it("should move only the activity time", async () => {
+    const req = fakeRequest({});
+    await signIn(req, CITIZEN);
+    const before = signedInCitizen(req.session);
+
+    touchLastSeen(req.session, 9_999);
+
+    expect(signedInCitizen(req.session)).toEqual({ ...before, lastSeenAt: 9_999 });
+  });
+
+  it("should destroy the session and hand back the ID token IDAM's end-session needs", async () => {
+    const req = fakeRequest({});
+    await signIn(req, CITIZEN);
+    const destroy = vi.fn((callback: (error?: Error) => void) => callback());
+    Object.defineProperty(req.session, "destroy", { value: destroy });
+
+    await expect(endSession(req)).resolves.toBe("i");
+    expect(destroy).toHaveBeenCalled();
   });
 });
 

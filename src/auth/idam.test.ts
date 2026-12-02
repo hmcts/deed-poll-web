@@ -7,7 +7,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import * as client from "openid-client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { beginLogin, callbackUrl, completeLogin, describeIdamError, idamConfiguration, resetIdamDiscovery } from "./idam.js";
+import { beginLogin, callbackUrl, completeLogin, describeIdamError, endSessionUrl, idamConfiguration, resetIdamDiscovery } from "./idam.js";
 import type { IdamSettings } from "./idam-settings.js";
 
 vi.mock("openid-client", async (importOriginal) => ({
@@ -44,6 +44,7 @@ beforeAll(async () => {
         token_endpoint: `${base}/o/token`,
         userinfo_endpoint: `${base}/o/userinfo`,
         jwks_uri: `${base}/o/jwks`,
+        end_session_endpoint: `${base}/o/endSession`,
         response_types_supported: ["code"]
       })
     );
@@ -187,6 +188,24 @@ describe("completeLogin", () => {
 
     expect((await completeLogin(settings, FLOW, new URL(settings.redirectUri))).roles).toEqual(["citizen"]);
     expect((await completeLogin(settings, FLOW, new URL(settings.redirectUri))).roles).toEqual([]);
+  });
+});
+
+describe("endSessionUrl", () => {
+  it("should name the IDAM session to end and the registered page to come back to", async () => {
+    const url = new URL((await endSessionUrl(settings, "id-token", "/signed-out")) ?? "");
+
+    expect(url.pathname).toBe("/o/endSession");
+    expect(url.searchParams.get("id_token_hint")).toBe("id-token");
+    expect(url.searchParams.get("post_logout_redirect_uri")).toBe("http://localhost:3000/signed-out");
+  });
+
+  it("should answer nothing, rather than throw, when IDAM cannot be discovered", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    discoveryFails = true;
+
+    await expect(endSessionUrl(settings, "id-token", "/signed-out")).resolves.toBeUndefined();
+    warn.mockRestore();
   });
 });
 
