@@ -242,9 +242,14 @@ The production audit currently has four explicitly recorded deprecation notices 
 `yarn-audit-known-issues`: `@opentelemetry/propagator-jaeger`,
 `@opentelemetry/sdk-trace-base`, `@opentelemetry/sdk-trace-node`, and
 `@opentelemetry/sdk-trace-web`. These are inherited through the Azure/Application
-Insights dependency tree. They are package deprecations, not security advisories;
-no CVE or GHSA entry is suppressed. The current Azure packages still depend on
+Insights dependency tree. They are package deprecations, not security advisories. The current Azure packages still depend on
 these APIs, so replacing their trace SDKs independently is not a safe migration.
+
+Eighteen `tar` advisories (npm 1251052 and 1251100–1251118, published 2026-12-01) are accepted by exact ID in
+`.yarnrc.yml` (`npmAuditIgnoreAdvisories`), with the reason beside them, as deed-poll-admin#435 accepted the same
+ones. `tar` 7 is reached only through `node-gyp` under development tools (sass, chokidar, tsx, vite), so the
+production image installs none of it, and every fix is in `tar` 8, which `node-gyp` 11 does not accept. A further
+advisory still fails the audit.
 
 Review these entries whenever Application Insights or Azure telemetry is updated,
 and remove them when the upstream dependency tree stops producing the notices.
