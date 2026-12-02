@@ -1,0 +1,72 @@
+/**
+ * Where IDAM sends the browser back with an authorization code.
+ *
+ * The `state` and PKCE checks happen inside `completeLogin`, against values from this session, so a code obtained
+ * in another browser cannot be redeemed here. Ported from deed-poll-admin's `src/pages/oauth2/callback.ts`, without
+ * its staff access check: a citizen needs no role (plan decision 2).
+ */
+import type { Request, Response } from "express";
+import { signIn, takeFlow } from "../../auth/citizen-session.js";
+import { callbackUrl, completeLogin, describeIdamError } from "../../auth/idam.js";
+import { readIdamSettings } from "../../auth/idam-settings.js";
+import { safeReturnTo } from "../../auth/return-to.js";
+import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
+
+const CITIZEN_ROLE = "citizen";
+
+const en = {
+  title: "There is a problem signing you in",
+  cancelled: "Signing in was cancelled.",
+  failed: "We could not sign you in. This can happen if you used the back button or signed in from an old link.",
+  action: "Try signing in again"
+};
+const cy = { ...en };
+assertMirroredCopy("sign-in-failed", { en, cy });
+
+export const GET = async (req: Request, res: Response) => {
+  const flow = takeFlow(req.session);
+
+  // A bookmarked callback, a replayed code, or a session that expired while the citizen was at IDAM. All are put
+  // right by signing in again, so they start again rather than showing an error (Birch's review).
+  if (!flow) return res.redirect("/login");
+
+  // A second tab, or the back button, started a newer sign-in: this code belongs to a flow this session no longer
+  // holds. Starting again takes the citizen where they were going, and IDAM usually signs them straight back in.
+  if (typeof req.query.error !== "string" && req.query.state !== flow.state) {
+    return res.redirect(`/login?returnTo=${encodeURIComponent(flow.returnTo)}`);
+  }
+
+  const copy = localeCopy({ en, cy }, res);
+
+  // IDAM reports a refusal by redirecting here with `?error=`. Only a fixed sentence is shown and logged:
+  // the query's own text is whatever the link that started the flow put there.
+  if (typeof req.query.error === "string") {
+    console.warn("IDAM sign-in returned an error");
+    const reason = req.query.error === "access_denied" ? copy.cancelled : copy.failed;
+    return res.status(403).render("sign-in-failed", { ...copy, reason, loginPath: loginPath(flow.returnTo) });
+  }
+
+  const settings = readIdamSettings();
+  let citizen: Awaited<ReturnType<typeof completeLogin>>;
+  try {
+    citizen = await completeLogin(settings, flow, callbackUrl(settings, req.originalUrl));
+  } catch (error) {
+    // Logged, because only the log tells a forged state from an outage or a wrong client secret.
+    console.error("IDAM authorization code exchange failed:", describeIdamError(error));
+    return res.status(403).render("sign-in-failed", { ...copy, reason: copy.failed, loginPath: loginPath(flow.returnTo) });
+  }
+
+  // Logged, not refused (decision 2): the api's ownership check is what protects an application. Fixed text, so
+  // nothing identifies the user.
+  if (!citizen.roles.includes(CITIZEN_ROLE)) console.warn("A user without the citizen role signed in");
+
+  await signIn(req, citizen);
+
+  // Checked again although `/login` checked it before storing it: this sink should not depend on every writer of
+  // the flow remembering to.
+  res.redirect(safeReturnTo(flow.returnTo));
+};
+
+function loginPath(returnTo: string): string {
+  return `/login?returnTo=${encodeURIComponent(safeReturnTo(returnTo))}`;
+}

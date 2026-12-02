@@ -1,0 +1,74 @@
+/**
+ * The signed-in citizen, and the sign-in flow in progress, as held in the session.
+ *
+ * Under one key, as the journey keeps `deedPollJourney`, so nothing else in the session can be mistaken for a
+ * sign-in. Tokens stay server-side here and never reach a cookie (plan decision 5).
+ */
+import type { Request } from "express";
+import type { Session } from "express-session";
+import type { AuthFlowState, SignedInCitizen } from "./idam.js";
+
+const SESSION_KEY = "citizenSignIn";
+
+export function startFlow(session: Session, flow: AuthFlowState): void {
+  const store = session as CitizenSession;
+  store[SESSION_KEY] = { ...store[SESSION_KEY], flow };
+}
+
+/** The flow in progress, removed as it is read, so a callback URL can be redeemed once. */
+export function takeFlow(session: Session): AuthFlowState | undefined {
+  const store = session as CitizenSession;
+  const flow = store[SESSION_KEY]?.flow;
+  if (flow) store[SESSION_KEY] = { ...store[SESSION_KEY], flow: undefined };
+  return flow;
+}
+
+export function signedInCitizen(session: Session | undefined): SessionCitizen | undefined {
+  return (session as CitizenSession | undefined)?.[SESSION_KEY]?.citizen;
+}
+
+/**
+ * Sign the citizen in on a new, empty session.
+ *
+ * **Nothing from before sign-in is carried across** (plan decision 5, Birch's review). Web's existing
+ * `regenerateSession` carries everything, which is right after submission and wrong here: a session that existed
+ * before sign-in may have been planted, and whatever it held would become the citizen's. A new id also means a
+ * session id seen before sign-in is worth nothing after it.
+ *
+ * Saved before resolving, so the session is in the store before the redirect that follows reaches another pod.
+ */
+export function signIn(req: Request, citizen: SignedInCitizen): Promise<void> {
+  const now = Math.floor(Date.now() / 1000);
+  const record: SessionCitizen = {
+    uid: citizen.uid,
+    accessToken: citizen.accessToken,
+    idToken: citizen.idToken,
+    expiresAt: citizen.expiresAt,
+    authenticatedAt: now,
+    lastSeenAt: now
+  };
+
+  return new Promise((resolve, reject) => {
+    req.session.regenerate((error) => {
+      if (error) return reject(error);
+      (req.session as CitizenSession)[SESSION_KEY] = { citizen: record };
+      req.session.save((saveError) => (saveError ? reject(saveError) : resolve()));
+    });
+  });
+}
+
+/** What is kept of a signed-in citizen. Roles are not: nothing here decides anything from them (decision 2). */
+export interface SessionCitizen {
+  /** IDAM's user id, which phase 2's api owns applications by. Never logged. */
+  uid: string;
+  accessToken: string;
+  idToken?: string;
+  /** Unix seconds. The session ends when the access token does. */
+  expiresAt: number;
+  authenticatedAt: number;
+  lastSeenAt: number;
+}
+
+interface CitizenSession extends Session {
+  [SESSION_KEY]?: { flow?: AuthFlowState; citizen?: SessionCitizen };
+}

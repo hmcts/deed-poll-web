@@ -8,6 +8,7 @@ import cookieParser from "cookie-parser";
 import type { Express } from "express";
 import express from "express";
 import { createClient } from "redis";
+import { requireCitizen } from "./auth/require-citizen.js";
 import { assertDeployedConfiguration } from "./deployed-configuration.js";
 import { paymentRedirectOrigins } from "./payment/payment-origins.js";
 import { csrfProtection } from "./security/csrf.js";
@@ -101,6 +102,10 @@ export async function createApp(): Promise<Express> {
   // not depend on a session — nor be counted against the limit of whatever address the probe comes from.
   app.use(rateLimitPosts());
   app.use(rateLimitPageViews());
+  // After the rate limiters, so sign-in attempts are limited too, and before the multipart parser, so nobody
+  // without a session can make this pod parse an upload (plan `docs/plans/20261201-citizen-sign-in.md`,
+  // decision 3).
+  app.use(requireCitizen());
   app.use(parseMultipart());
   app.use(csrfProtection());
 

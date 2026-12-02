@@ -190,12 +190,20 @@ deed-poll-infra#52 has applied there (decision 9); preview mounts AAT's.
 
 ### Task 4: Sign-in, callback and the gate
 
-- [ ] Port `idam.ts` (discovery, cooldown), `/login`, `/oauth2/callback` and `return-to.ts` (decision 4), with tests:
-  the restart on a missing or mismatched `state`, and `ui_locales`.
-- [ ] The callback fetches `/o/userinfo`, starts an empty session (decision 5) and stores
-  `{ accessToken, idToken, uid, roles, authenticatedAt, lastSeenAt }`. Log a missing `citizen` role (decision 2).
-- [ ] The allowlist gate (decision 3): public paths listed once, everything else needs a signed-in citizen.
-  `app.test.ts` reads the journey's page registry and proves every journey page, and `/payment-return`, is covered.
+- [x] Port `idam.ts` (discovery, cooldown), `/login`, `/oauth2/callback` and `return-to.ts` (decision 4), with tests:
+  the restart on a missing or mismatched `state`, and `ui_locales`. PKCE and `state`, as admin; no nonce, which
+  admin does not send either.
+- [x] The callback fetches `/o/userinfo`, starts an empty session (decision 5, `src/auth/citizen-session.ts`) and
+  stores `{ uid, accessToken, idToken, expiresAt, authenticatedAt, lastSeenAt }`. Roles are read only to log a
+  missing `citizen` role (decision 2), and not kept.
+- [x] The allowlist gate (decision 3, `src/auth/require-citizen.ts`), mounted after the rate limiters and before the
+  multipart parser. A GET without a session goes to `/login` with its `returnTo`; anything else gets a 303 to
+  `/login`. `require-citizen.test.ts` reads `src/pages` off the filesystem and the journey's page registry, and
+  proves only the pages decision 3 names are public. (Task 7 adds `/eligibility`, `/signed-out` and the rest.)
+
+**After Task 4, 2026-12-02:** `yarn lint` exit 0; `yarn build` exit 0; `yarn test` `14 successful, 14 total`. Web:
+638 tests (+57). The e2e journeys, the conformance harness and the deployed smoke now meet the gate; Task 8 fixes
+them.
 
 ### Task 5: Session lifetime and the guarded store
 
