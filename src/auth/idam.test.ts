@@ -162,6 +162,26 @@ describe("completeLogin", () => {
     });
   });
 
+  it("should read the expiry from the access token's exp when IDAM omits expires_in", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 11, 2, 9, 0, 0));
+    const exp = Date.UTC(2026, 11, 2, 9, 5, 0) / 1000;
+    const jwt = `h.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.s`;
+    mockTokens({ sub: "citizen@example.com", expiresIn: null, accessToken: jwt });
+    vi.mocked(client.fetchUserInfo).mockResolvedValue({ sub: "citizen@example.com", uid: "uid-123", roles: [] });
+
+    const citizen = await completeLogin(settings, FLOW, new URL(`${settings.redirectUri}?code=c&state=expected-state`));
+
+    expect(citizen.expiresAt).toBe(exp);
+  });
+
+  it("should refuse sign-in when neither expires_in nor the token's exp gives an expiry", async () => {
+    mockTokens({ sub: "citizen@example.com", expiresIn: null });
+    vi.mocked(client.fetchUserInfo).mockResolvedValue({ sub: "citizen@example.com", uid: "uid-123", roles: [] });
+
+    await expect(completeLogin(settings, FLOW, new URL(`${settings.redirectUri}?code=c&state=expected-state`))).rejects.toThrow("no access token expiry");
+  });
+
   it("should check the code against this session's state and PKCE verifier", async () => {
     mockTokens({ sub: "s" });
     vi.mocked(client.fetchUserInfo).mockResolvedValue({ sub: "s", uid: "uid-123" });
@@ -241,12 +261,20 @@ describe("describeIdamError", () => {
   });
 });
 
-function mockTokens({ sub, expiresIn }: { sub: string | undefined; expiresIn?: number }): void {
+function mockTokens({
+  sub,
+  expiresIn: expiresInput = 3600,
+  accessToken = "access-token"
+}: {
+  sub: string | undefined;
+  expiresIn?: number | null;
+  accessToken?: string;
+}): void {
   vi.mocked(client.authorizationCodeGrant).mockResolvedValue({
-    access_token: "access-token",
+    access_token: accessToken,
     id_token: "id-token",
     token_type: "bearer",
     claims: () => (sub === undefined ? undefined : { sub, iss: "i", aud: "a", iat: 0, exp: 0 }),
-    expiresIn: () => expiresIn
+    expiresIn: () => (expiresInput === null ? undefined : expiresInput)
   } as unknown as Awaited<ReturnType<typeof client.authorizationCodeGrant>>);
 }

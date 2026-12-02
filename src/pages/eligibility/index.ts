@@ -13,7 +13,7 @@ const en = {
   title: "Before you start",
   canUse:
     "You can use this service to apply to change a name by enrolled deed poll if the person whose name is changing is a British citizen, a British dependent territories citizen or a Commonwealth citizen.",
-  account: "You will need to sign in, or create an account, to make an application. You can save it and come back to it.",
+  account: "You will need to sign in, or create an account, to make an application.",
   legend: "What is the nationality of the person whose name is changing?",
   errorSummaryTitle: "There is a problem",
   errorMessage: "Select the nationality of the person whose name is changing",

@@ -15,9 +15,6 @@ import { IDAM_SCOPE, type IdamSettings } from "./idam-settings.js";
  */
 const DISCOVERY_RETRY_COOLDOWN_MS = 5_000;
 
-/** Used only when IDAM omits `expires_in`, which OIDC permits. */
-const ASSUMED_TOKEN_LIFETIME_SECONDS = 3600;
-
 /**
  * Marks the `state` of a sign-in that is itself a restart after a callback with no flow in this session, so a second
  * one is shown as a failure rather than restarted again (Birch's review, finding 5).
@@ -112,6 +109,9 @@ export async function completeLogin(settings: IdamSettings, flow: AuthFlowState,
     expectedState: flow.state
   });
 
+  // Measured from the token response, before the userinfo round trip, so the session never outlives the token.
+  const expiresAt = tokenExpiry(tokens.access_token, tokens.expiresIn());
+
   const subject = tokens.claims()?.sub;
   if (!subject) throw new Error("IDAM returned no ID token subject");
 
@@ -124,8 +124,25 @@ export async function completeLogin(settings: IdamSettings, flow: AuthFlowState,
     roles: Array.isArray(info.roles) ? info.roles.filter((role): role is string => typeof role === "string") : [],
     accessToken: tokens.access_token,
     idToken: tokens.id_token,
-    expiresAt: Math.floor(Date.now() / 1000) + (tokens.expiresIn() ?? ASSUMED_TOKEN_LIFETIME_SECONDS)
+    expiresAt
   };
+}
+
+/**
+ * When the access token expires, in epoch seconds: IDAM's `expires_in`, else the token's own `exp` (OIDC lets
+ * `expires_in` be omitted), else sign-in is refused, because a session must never outlive an access token whose expiry is unknown.
+ */
+function tokenExpiry(accessToken: string, expiresIn: number | undefined): number {
+  const now = Math.floor(Date.now() / 1000);
+  if (expiresIn !== undefined) return now + expiresIn;
+
+  try {
+    const payload = JSON.parse(Buffer.from(accessToken.split(".")[1] ?? "", "base64url").toString("utf8")) as { exp?: unknown };
+    if (typeof payload.exp === "number" && Number.isFinite(payload.exp)) return payload.exp;
+  } catch {
+    // Not a JWT: the access token is opaque.
+  }
+  throw new Error("IDAM gave no access token expiry");
 }
 
 /**
