@@ -123,7 +123,7 @@ command.
 - [x] `start-again.ts` deletes the draft (decision 7). `submit-application.ts` reuses the draft's id.
 
 ### Task 3: Resuming and saved-until
-- [ ] Decision 5 at the post-sign-in landing, and decision 6's line and page, with tests.
+- [x] Decision 5 at the post-sign-in landing, and decision 6's line and page, with tests.
 
 ### Task 4: Uploads and the privacy page
 - [ ] Decision 8: uploads stay as they are; add the upload-page sentence and record it in the docs.

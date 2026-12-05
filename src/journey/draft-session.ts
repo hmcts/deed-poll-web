@@ -12,6 +12,7 @@ import { fieldNames, getJourney, isSubmitted, type JourneyState, type PageDefini
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
+import { noteExpiry } from "./saved-until.js";
 
 /** Why a draft could not be read or saved, in terms a page has copy for. */
 export type DraftFailure = "session-over" | "gone" | "stale" | "too-many" | "too-large" | "unavailable";
@@ -40,6 +41,7 @@ export async function openDraft(req: Request, config: ApiConfig = apiConfig()): 
 
   hydrate(state, result.data);
   OPEN_REVISIONS.set(req, result.data.revision);
+  noteExpiry(req, result.data.expiresAt);
   return OK;
 }
 
@@ -73,6 +75,7 @@ export async function saveDraftPage(req: Request, page: PageDefinition, config: 
 
   state.applicationId = result.data.id;
   OPEN_REVISIONS.set(req, result.data.revision);
+  noteExpiry(req, result.data.expiresAt);
   return OK;
 }
 

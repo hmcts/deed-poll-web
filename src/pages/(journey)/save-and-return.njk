@@ -1,0 +1,13 @@
+{#
+  What a citizen is told when they choose "Save and come back later" (`journey/saved-until.ts`). Nothing here signs
+  them out: their answers were saved as they went.
+#}
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+  <p class="govuk-body">{{ savedUntil }}</p>
+  <p class="govuk-body">{{ comeBack }}</p>
+  {{ govukButton({ text: continueText, href: continuePath }) }}
+{% endblock %}

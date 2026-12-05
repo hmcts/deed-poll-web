@@ -2,7 +2,10 @@ import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { signIn } from "../../auth/citizen-session.js";
 import { completeLogin } from "../../auth/idam.js";
+import { resumeSavedApplication } from "../../journey/resume.js";
 import { GET } from "./callback.js";
+
+vi.mock("../../journey/resume.js");
 
 vi.mock("../../auth/idam.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../auth/idam.js")>()),
@@ -21,6 +24,7 @@ describe("GET /oauth2/callback", () => {
     vi.clearAllMocks();
     vi.mocked(completeLogin).mockResolvedValue(CITIZEN);
     vi.mocked(signIn).mockResolvedValue();
+    vi.mocked(resumeSavedApplication).mockResolvedValue(undefined);
   });
 
   it("should sign the citizen in and send them where they were going", async () => {
@@ -30,6 +34,25 @@ describe("GET /oauth2/callback", () => {
 
     expect(signIn).toHaveBeenCalledWith(req, CITIZEN);
     expect(res.redirect).toHaveBeenCalledWith("/journeytype");
+  });
+
+  it("should send a citizen who was only starting to their saved application", async () => {
+    vi.mocked(resumeSavedApplication).mockResolvedValue("/ajyourself");
+    const { req, res } = context({ code: "c", state: "expected" });
+
+    await GET(req, res);
+
+    expect(resumeSavedApplication).toHaveBeenCalledWith(req, "a");
+    expect(res.redirect).toHaveBeenCalledWith("/ajyourself");
+  });
+
+  it("should not look for a saved application when the citizen was heading for a particular page", async () => {
+    const { req, res } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/check-answers" });
+
+    await GET(req, res);
+
+    expect(resumeSavedApplication).not.toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith("/check-answers");
   });
 
   it("should start sign-in again when there is no flow in progress", async () => {
