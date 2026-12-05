@@ -30,6 +30,7 @@ const en = {
     }
   },
   quality: "We will only accept clear images of full pages. If you take a photograph, please make sure all four corners of each page are visible.",
+  returning: "If you leave and come back to your application, you will need to choose your files again. Your other answers are saved.",
   formatsHeading: "Document formats",
   formats: "Accepted: pdf (.pdf), images (.jpg, .jpeg, .png), MS Word (.doc, .docx)",
   namingHeading: "How to name documents",
@@ -58,6 +59,7 @@ const cy: typeof en = {
   },
   quality:
     "Dim ond delweddau clir o dudalennau cyfan y byddwn yn eu derbyn. Os ydych yn tynnu ffotograff, gwnewch yn siŵr bod pedair cornel pob tudalen yn weladwy.",
+  returning: "Os byddwch yn gadael ac yn dychwelyd at eich cais, bydd angen i chi ddewis eich ffeiliau eto. Mae eich atebion eraill wedi'u cadw.",
   formatsHeading: "Fformatau dogfennau",
   formats: "Yn cael eu derbyn: pdf (.pdf), delweddau (.jpg, .jpeg, .png), MS Word (.doc, .docx)",
   namingHeading: "Sut i enwi dogfennau",
@@ -198,6 +200,7 @@ function bodyCopy(copy: typeof en, state: JourneyState): Record<string, unknown>
     ...uploads,
     remainingText: copy.remaining(uploads.remaining),
     quality: copy.quality,
+    returning: copy.returning,
     formatsHeading: copy.formatsHeading,
     formats: copy.formats,
     namingHeading: copy.namingHeading,

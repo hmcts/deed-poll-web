@@ -126,8 +126,8 @@ command.
 - [x] Decision 5 at the post-sign-in landing, and decision 6's line and page, with tests.
 
 ### Task 4: Uploads and the privacy page
-- [ ] Decision 8: uploads stay as they are; add the upload-page sentence and record it in the docs.
-- [ ] Decision 10's privacy copy, with its test updated.
+- [x] Decision 8: uploads stay as they are; add the upload-page sentence and record it in the docs.
+- [x] Decision 10's privacy copy, with its test updated.
 
 ### Task 5: e2e, conformance and docs
 - [ ] e2e: start, answer three pages, sign out, sign in again, land on the next unanswered page with the answers

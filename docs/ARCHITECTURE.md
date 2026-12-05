@@ -193,7 +193,7 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   silently refuses the hand-over from `POST /pay`. The strict policy applies in `dev:nowatch` too, so the
   e2e suite runs under it.
 - **Rate limiting**: `src/security/rate-limit.ts`.
-- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits.
+- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return.
 - **Applicant data never leaves the session, the API call and Redis.** It is not logged, and
   `__conformance/` returns no `state.answers` and 404s under `NODE_ENV=production`.
 
