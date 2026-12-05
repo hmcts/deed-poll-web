@@ -2,15 +2,22 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getPropertiesVolumeSecrets, hc, healthcheck, monitoringMiddleware } from "@hmcts-cft/cloud-native-platform";
 import { configureCookieManager, configureGovuk, configureHelmet, configureNonce, errorHandler, notFoundHandler } from "@hmcts-cft/express-govuk-starter";
-import { expressSessionRedis } from "@hmcts-cft/express-session-redis";
 import { createSimpleRouter } from "@hmcts-cft/simple-router";
 import cookieParser from "cookie-parser";
 import type { Express } from "express";
 import express from "express";
+import session from "express-session";
 import { createClient } from "redis";
+import { GuardedSessionStore } from "./auth/guarded-session-store.js";
+import { readIdamSettings } from "./auth/idam-settings.js";
+import { requireCitizen } from "./auth/require-citizen.js";
+import { serviceNavigation } from "./auth/service-navigation.js";
+import { sessionLifetime, sessionStoreTtl } from "./auth/session-lifetime.js";
+import { sessionWriteRefusals } from "./auth/session-write-refusals.js";
 import { assertDeployedConfiguration } from "./deployed-configuration.js";
 import { paymentRedirectOrigins } from "./payment/payment-origins.js";
 import { csrfProtection } from "./security/csrf.js";
+import { noStore } from "./security/no-store.js";
 import { parseMultipart } from "./security/parse-multipart.js";
 import { rateLimitPageViews, rateLimitPosts } from "./security/rate-limit.js";
 import { sessionSettings } from "./security/session.js";
@@ -18,6 +25,7 @@ import { sessionSettings } from "./security/session.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const chartPath = path.join(__dirname, "../charts/deed-poll-web/values.yaml");
+const SESSION_KEY_PREFIX = "web-sess:";
 const isDev = process.env.NODE_ENV !== "production" && process.env.VITE_MIDDLEWARE !== "false";
 
 export async function createApp(): Promise<Express> {
@@ -39,6 +47,7 @@ export async function createApp(): Promise<Express> {
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
   app.use(monitoringMiddleware(config.get("applicationInsights")));
+  app.use(noStore());
   app.use(configureNonce());
   // The card page is on another origin and is reached by a redirect from a POST, so it has to be named
   // in `form-action` or the browser refuses the hand-over — see `payment/payment-origins.ts`.
@@ -47,8 +56,20 @@ export async function createApp(): Promise<Express> {
   // "NODE_ENV is not production". The only relaxation in the policy exists for Vite's injected `<style>`
   // elements, so keying it this way means `yarn dev:nowatch` — and so the end-to-end suite — runs under
   // the same strict CSP a deployed environment does, in a real browser.
-  app.use(configureHelmet({ formActionSources: paymentRedirectOrigins(), isDevelopment: isDev }));
-  app.use(expressSessionRedis({ redisConnection, sessionOptions: sessionSettings(config.get("session.secret")) }));
+  // IDAM's origin as well as the payment provider's: signing out, and a timed-out form, end with a redirect to IDAM's
+  // end-session address, and `form-action` governs where a form's redirects may go.
+  app.use(configureHelmet({ formActionSources: [...paymentRedirectOrigins(), new URL(readIdamSettings().issuerUrl).origin], isDevelopment: isDev }));
+  // The guarded store (deed-poll-admin's E01 fix), so a request still in flight cannot write a session back after it
+  // was signed out or timed out. Its own key prefix: the records are hashes, not `connect-redis`'s strings, and a
+  // pod of either version reading the other's would fail rather than start a fresh session.
+  app.use(
+    session({
+      ...sessionSettings(config.get("session.secret")),
+      store: new GuardedSessionStore({ client: redisConnection, prefix: SESSION_KEY_PREFIX, ttl: sessionStoreTtl })
+    })
+  );
+  app.use(sessionWriteRefusals());
+  app.use(sessionLifetime());
   // Redis is a readiness check and deliberately not a liveness one. Now that the middleware answers 503
   // rather than 200 for a DOWN result, a check on `checks` reaches the liveness probe too — and a cache
   // blip would then restart a process that is perfectly alive, instead of taking it out of the load
@@ -101,12 +122,17 @@ export async function createApp(): Promise<Express> {
   // not depend on a session — nor be counted against the limit of whatever address the probe comes from.
   app.use(rateLimitPosts());
   app.use(rateLimitPageViews());
+  // After the rate limiters, so sign-in attempts are limited too, and before the multipart parser, so nobody
+  // without a session can make this pod parse an upload (plan `docs/plans/20261201-citizen-sign-in.md`,
+  // decision 3).
+  app.use(requireCitizen());
+  app.use(serviceNavigation());
   app.use(parseMultipart());
   app.use(csrfProtection());
 
   configureCookieManager(app, {
     categories: {
-      essential: ["connect.sid"],
+      essential: ["connect.sid", "__Host-connect.sid"],
       analytics: ["_ga", "_gid", "dtCookie", "dtSa", "rxVisitor", "rxvt"],
       preferences: ["language"]
     }

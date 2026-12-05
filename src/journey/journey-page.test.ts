@@ -71,6 +71,30 @@ describe("createJourneyPage", () => {
     ]);
   });
 
+  it("should show a suggested value in an unanswered field without storing it", async () => {
+    const { req, res, render } = context();
+    const page = createJourneyPage("journeytype", COPY, { prefill: () => ({ journeytype_radios_1: "Minor", not_on_this_page: "x" }) });
+
+    await page.GET(req, res, vi.fn());
+
+    expect(model(render).fields[0].items).toEqual([
+      expect.objectContaining({ value: "Adult", checked: false }),
+      expect.objectContaining({ value: "Minor", checked: true })
+    ]);
+    expect((req.session as unknown as { deedPollJourney: { answers: Record<string, unknown> } }).deedPollJourney.answers).toEqual({});
+  });
+
+  it("should prefer the applicant's own answer to a suggested one", async () => {
+    const { req, res, render } = context();
+    const page = createJourneyPage("journeytype", COPY, { prefill: () => ({ journeytype_radios_1: "Minor" }) });
+    req.body = { answers: { journeytype_radios_1: "Adult" } };
+    await page.POST(req, res, vi.fn());
+
+    await page.GET(req, res, vi.fn());
+
+    expect(model(render).fields[0].items?.find((item) => item.checked)?.value).toBe("Adult");
+  });
+
   it("should redirect to the next page when the submission is valid", async () => {
     const { req, res, render, redirect } = context();
     req.body = { answers: { journeytype_radios_1: "Adult" } };

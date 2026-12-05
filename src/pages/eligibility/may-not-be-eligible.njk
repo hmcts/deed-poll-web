@@ -1,0 +1,9 @@
+{% extends "layouts/default.njk" %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+  <p class="govuk-body">{{ body }}</p>
+  <p class="govuk-body">{{ action }}</p>
+  <p class="govuk-body"><a class="govuk-link" href="{{ signInPath }}">{{ continueLink }}</a></p>
+  <p class="govuk-body"><a class="govuk-link" href="{{ changePath }}">{{ backLink }}</a></p>
+{% endblock %}

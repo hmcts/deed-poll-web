@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IDLE_TIMEOUT_MINUTES, sessionSettings } from "./session.js";
+import { ABSOLUTE_TIMEOUT_HOURS, IDLE_TIMEOUT_MINUTES, sessionCookieName, sessionSettings } from "./session.js";
 
 const SECRET = "a-real-secret-from-the-key-vault";
 
@@ -17,14 +17,26 @@ describe("sessionSettings", () => {
     expect(sessionSettings(SECRET, false).cookie?.secure).toBe(false);
   });
 
-  it("should time a session out 24 minutes after the last request, as the captured service does", () => {
+  it("should keep the 24-minute idle limit the captured service has, and a cookie that lasts the absolute limit", () => {
     const settings = sessionSettings(SECRET);
 
+    // The idle limit itself is enforced from the session's timestamps (`auth/session-lifetime.ts`). The cookie has to
+    // outlive it, or a timed-out citizen's browser would send no cookie and their IDAM session could not be ended.
     expect(IDLE_TIMEOUT_MINUTES).toBe(24);
-    expect(settings.cookie?.maxAge).toBe(24 * 60 * 1000);
+    expect(ABSOLUTE_TIMEOUT_HOURS).toBe(8);
+    expect(settings.cookie?.maxAge).toBe(8 * 60 * 60 * 1000);
     // Rolling is what makes it an IDLE timeout: without it the 24 minutes run from the first page and an
     // applicant is thrown out mid-journey however busy they have been.
     expect(settings.rolling).toBe(true);
+  });
+
+  it("should name the cookie __Host- when deployed, so no sibling host can plant one, and plainly over local http", () => {
+    expect(sessionSettings(SECRET, true).name).toBe("__Host-connect.sid");
+    expect(sessionSettings(SECRET, false).name).toBe("connect.sid");
+    // What `__Host-` requires of the cookie, or the browser drops it.
+    expect(sessionSettings(SECRET, true).cookie).toMatchObject({ secure: true, path: "/" });
+    expect(sessionSettings(SECRET, true).cookie).not.toHaveProperty("domain");
+    expect(sessionCookieName(false)).toBe("connect.sid");
   });
 
   it("should not store a session for someone who has answered nothing", () => {

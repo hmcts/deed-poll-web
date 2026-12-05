@@ -2,11 +2,11 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test.describe("Service entry point", () => {
-  test("should open the first journey question", async ({ page }) => {
+  test("should open the eligibility check before sign-in", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page).toHaveURL("/journeytype");
-    await expect(page.getByRole("heading", { name: "Are you changing the name of an adult or a minor?" })).toBeVisible();
+    await expect(page).toHaveURL("/eligibility");
+    await expect(page.getByRole("heading", { name: "Before you start" })).toBeVisible();
   });
 
   test("should run accessibility checks", async ({ page }) => {

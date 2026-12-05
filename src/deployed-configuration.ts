@@ -8,6 +8,8 @@
  *   - the API URL still pointing at the local mock → a deployed pod talking to `localhost:3200`, which
  *     nothing is listening on, so the whole journey reports the service as unavailable
  *   - a non-https public URL → the return URL handed to GOV.UK Pay over http, which it refuses
+ *   - missing or local IDAM settings → nobody can sign in, and IDAM reports a wrong redirect on its own
+ *     page after the citizen has signed in, so nothing reaches this app's logs (`auth/idam-settings.ts`)
  *
  * **Crash rather than serve.** A pod that will not start is visible immediately in the deploy — CNP's
  * readiness probe never passes and the release fails — whereas one that starts and cannot submit an
@@ -24,6 +26,7 @@
  * `payment-origins.ts` refuses every hand-over instead, and throws on a value that is set and unusable.
  */
 import { readServiceAuthConfig } from "./api/service-auth-token.js";
+import { idamConfigurationProblems } from "./auth/idam-settings.js";
 
 /** The mock's address, and the default `src/api/deed-poll-api.ts` falls back to. */
 const LOCAL_MOCK_URL = "localhost:3200";
@@ -65,6 +68,8 @@ export function assertDeployedConfiguration(env: NodeJS.ProcessEnv = process.env
   } else if (!publicUrl.startsWith("https://")) {
     problems.push(`WEB_PUBLIC_URL must be https in a deployed environment, not ${schemeOf(publicUrl)}`);
   }
+
+  problems.push(...idamConfigurationProblems(env));
 
   if (problems.length > 0) {
     throw new Error(`This pod is not configured to run in a deployed environment:\n  - ${problems.join("\n  - ")}`);

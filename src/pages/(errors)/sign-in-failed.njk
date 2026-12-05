@@ -1,0 +1,15 @@
+{#
+  What `/oauth2/callback` answers when IDAM refuses or the code exchange fails.
+
+  A template with no page file beside it, so `simple-router` gives it no URL, as `session-expired.njk` explains.
+#}
+{% extends "layouts/default.njk" %}
+
+{% block backLink %}{% endblock %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ reason }}</p>
+  <p class="govuk-body"><a class="govuk-link" href="{{ loginPath }}">{{ action }}</a></p>
+{% endblock %}

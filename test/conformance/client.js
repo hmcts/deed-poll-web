@@ -17,8 +17,9 @@ class TargetUnreachableError extends Error {}
  * A cookie-jar-backed session. One instance = one applicant walking the journey.
  */
 class Session {
-  constructor(baseUrl = BASE_URL) {
+  constructor(baseUrl = BASE_URL, { signIn = true } = {}) {
     this.baseUrl = baseUrl.replace(/\/$/, '');
+    this.autoSignIn = signIn;
     this.cookies = new Map();
     this.history = [];
   }
@@ -56,7 +57,59 @@ class Session {
     }
     this._storeCookies(res);
     this.history.push({ method: init.method || 'GET', url, status: res.status });
+
+    // The rebuild requires a signed-in citizen for every journey page (deed-poll-web
+    // docs/plans/20261201-citizen-sign-in.md). When its gate sends a request to /login, sign in once
+    // through the local IDAM simulator and repeat the request, so every suite keeps measuring the
+    // journey rather than the sign-in page. A target with no gate, fixture mode included, never
+    // answers this, so nothing changes there. HARNESS_SIGN_IN=false turns it off.
+    const location = res.headers.get('location') || '';
+    if (
+      (res.status === 302 || res.status === 303) &&
+      location.startsWith('/login') &&
+      !this._signingIn &&
+      !this._signedIn &&
+      this.autoSignIn &&
+      process.env.HARNESS_SIGN_IN !== 'false'
+    ) {
+      await this.signIn(location);
+      return this._fetch(pathOrUrl, init);
+    }
     return res;
+  }
+
+  /**
+   * Sign in as the seeded citizen through the IDAM simulator's own form, as deed-poll-web's
+   * e2e-tests/tests/deed-poll/sign-in.ts does in a browser. HARNESS_CITIZEN_EMAIL and
+   * HARNESS_CITIZEN_PASSWORD default to the e2e citizen.
+   */
+  async signIn(loginPath = '/login') {
+    this._signingIn = true;
+    try {
+      const login = await this._fetch(loginPath);
+      const authorizeUrl = login.headers.get('location');
+      const authorize = await this._fetch(authorizeUrl);
+      const formUrl = new URL(authorize.headers.get('location'), authorizeUrl);
+      const form = cheerio.load(await (await this._fetch(formUrl.href)).text());
+      const posted = await this._fetch(new URL(form('form').attr('action'), formUrl).href, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          username: process.env.HARNESS_CITIZEN_EMAIL || 'citizen@example.com',
+          password: process.env.HARNESS_CITIZEN_PASSWORD || 'Pa55word11',
+        }),
+      });
+      const callback = new URL(posted.headers.get('location'));
+      const signedIn = await this._fetch(`${callback.pathname}${callback.search}`);
+      if (signedIn.status !== 302 || (signedIn.headers.get('location') || '').startsWith('/login')) {
+        // Paths and statuses only: the query strings carry the authorization code and state.
+        const steps = this.history.slice(-6).map(({ method, url, status }) => `${method} ${new URL(url).pathname} ${status}`);
+        throw new Error(`Signing in to the target failed (${steps.join(', ')}). Is the IDAM simulator up, with the citizen seeded?`);
+      }
+      this._signedIn = true;
+    } finally {
+      this._signingIn = false;
+    }
   }
 
   /** GET, following redirects (bounded), returning { status, url, html, $ }. */
