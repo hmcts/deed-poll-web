@@ -117,10 +117,10 @@ command.
   for each answer in decision 4. Tests beside each.
 
 ### Task 2: Answers saved through the api
-- [ ] `JourneyState` from the draft, page saves through `PATCH`, the first save creating the draft (decisions 1 and 2),
+- [x] `JourneyState` from the draft, page saves through `PATCH`, the first save creating the draft (decisions 1 and 2),
   in `src/journey/journey-page.ts` and the journey library; `applyAnswers` keeps the id.
-- [ ] Decision 4's handling, each with a test; an api 5xx proven not to end the session.
-- [ ] `start-again.ts` deletes the draft (decision 7). `submit-application.ts` reuses the draft's id.
+- [x] Decision 4's handling, each with a test; an api 5xx proven not to end the session.
+- [x] `start-again.ts` deletes the draft (decision 7). `submit-application.ts` reuses the draft's id.
 
 ### Task 3: Resuming and saved-until
 - [ ] Decision 5 at the post-sign-in landing, and decision 6's line and page, with tests.

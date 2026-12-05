@@ -1,0 +1,24 @@
+{#
+  What a citizen is told when their saved application cannot be used: it has gone, they have too many, or the service
+  could not be reached (`journey/draft-failure.ts`).
+
+  A template with no page file beside it, so it has no URL: it is a RESPONSE, as `session-expired.njk` is. The button,
+  when there is one, POSTs to `/start-again` for the same reason that page's does.
+#}
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block backLink %}{% endblock %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ body }}</p>
+
+  {% if actionText %}
+    <form method="post" action="{{ startAgainPath }}" novalidate>
+      {% include "csrf-token.njk" %}
+      {{ govukButton({ text: actionText, preventDoubleClick: true }) }}
+    </form>
+  {% endif %}
+{% endblock %}

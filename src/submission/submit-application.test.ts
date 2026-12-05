@@ -182,22 +182,17 @@ describe("submitJourney", () => {
     expect(getJourney(session).reference).toBeUndefined();
   });
 
-  it("should create a fresh draft when an answer changed after the failed attempt", async () => {
+  it("should keep submitting the saved draft when an answer changed after the failed attempt", async () => {
     vi.mocked(submitApplication).mockResolvedValueOnce({ ok: false, error: { kind: "unavailable", message: "down" } });
     const session = sessionWith(completeJourney());
     await submitJourney(session, CONFIG);
 
-    // What a check-answers change link does — and what makes reusing the draft above safe: the id of a
-    // draft that no longer matches the answers must not survive to be submitted.
+    // The page save that follows a change link updates the same draft, so its id is the one to submit.
     applyAnswers(getJourney(session), { ajnewname_text_1: "Alexander" }, ["ajnewname_text_1"]);
     await submitJourney(session, CONFIG);
 
-    expect(createDraft).toHaveBeenCalledTimes(2);
-    expect(createDraft).toHaveBeenLastCalledWith(
-      expect.objectContaining({ answers: expect.objectContaining({ ajnewname_text_1: "Alexander" }) }),
-      ACCESS_TOKEN,
-      CONFIG
-    );
+    expect(createDraft).toHaveBeenCalledTimes(1);
+    expect(submitApplication).toHaveBeenCalledTimes(2);
   });
 });
 

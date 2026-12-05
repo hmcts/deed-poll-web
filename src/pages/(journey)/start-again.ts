@@ -14,15 +14,26 @@
  *
  * No template: it always redirects.
  */
-import { clearJourney, JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
+import { deleteDraft } from "@hmcts/deed-poll-api-client";
+import { clearJourney, getJourney, isSubmitted, JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
+import { apiConfig } from "../../api/deed-poll-api.js";
 import { signedInCitizen } from "../../auth/citizen-session.js";
 import { clearEligibility } from "../../eligibility/eligibility.js";
 
 export const POST: RequestHandler = async (req, res) => {
   // A signed-in citizen starting another application stays signed in: only the journey is cleared. Leaving a shared
   // machine is what "Sign out" is for now (plan `docs/plans/20261201-citizen-sign-in.md`).
-  if (signedInCitizen(req.session)) {
+  const citizen = signedInCitizen(req.session);
+  if (citizen) {
+    // The open draft goes first, so abandoning an application does not leave it saved for the retention period. A
+    // filed application is the api's record and is not deleted. A failure is not the citizen's problem: they asked to
+    // start again, and the draft expires on its own.
+    const { applicationId } = getJourney(req.session);
+    if (applicationId && !isSubmitted(getJourney(req.session))) {
+      const deleted = await deleteDraft(applicationId, citizen.accessToken, apiConfig());
+      if (!deleted.ok && deleted.error.kind !== "not-found") console.error(`Could not delete the draft on starting again: ${deleted.error.kind}`);
+    }
     clearJourney(req.session);
     clearEligibility(req.session);
     await new Promise<void>((resolve) => {

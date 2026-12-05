@@ -174,12 +174,6 @@ export function applyAnswers(state: JourneyState, posted: Answers, fields: reado
       state.answers[field] = value;
     }
   }
-
-  // A draft the API holds but has not been asked to submit no longer describes this application, so its
-  // id is dropped and the next submission creates a fresh draft. Only ever an UNSUBMITTED draft: once
-  // there is a reference, the id names the submitted application the fee and the payment belong to, and
-  // dropping it would leave an applicant with a reference and nothing to pay for.
-  if (state.reference === undefined) delete state.applicationId;
 }
 
 /**
@@ -263,7 +257,7 @@ export interface JourneyState {
    * Only ever one of the paths in `./journey-paths.ts` — see `setReturnTo`.
    */
   returnTo?: string;
-  /** The application's id at `deed-poll-api`, set when the draft is created at submission. */
+  /** The application's id at `deed-poll-api`: the draft's, from the first page save, and the filed application's after. */
   applicationId?: string;
   /** Reference returned by `deed-poll-api` once the application has been submitted. */
   reference?: string;

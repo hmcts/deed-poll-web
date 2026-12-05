@@ -1,6 +1,9 @@
+import { deleteDraft } from "@hmcts/deed-poll-api-client";
 import type { Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { POST } from "./start-again.js";
+
+vi.mock("@hmcts/deed-poll-api-client");
 
 describe("start-again", () => {
   it("should destroy the session and send the applicant to the first page", async () => {
@@ -40,6 +43,39 @@ describe("start-again", () => {
     expect(session.citizenSignIn).toEqual({ citizen: { uid: "u" } });
     expect(session.deedPollJourney).toBeUndefined();
     expect(redirect).toHaveBeenCalledWith(303, "/journeytype");
+  });
+
+  it("should delete the open draft before clearing the journey", async () => {
+    vi.mocked(deleteDraft).mockResolvedValue({ ok: true, data: undefined });
+    const { req, res, session } = context({ answers: {}, visited: [], applicationId: "d-1" });
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } }, save: (cb: () => void) => cb() });
+
+    await POST(req, res, vi.fn());
+
+    expect(deleteDraft).toHaveBeenCalledWith("d-1", "tok", expect.anything());
+    expect(session.deedPollJourney).toBeUndefined();
+  });
+
+  it("should not delete a filed application, which is the api's record", async () => {
+    vi.mocked(deleteDraft).mockClear();
+    const { req, res, session } = context({ answers: {}, visited: [], applicationId: "d-1", reference: "DP-1" });
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } }, save: (cb: () => void) => cb() });
+
+    await POST(req, res, vi.fn());
+
+    expect(deleteDraft).not.toHaveBeenCalled();
+  });
+
+  it("should still start again when the draft cannot be deleted", async () => {
+    vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { req, res, redirect, session } = context({ answers: {}, visited: [], applicationId: "d-1" });
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } }, save: (cb: () => void) => cb() });
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith(303, "/journeytype");
+    logged.mockRestore();
   });
 });
 

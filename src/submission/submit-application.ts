@@ -52,13 +52,10 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
   const draft = { answers: onRouteAnswers(state), citizenship: state.citizenship ?? null };
 
   try {
-    // A retry after a failed submit reuses the draft the API already holds rather than creating a
-    // second one, which would leave the first orphaned in the API's store forever. Safe because
-    // `applyAnswers` drops an unsubmitted draft's id the moment an answer changes, so the id that
-    // survives here always names a draft carrying the answers this session still holds.
+    // The draft the citizen's page saves created is reused: the api already holds every answer, and a second draft
+    // would leave the first orphaned. Only a journey with no saved page has no id, and then submission is blocked
+    // unless the answers are complete, so creating here is the fallback rather than the path.
     if (!state.applicationId) {
-      // Task 2 of the save-and-return plan moves creation to the first page save; until then submit still
-      // creates the draft, now as the signed-in citizen.
       const accessToken = signedInCitizen(session)?.accessToken;
       if (!accessToken) return { status: "failed", error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
       const created = await createDraft(draft, accessToken, config);
