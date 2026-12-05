@@ -287,10 +287,11 @@ split**, not the totals:
 | Suite | Phase 1 (`ff6ccdf` + sign-in) | This branch |
 |---|---|---|
 | Integrity | 29/29 | 29/29 (`submission`) and 2/2 (`sign-in`) |
-| Parity | 64/136 | `fields` 29/67 and `pages` 27/49 passed |
-| Improvements | 19/29 | 19/29 (`defects` 7/12, `redesign` 12/17) |
-| A11y (against the app) | 14 passed, 11 failed, 1 skipped | 1 passed, 24 failed, 1 skipped |
+| Parity | 64/136 | `fields` 30/67 and `pages` 27/49 passed |
+| Improvements | 19/29 | 20/29 (`defects` 8/12, `redesign` 12/17) |
+| A11y (against the app) | 14 passed, 11 failed, 1 skipped | 14 passed, 11 failed, 1 skipped |
 
-The a11y figure is **not** like for like and was not re-measured on master: every failure is `target-size` on the
-header service name, back link and footer links (one page also `aria-valid-attr`), which is shared chrome this plan does
-not touch. Treat it as unexplained until someone runs the same command at the phase 1 commit.
+**Reset the mock before the a11y run** (`POST /__mock/reset` on :3200). The signed-in citizen now has drafts, and a
+sign-in with a draft resumes it (decision 5) rather than landing on `/journeytype`, so the suite's sign-in waits for a
+page that never comes and every test times out at 30 s. An earlier run on this branch recorded 1 passed and 24 failed
+for that reason; with a fresh mock the figure is the phase 1 one.
