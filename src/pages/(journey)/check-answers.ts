@@ -1,4 +1,5 @@
 import { answerGroups, CITIZENSHIP_SECTION_ROW, getJourney, getPageData, type JourneyState, journeyStatus } from "@hmcts/deed-poll-journey";
+import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
 import { createJourneyPage, renderJourneyPage } from "../../journey/journey-page.js";
 import { regenerateSession } from "../../security/regenerate-session.js";
 import { submitJourney } from "../../submission/submit-application.js";
@@ -183,6 +184,12 @@ export const { GET, POST } = createJourneyPage(
         // 303 so the browser follows with a GET: a submitted application must not be re-POSTed by a
         // reload, and the double-submit latch is a second line of defence, not the first.
         res.redirect(303, page.next(getJourney(req.session).answers));
+        return true;
+      }
+
+      // A 401 means the citizen's sign-in is over, which a page-save treats the same way (decision 4 of the save-and-return plan).
+      if (outcome.status === "failed" && outcome.error.kind === "unauthorized") {
+        await endAndLandOnTimedOut(req, res);
         return true;
       }
 

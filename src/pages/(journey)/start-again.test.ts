@@ -66,7 +66,7 @@ describe("start-again", () => {
     expect(deleteDraft).not.toHaveBeenCalled();
   });
 
-  it("should still start again when the draft cannot be deleted", async () => {
+  it("should keep the journey and show the problem page when the draft cannot be deleted", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { req, res, redirect, session } = context({ answers: {}, visited: [], applicationId: "d-1" });
@@ -74,7 +74,9 @@ describe("start-again", () => {
 
     await POST(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith(303, "/journeytype");
+    expect(redirect).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(session.deedPollJourney).toEqual({ answers: {}, visited: [], applicationId: "d-1" });
     logged.mockRestore();
   });
 });
@@ -84,7 +86,8 @@ function context(journey: Record<string, unknown>, destroyError?: Error) {
   const destroy = vi.fn((callback: (error?: Error) => void) => callback(destroyError));
   const session = { deedPollJourney: journey, destroy } as unknown as Record<string, unknown> & { destroy: typeof destroy };
   const req = { session } as unknown as Request;
-  const res = { redirect } as unknown as Response;
+  const render = vi.fn();
+  const res = { redirect, render, locals: {}, status: vi.fn(() => ({ render })) } as unknown as Response;
 
   return { req, res, redirect, destroy, session };
 }

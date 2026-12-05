@@ -1,10 +1,13 @@
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
 import { submitJourney } from "../../submission/submit-application.js";
 import { GET, POST } from "./check-answers.js";
 
 vi.mock("../../submission/submit-application.js", () => ({ submitJourney: vi.fn() }));
+
+vi.mock("../../auth/session-lifetime.js", () => ({ endAndLandOnTimedOut: vi.fn() }));
 
 const REFERENCE = "KBDP2026-000123";
 
@@ -151,6 +154,16 @@ describe("check-answers page", () => {
 
     expect(model(render).errors[0]).toMatchObject({ href: "/citizenshipsection" });
     expect(model(render).errors[0].text).toContain("British Nationality Act 1981");
+  });
+
+  it("should end the session rather than show a failure when the API refuses the citizen's token", async () => {
+    vi.mocked(submitJourney).mockResolvedValue({ status: "failed", error: { kind: "unauthorized", message: "expired" } });
+    const { req, res, render } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(endAndLandOnTimedOut).toHaveBeenCalledWith(req, res);
+    expect(render).not.toHaveBeenCalled();
   });
 
   it("should tell the applicant their answers are safe when the API is unavailable", async () => {

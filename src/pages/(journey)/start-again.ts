@@ -20,6 +20,7 @@ import type { RequestHandler } from "express";
 import { apiConfig } from "../../api/deed-poll-api.js";
 import { signedInCitizen } from "../../auth/citizen-session.js";
 import { clearEligibility } from "../../eligibility/eligibility.js";
+import { respondToDraftFailure } from "../../journey/draft-failure.js";
 
 export const POST: RequestHandler = async (req, res) => {
   // A signed-in citizen starting another application stays signed in: only the journey is cleared. Leaving a shared
@@ -27,12 +28,15 @@ export const POST: RequestHandler = async (req, res) => {
   const citizen = signedInCitizen(req.session);
   if (citizen) {
     // The open draft goes first, so abandoning an application does not leave it saved for the retention period. A
-    // filed application is the api's record and is not deleted. A failure is not the citizen's problem: they asked to
-    // start again, and the draft expires on its own.
+    // filed application is the api's record and is not deleted. If the delete fails the journey is kept: clearing it
+    // would orphan a draft that is resumed at the next sign-in, which is the opposite of starting again (plan decision 7).
     const { applicationId } = getJourney(req.session);
     if (applicationId && !isSubmitted(getJourney(req.session))) {
       const deleted = await deleteDraft(applicationId, citizen.accessToken, apiConfig());
-      if (!deleted.ok && deleted.error.kind !== "not-found") console.error(`Could not delete the draft on starting again: ${deleted.error.kind}`);
+      if (!deleted.ok && deleted.error.kind !== "not-found") {
+        console.error(`Could not delete the draft on starting again: ${deleted.error.kind}`);
+        return respondToDraftFailure(deleted.error.kind === "unauthorized" ? "session-over" : "unavailable", req, res);
+      }
     }
     clearJourney(req.session);
     clearEligibility(req.session);
