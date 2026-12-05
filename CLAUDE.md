@@ -17,7 +17,7 @@ measured.
 ## Architecture decisions — implement these, do not revisit
 
 1. **This service holds no database and no ORM.** A signed-in citizen's answers are saved in `deed-poll-api` as a
-   draft, page by page (plan `docs/plans/20261202-citizen-2c-save-and-return.md`); each request reads the open draft
+   draft, page by page (plan `docs/plans/completed/20261202-citizen-2c-save-and-return.md`); each request reads the open draft
    into the journey engine's state and each valid page is saved back. The session, in Redis, keeps only the sign-in and
    the id of the open draft. All persistence, fee resolution and payment state belong to `deed-poll-api`. There is no ORM
    schema, no database connection string and no database secret in the chart — do not add one, and do not add a
@@ -220,8 +220,8 @@ Follow these strict naming conventions throughout the project:
 
 ## Performance Considerations
 
-- Keep the session small. Everything the journey holds is serialised to Redis on every request, so store
-  answers, not derived views
+- Keep the session small. It holds the sign-in and the open draft's id; the answers are read from the api draft on each
+  request and never stored here
 - Every `deed-poll-api` call is on the request path. Give it a timeout, and render the timeout as copy —
   the adapter returns `ApiResult<T>` and never throws
 - Consider caching for expensive computations, but not for anything applicant-specific
@@ -232,7 +232,7 @@ Follow these strict naming conventions throughout the project:
 - Validate all user inputs **server-side**. An `accept` attribute or a `required` marker is not a rule —
   `yarn test:conformance:integrity` is the suite that asks whether a crafted request gets past
 - Never log applicant personal data, and never surface it on a diagnostic route outside development
-- Applicant data belongs in the session and in `deed-poll-api`, nowhere else in this repo
+- Applicant data belongs in the `deed-poll-api` draft, nowhere else in this repo (the session holds only the draft id)
 - Follow OWASP guidelines for web security
 
 ## Debugging Tips

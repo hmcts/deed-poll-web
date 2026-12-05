@@ -6,6 +6,7 @@
  * connection that is really refused, and a 2xx whose body does not match the contract.
  */
 import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type RunningMockApi, startMockApi } from "../mock/server.js";
 import {
@@ -86,6 +87,17 @@ describe("the draft operations", () => {
     expect(deleted).toEqual({ ok: true, data: undefined });
     expect(gone.ok).toBe(false);
     if (!gone.ok) expect(gone.error).toMatchObject({ kind: "not-found", status: 404 });
+  });
+
+  it("should treat a 200 with no body on delete as success", async () => {
+    const server = createServer((_req, res) => res.writeHead(200).end());
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+
+    const deleted = await deleteDraft("d-1", CITIZEN, { baseUrl: `http://127.0.0.1:${port}` });
+
+    server.close();
+    expect(deleted).toEqual({ ok: true, data: undefined });
   });
 
   it("should save a page by merging, and move the revision on", async () => {

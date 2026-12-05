@@ -1,5 +1,5 @@
 /**
- * A citizen leaves part-way and comes back (plan `docs/plans/20261202-citizen-2c-save-and-return.md`, Task 5).
+ * A citizen leaves part-way and comes back (plan `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, Task 5).
  *
  * Serial and in one file for the reason `adult-own-name.spec.ts` gives: the mock `deed-poll-api` is shared, and the
  * second test resets it.

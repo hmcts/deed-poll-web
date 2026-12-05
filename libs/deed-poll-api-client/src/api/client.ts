@@ -227,7 +227,7 @@ async function request<S extends z.ZodType>(
 
   let payload: unknown;
   try {
-    payload = response.status === 204 ? undefined : await response.json();
+    payload = response.status === 204 ? undefined : await readJson(response);
   } catch {
     return { ok: false, error: { kind: "invalid-response", status: response.status, message: `${method} ${path} returned a body that is not JSON` } };
   }
@@ -296,6 +296,12 @@ async function failureFromResponse(response: Response, hasCitizenBearer: boolean
 }
 
 /** A failure body is best-effort — an unavailable API often answers with a proxy's HTML. */
+/** A success with no body at all (a 200 where 204 was expected) is `undefined`, not malformed JSON. */
+async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  return text === "" ? undefined : JSON.parse(text);
+}
+
 async function readJsonOrNull(response: Response): Promise<unknown> {
   try {
     return await response.json();

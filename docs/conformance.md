@@ -275,7 +275,7 @@ in the capture.
 
 ## Saved applications (2026-12-05)
 
-Answers now live in a `deed-poll-api` draft, not the session (`docs/plans/20261202-citizen-2c-save-and-return.md`).
+Answers now live in a `deed-poll-api` draft, not the session (`docs/plans/completed/20261202-citizen-2c-save-and-return.md`).
 `/__conformance/case` therefore opens the draft before it reads the citizenship record (decision 11), and still returns
 no `answers`. The record is now taken when `/citizenshipsection` is **posted** rather than when it is shown: a record set
 on the GET is not in the draft the next request reads.

@@ -1,6 +1,6 @@
 /**
  * The citizen's answers live in a draft at `deed-poll-api`, not in the session (plan
- * `docs/plans/20261202-citizen-2c-save-and-return.md`, decisions 1 and 2).
+ * `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, decisions 1 and 2).
  *
  * The journey engine still works on a `JourneyState` held on the session. So per request this module reads the open
  * draft INTO that state, the engine runs, and each valid page is saved back. What the draft carries — the answers, the

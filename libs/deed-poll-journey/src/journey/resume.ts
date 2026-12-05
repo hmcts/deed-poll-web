@@ -1,6 +1,6 @@
 /**
  * Where a citizen who comes back to a saved application should land: the first page on the route their answers
- * describe that they have not yet answered (plan `docs/plans/20261202-citizen-2c-save-and-return.md`, decision 5).
+ * describe that they have not yet answered (plan `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, decision 5).
  */
 import type { Answers } from "./answer-store.js";
 import { CHECK_ANSWERS_PATH, JOURNEY_START_PATH } from "./journey-paths.js";

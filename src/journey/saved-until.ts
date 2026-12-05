@@ -1,5 +1,5 @@
 /**
- * "Your answers are saved until {date}" (plan `docs/plans/20261202-citizen-2c-save-and-return.md`, decision 6).
+ * "Your answers are saved until {date}" (plan `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, decision 6).
  *
  * The date is the draft's `expires_at`, so it is whatever the Delivery Manager's setting made it, never a number
  * written here.

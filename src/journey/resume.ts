@@ -1,5 +1,5 @@
 /**
- * Pick up a saved application at sign-in (plan `docs/plans/20261202-citizen-2c-save-and-return.md`, decision 5).
+ * Pick up a saved application at sign-in (plan `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, decision 5).
  *
  * A citizen with drafts goes to the next unanswered page of the most recently saved one. Choosing between several is
  * phase 3's dashboard. Nothing here may fail a sign-in: when the api cannot say, the citizen goes where they were going.

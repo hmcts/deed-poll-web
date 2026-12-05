@@ -1,6 +1,6 @@
 /**
  * `/save-and-return`: tells the citizen their answers are saved, until when, and how to come back. It signs nothing
- * out (plan `docs/plans/20261202-citizen-2c-save-and-return.md`, decision 6).
+ * out (plan `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, decision 6).
  */
 import { JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";

@@ -1,6 +1,6 @@
 /**
  * What the citizen is shown when their saved application cannot be read or saved (plan
- * `docs/plans/20261202-citizen-2c-save-and-return.md`, decision 4).
+ * `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, decision 4).
  *
  * Only a 401 ends the session. An api that is down, slow or refusing leaves the citizen where they are, because ending
  * their sign-in would cost them more than the failure did.

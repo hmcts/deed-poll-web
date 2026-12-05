@@ -134,6 +134,25 @@ describe("saveDraftPage", () => {
     expect(saveDraft).toHaveBeenCalledWith("d-1", expect.objectContaining({ revision: 7 }), TOKEN, CONFIG);
   });
 
+  it.each([
+    [{ kind: "conflict", code: "STALE_REVISION" }, "stale"],
+    [{ kind: "conflict", code: "TOO_MANY_DRAFTS" }, "too-many"],
+    [{ kind: "conflict", code: "SOMETHING_ELSE" }, "unavailable"],
+    [{ kind: "conflict" }, "unavailable"],
+    [{ kind: "too-large", status: 413 }, "too-large"],
+    [{ kind: "unauthorized", status: 401 }, "session-over"],
+    [{ kind: "not-found", status: 404 }, "gone"],
+    [{ kind: "timeout" }, "unavailable"],
+    [{ kind: "unavailable" }, "unavailable"]
+  ] as const)("should map a failed save of %j to %s", async (error, failure) => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ revision: 2 }) });
+    await openDraft(req, CONFIG);
+    vi.mocked(saveDraft).mockResolvedValue({ ok: false, error: { ...error, message: "x" } });
+
+    expect(await saveDraftPage(req, PAGE, CONFIG)).toEqual({ ok: false, failure });
+  });
+
   it("should report unavailable rather than create a second draft when the draft was never read", async () => {
     const outcome = await saveDraftPage(request({ applicationId: "d-1" }), PAGE, CONFIG);
 

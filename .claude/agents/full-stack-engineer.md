@@ -80,7 +80,7 @@ tools: Read, Write, Edit, Bash, Grep, Glob
 
 #### State and persistence — read this before designing anything
 - **There is no database in this repo, and no ORM.** Do not add either
-- **Journey answers live in the session**, backed by Redis, until the applicant submits
+- **Journey answers live in the `deed-poll-api` draft**; the session (Redis) holds only the sign-in and the open draft's id
 - **Everything durable belongs to `deed-poll-api`**, reached through exactly one adapter,
   `libs/deed-poll-api-client/src/api/client.ts`
 - **That adapter never throws.** It returns `ApiResult<T>` — `{ ok: true, data }` or
