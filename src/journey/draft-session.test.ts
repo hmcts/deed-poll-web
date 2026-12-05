@@ -206,6 +206,16 @@ describe("draftContentNotKept", () => {
     expect(end).toHaveBeenCalled();
   });
 
+  it("should not create a journey, and so not modify the session, for a request that never had one", () => {
+    const req = { session: {} } as unknown as Request;
+    const res = { end: vi.fn() } as unknown as Response;
+
+    draftContentNotKept()(req, res, vi.fn());
+    res.end();
+
+    expect(req.session).toEqual({});
+  });
+
   it("should leave a filed application's journey as it was", () => {
     const req = request({ applicationId: "d-1", reference: "KBDP2026-000123" });
     getJourney(req.session).answers = { ajnewname_text_1: "Ada" };

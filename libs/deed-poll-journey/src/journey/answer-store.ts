@@ -31,6 +31,11 @@ export function getJourney(session: Session): JourneyState {
   return created;
 }
 
+/** The journey on this session if there is one. Unlike `getJourney` it never writes, so it leaves the session unmodified. */
+export function findJourney(session: Session): JourneyState | undefined {
+  return (session as JourneySession)[SESSION_KEY];
+}
+
 /**
  * Forget the journey on this session, so the next page view starts a new application.
  *

@@ -8,7 +8,7 @@
  * keeps only the draft's id and the parts of the journey that are not the application's content.
  */
 import { type ApiConfig, type ApiError, createDraft, type Draft, getDraft, saveDraft } from "@hmcts/deed-poll-api-client";
-import { fieldNames, getJourney, isSubmitted, type JourneyState, type PageDefinition } from "@hmcts/deed-poll-journey";
+import { fieldNames, findJourney, getJourney, isSubmitted, type JourneyState, type PageDefinition } from "@hmcts/deed-poll-journey";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
@@ -100,7 +100,9 @@ export function draftContentNotKept(): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     const end = res.end;
     res.end = ((...args: Parameters<Response["end"]>) => {
-      if (req.session) removeContent(getJourney(req.session));
+      // `findJourney`, not `getJourney`: creating a journey would make every probe and asset request save a session.
+      const journey = req.session ? findJourney(req.session) : undefined;
+      if (journey) removeContent(journey);
       return end.apply(res, args);
     }) as Response["end"];
     next();
