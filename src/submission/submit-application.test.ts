@@ -1,4 +1,4 @@
-import { createDraft, getApplication, submitApplication } from "@hmcts/deed-poll-api-client";
+import { createDraft, getApplication, getDraft, saveDraft, submitApplication } from "@hmcts/deed-poll-api-client";
 import { applyAnswers, emptyJourney, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,8 @@ import { submitJourney } from "./submit-application.js";
 vi.mock("@hmcts/deed-poll-api-client", () => ({
   createDraft: vi.fn(),
   getApplication: vi.fn(),
+  getDraft: vi.fn(),
+  saveDraft: vi.fn(),
   submitApplication: vi.fn()
 }));
 
@@ -47,6 +49,23 @@ describe("submitJourney", () => {
     await submitJourney(sessionWith(state), CONFIG);
 
     expect(createDraft).toHaveBeenCalledWith({ answers: state.answers, citizenship: state.citizenship }, ACCESS_TOKEN, CONFIG);
+  });
+
+  it("should clear answers from an abandoned branch out of the saved draft before submitting", async () => {
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: { ...application(), revision: 4 } as never });
+    vi.mocked(saveDraft).mockResolvedValue({ ok: true, data: application() as never });
+    const state = completeJourney();
+    state.answers.ajoldname_text_2 = "Abandoned";
+    state.answers.legalrepresentative_email_1 = "abandoned@example.com";
+    const session = sessionWith({ ...state, applicationId: "app-1" });
+
+    const outcome = await submitJourney(session, CONFIG);
+
+    expect(outcome.status).toBe("submitted");
+    const saved = vi.mocked(saveDraft).mock.calls[0][1];
+    expect(saved.revision).toBe(4);
+    expect(saved.answers).toEqual({ legalrepresentative_email_1: null });
+    expect(vi.mocked(saveDraft).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(submitApplication).mock.invocationCallOrder[0]);
   });
 
   it("should not create a second application when Submit is pressed again after success", async () => {

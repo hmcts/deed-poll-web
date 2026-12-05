@@ -63,6 +63,15 @@ describe("openDraft", () => {
   });
 });
 
+describe("openDraft without a signed-in citizen", () => {
+  it("should report the session over when a draft is open but no access token is held", async () => {
+    const req = request({ applicationId: "d-1" });
+    delete (req.session as unknown as Record<string, unknown>).citizenSignIn;
+
+    expect(await openDraft(req, CONFIG)).toEqual({ ok: false, failure: "session-over" });
+  });
+});
+
 describe("saveDraftPage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -100,8 +109,60 @@ describe("saveDraftPage", () => {
     );
   });
 
+  it("should save against the revision the form was rendered with, so a window left open cannot overwrite a newer save", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ revision: 7 }) });
+    await openDraft(req, CONFIG);
+    req.body = { _revision: "4" };
+    vi.mocked(saveDraft).mockResolvedValue({ ok: false, error: { kind: "conflict", code: "STALE_REVISION", message: "x" } });
+
+    const outcome = await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(saveDraft).toHaveBeenCalledWith("d-1", expect.objectContaining({ revision: 4 }), TOKEN, CONFIG);
+    expect(outcome).toEqual({ ok: false, failure: "stale" });
+  });
+
+  it("should ignore a posted revision that is not a number", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ revision: 7 }) });
+    await openDraft(req, CONFIG);
+    req.body = { _revision: "7; drop" };
+    vi.mocked(saveDraft).mockResolvedValue({ ok: true, data: draft({ revision: 8 }) });
+
+    await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(saveDraft).toHaveBeenCalledWith("d-1", expect.objectContaining({ revision: 7 }), TOKEN, CONFIG);
+  });
+
+  it("should report unavailable rather than create a second draft when the draft was never read", async () => {
+    const outcome = await saveDraftPage(request({ applicationId: "d-1" }), PAGE, CONFIG);
+
+    expect(outcome).toEqual({ ok: false, failure: "unavailable" });
+    expect(createDraft).not.toHaveBeenCalled();
+  });
+
+  it("should forget the draft id when the api no longer has the draft", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft() });
+    await openDraft(req, CONFIG);
+    vi.mocked(saveDraft).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "x" } });
+
+    const outcome = await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(outcome).toEqual({ ok: false, failure: "gone" });
+    expect(getJourney(req.session).applicationId).toBeUndefined();
+  });
+
+  it("should report the session over when there is no access token", async () => {
+    const req = request({});
+    delete (req.session as unknown as Record<string, unknown>).citizenSignIn;
+
+    expect(await saveDraftPage(req, PAGE, CONFIG)).toEqual({ ok: false, failure: "session-over" });
+  });
+
   it.each([
     [{ kind: "conflict", code: "STALE_REVISION" }, "stale"],
+    [{ kind: "conflict" }, "unavailable"],
     [{ kind: "conflict", code: "TOO_MANY_DRAFTS" }, "too-many"],
     [{ kind: "too-large" }, "too-large"],
     [{ kind: "unauthorized" }, "session-over"],

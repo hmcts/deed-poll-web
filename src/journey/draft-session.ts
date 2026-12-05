@@ -19,6 +19,9 @@ export type DraftFailure = "session-over" | "gone" | "stale" | "too-many" | "too
 
 export type DraftOutcome = { ok: true } | { ok: false; failure: DraftFailure };
 
+/** The hidden field a journey form carries the draft revision in. */
+const REVISION_FIELD = "_revision";
+
 const OK: DraftOutcome = { ok: true };
 
 /** The revision each request read, so its own save can quote it. Per request, so nothing about it is kept. */
@@ -54,8 +57,10 @@ export async function saveDraftPage(req: Request, page: PageDefinition, config: 
   const accessToken = signedInCitizen(req.session)?.accessToken;
   if (!accessToken) return { ok: false, failure: "session-over" };
 
-  const revision = OPEN_REVISIONS.get(req);
-  if (state.applicationId && revision === undefined) return { ok: false, failure: "unavailable" };
+  // The revision the form was rendered against, when it posts one: a window left open while another saved then fails
+  // as STALE_REVISION rather than overwriting. A post without it (a crafted one) is saved against what this request read.
+  const revision = postedRevision(req) ?? OPEN_REVISIONS.get(req);
+  if (state.applicationId && OPEN_REVISIONS.get(req) === undefined) return { ok: false, failure: "unavailable" };
 
   const result =
     state.applicationId && revision !== undefined
@@ -79,6 +84,12 @@ export async function saveDraftPage(req: Request, page: PageDefinition, config: 
   return OK;
 }
 
+/** Put the open draft's revision where the page's form can carry it back. Nothing is set while there is no draft. */
+export function showDraftRevision(req: Request, res: Response): void {
+  const revision = OPEN_REVISIONS.get(req);
+  if (revision !== undefined) res.locals.draftRevision = revision;
+}
+
 /**
  * Keep the draft's content off the session.
  *
@@ -94,6 +105,11 @@ export function draftContentNotKept(): RequestHandler {
     }) as Response["end"];
     next();
   };
+}
+
+function postedRevision(req: Request): number | undefined {
+  const posted: unknown = req.body?.[REVISION_FIELD];
+  return typeof posted === "string" && /^\d{1,9}$/.test(posted) ? Number(posted) : undefined;
 }
 
 function hydrate(state: JourneyState, draft: Draft): void {

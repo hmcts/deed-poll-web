@@ -27,7 +27,15 @@ export async function resumeSavedApplication(req: Request, accessToken: string, 
     return undefined;
   }
 
-  getJourney(req.session).applicationId = draft.data.id;
-  await new Promise<void>((resolve, reject) => req.session.save((error) => (error ? reject(error) : resolve())));
+  const state = getJourney(req.session);
+  state.applicationId = draft.data.id;
+  try {
+    await new Promise<void>((resolve, reject) => req.session.save((error) => (error ? reject(error) : resolve())));
+  } catch {
+    // The draft is not open if the session could not say so, so the citizen goes where they were going.
+    delete state.applicationId;
+    console.error("Could not save the session while resuming a saved application");
+    return undefined;
+  }
   return nextUnansweredPath(draft.data.answers, draft.data.progress);
 }

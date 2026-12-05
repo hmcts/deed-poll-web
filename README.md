@@ -10,9 +10,9 @@ This app rebuilds the live MoJ Forms deed-poll service against a reverse-enginee
 rather than reproducing them. Progress against the spec is measured by a conformance harness, not by
 judgement — see [`docs/conformance.md`](docs/conformance.md).
 
-**It holds no database.** Journey answers live in the session until submission; persistence, fee
-resolution and payment state belong to `deed-poll-api`, which is deployed but has no citizen operations yet. The contract is
-defined here in [`libs/deed-poll-api-client/openapi.yaml`](libs/deed-poll-api-client/openapi.yaml) and an
+**It holds no database.** A signed-in citizen's answers are saved page by page in a `deed-poll-api` draft; the
+session holds only the sign-in and the open draft's id. Persistence, fee resolution and payment state belong to
+`deed-poll-api`, whose citizen operations are restated here in [`libs/deed-poll-api-client/openapi.yaml`](libs/deed-poll-api-client/openapi.yaml) and an
 in-memory mock stands in for it locally and in tests.
 
 | Where to look | For |
@@ -320,7 +320,7 @@ That's it — no further wiring. `turbo watch dev dev:web` picks the new lib up 
 
 #### If the feature needs to persist anything
 
-It goes to `deed-poll-api`, through the single adapter in `libs/deed-poll-api-client` — add the operation to `openapi.yaml` first, then to the adapter and the in-memory mock. **This repo has no database**, and adding one would contradict the architecture decisions in [`CLAUDE.md`](CLAUDE.md). Anything that only has to survive the journey belongs in the session.
+It goes to `deed-poll-api`, through the single adapter in `libs/deed-poll-api-client` — add the operation to `openapi.yaml` first, then to the adapter and the in-memory mock. **This repo has no database**, and adding one would contradict the architecture decisions in [`CLAUDE.md`](CLAUDE.md). Journey answers belong in the api draft (`src/journey/draft-session.ts`); the session holds only the sign-in and the draft id.
 
 #### If the feature needs pages or static assets
 

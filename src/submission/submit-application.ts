@@ -9,7 +9,7 @@
  * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call, and a
  * rejected or unreachable API is an ordinary journey state that the page renders as copy.
  */
-import { type ApiConfig, type ApiError, createDraft, submitApplication as submitAtApi } from "@hmcts/deed-poll-api-client";
+import { type ApiConfig, type ApiError, createDraft, getDraft, saveDraft, submitApplication as submitAtApi } from "@hmcts/deed-poll-api-client";
 import { ensureJourneyId, getJourney, onRouteAnswers, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
@@ -49,7 +49,8 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
   // `onRouteAnswers`, not `state.answers`: the summary the applicant signed shows the route their
   // answers imply, and an abandoned branch's answers are kept in the session on purpose. Sending the
   // raw set filed personal data that appeared on no page they confirmed.
-  const draft = { answers: onRouteAnswers(state), citizenship: state.citizenship ?? null };
+  const onRoute = onRouteAnswers(state);
+  const draft = { answers: onRoute, citizenship: state.citizenship ?? null };
 
   try {
     // The draft the citizen's page saves created is reused: the api already holds every answer, and a second draft
@@ -63,6 +64,9 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
       state.applicationId = created.data.id;
     }
     const applicationId = state.applicationId;
+
+    const trimmed = await dropOffRouteAnswers(applicationId, state, onRoute, session, config);
+    if (!trimmed.ok) return { status: "failed", error: trimmed.error };
 
     const submitted = await submitAtApi(applicationId, config);
     if (!submitted.ok) {
@@ -90,6 +94,40 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
     // every path that did not settle it, including a thrown programming error.
     decision.claim.fail();
   }
+}
+
+/**
+ * Page saves write answers to the draft and never remove any, so an abandoned branch's answers are still there when
+ * the citizen submits. `submitAtApi` files the draft, so they are cleared first (`null` removes a field).
+ */
+async function dropOffRouteAnswers(
+  applicationId: string,
+  state: ReturnType<typeof getJourney>,
+  onRoute: Record<string, unknown>,
+  session: Session,
+  config: ApiConfig
+): Promise<{ ok: true } | { ok: false; error: ApiError }> {
+  const stale = Object.keys(state.answers).filter((name) => !(name in onRoute));
+  if (stale.length === 0) return { ok: true };
+
+  const accessToken = signedInCitizen(session)?.accessToken;
+  if (!accessToken) return { ok: false, error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
+
+  const current = await getDraft(applicationId, accessToken, config);
+  if (!current.ok) return current;
+
+  const cleared = await saveDraft(
+    applicationId,
+    {
+      revision: current.data.revision,
+      answers: Object.fromEntries(stale.map((name) => [name, null])),
+      progress: state.visited,
+      citizenship: state.citizenship ?? null
+    },
+    accessToken,
+    config
+  );
+  return cleared.ok ? { ok: true } : cleared;
 }
 
 /**

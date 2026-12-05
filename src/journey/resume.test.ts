@@ -63,6 +63,20 @@ describe("resumeSavedApplication", () => {
     logged.mockRestore();
   });
 
+  it("should not fail the sign-in, or leave a draft open, when the session cannot be saved", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(listDrafts).mockResolvedValue({ ok: true, data: [{ id: "d", updatedAt: "2026-12-04T09:00:00Z", expiresAt: "2027-01-03T00:00:00Z" }] });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft("d", {}, []) });
+    const { req, session } = request();
+    session.save = vi.fn((callback: (error?: Error) => void) => callback(new Error("redis down")));
+
+    const landing = await resumeSavedApplication(req, "token", CONFIG);
+
+    expect(landing).toBeUndefined();
+    expect((session.deedPollJourney as { applicationId?: string }).applicationId).toBeUndefined();
+    logged.mockRestore();
+  });
+
   it("should not fail the sign-in when the newest draft cannot be read", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.mocked(listDrafts).mockResolvedValue({ ok: true, data: [{ id: "d", updatedAt: "2026-12-04T09:00:00Z", expiresAt: "2027-01-03T00:00:00Z" }] });

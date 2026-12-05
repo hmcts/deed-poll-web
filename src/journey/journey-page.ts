@@ -39,7 +39,7 @@ import {
 import type { Request, RequestHandler, Response } from "express";
 import { PAYMENT_RETURN_PATH } from "../payment/payment-paths.js";
 import { respondToDraftFailure } from "./draft-failure.js";
-import { openDraft, saveDraftPage } from "./draft-session.js";
+import { openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
 import { assertMirroredCopy, type LocalisedCopy, localeCopy } from "./page-copy.js";
 import { showSavedUntil } from "./saved-until.js";
 
@@ -60,6 +60,7 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
     if (!opened.ok) return respondToDraftFailure(opened.failure, req, res);
 
     showSavedUntil(req, res);
+    showDraftRevision(req, res);
     const localised = localiseFor(id, copy, res);
     noteChangeLink(req);
     render(res, id, withPrefill(getPageData(localised.page, req.session), options.prefill?.(req)), extras(options, req, localised));
@@ -85,6 +86,7 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
       return respondToDraftFailure(opened.failure, req, res, showWithMessage(posted));
     }
     showSavedUntil(req, res);
+    showDraftRevision(req, res);
 
     // A page whose POST is not just "validate and continue" — the upload page, where a request may
     // instead be attaching or withdrawing a file — handles it here and reports that it has

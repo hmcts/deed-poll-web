@@ -22,10 +22,9 @@ measured.
    the id of the open draft. All persistence, fee resolution and payment state belong to `deed-poll-api`. There is no ORM
    schema, no database connection string and no database secret in the chart — do not add one, and do not add a
    persistence layer here. Uploaded files are still discarded after the check: the api built no draft documents.
-2. **`deed-poll-api` is deployed, but has no citizen operations yet** (its `/citizen/**` chain admits only
-   this service's S2S token; phase 2 of the citizen plans adds the first operations and the citizen's own IDAM
-   bearer). Until then the contract is defined here in
-   `libs/deed-poll-api-client/openapi.yaml` and consumed through **one** adapter,
+2. **`deed-poll-api` serves the citizen draft operations** (`/citizen/applications`: create, list, read, save, delete),
+   each call carrying the S2S token and the citizen's own IDAM bearer. The contract is restated here in
+   `libs/deed-poll-api-client/openapi.yaml` (the published spec omits some error responses) and consumed through **one** adapter,
    `libs/deed-poll-api-client/src/api/client.ts`. Nothing above the adapter may know the API exists:
    `wire.ts` (the snake_case wire shape) and `src/mock/` are deliberately not exported from the package
    index. The adapter returns `ApiResult<T>`, a discriminated union, and **never throws** on a failed
