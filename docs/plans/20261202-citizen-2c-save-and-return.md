@@ -7,8 +7,8 @@ on another device. Their draft is kept for a Delivery Manager setting, 30 days t
 2026-12-01). This replaces `CLAUDE.md` decision 1 ("journey answers live in the session"): the session keeps only the
 sign-in and which draft is open.
 
-**Run only when all of these are true:** deed-poll-api #293 (drafts), #296 (the settings spec fix) and admin #448 are
-merged; the api's `openapi.json` at `origin/master` is the contract this plan builds against; and phase 1
+**Run only when** deed-poll-api #293 (drafts) is merged (it is; #296 and admin #448 concern the admin settings screen
+and are not needed here) and phase 1
 (`docs/plans/20261201-citizen-sign-in.md`, web #109) is merged to master. **If #109 is still open**, branch from
 `plan/citizen-sign-in` instead and open the PR against it, so it merges into #109's base rather than into a master that
 lacks sign-in (check ancestry of every PR in the stack after merging). Merge `origin/master` into this branch first;
@@ -18,8 +18,10 @@ never rebase after a push.
 
 ## Context
 
-- The api contract: deed-poll-api's published `openapi.json` at `origin/master`, read with
-  `git -C <api clone> show origin/master:<path>`. The operations are `POST` and `GET /citizen/applications`, and
+- The api contract: `docs/plans/20261202-citizen-2c-api-contract.json`, the citizen operations and their schemas taken
+  from the spec api generates (its `OpenAPIPublisherTest`; the spec is not committed in the api repo) at master
+  `0e7ee88b` plus #296, which does not touch them. Build against that file; the response fields are `id`, `answers`,
+  `progress`, `citizenship`, `revision`, `created_at`, `updated_at` and `expires_at`. The operations are `POST` and `GET /citizen/applications`, and
   `GET`, `PATCH` and `DELETE /citizen/applications/{id}`. **Api built no documents operations.** Each call needs
   `ServiceAuthorization` (S2S `deed_poll_web`, as now) **and** `Authorization: Bearer <citizen access token>`.
   The wire is snake_case. What the source says and the published spec does not:
