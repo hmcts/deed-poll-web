@@ -8,6 +8,7 @@
  * `docker-compose.yml` runs; `global-setup.ts` seeds the citizen.
  */
 import { expect, type Page } from "@playwright/test";
+import { forgetMockApplications } from "./mock-api.js";
 
 export const CITIZEN = {
   email: process.env.E2E_CITIZEN_EMAIL ?? "citizen@example.com",
@@ -15,6 +16,10 @@ export const CITIZEN = {
 };
 
 export async function signIn(page: Page, nationality = "British citizen"): Promise<void> {
+  // Every test signs in as the same citizen, and signing in now resumes their newest saved application (plan
+  // `20261202-citizen-2c-save-and-return.md`, decision 5). A draft left by an earlier test would send this one to its
+  // last page instead of the first question.
+  await forgetMockApplications();
   await page.goto("/");
   // Already signed in, earlier in the same test: `/` carries on to the first question.
   if (new URL(page.url()).pathname === "/journeytype") return;

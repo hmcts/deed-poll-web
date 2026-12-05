@@ -16,10 +16,12 @@ measured.
 
 ## Architecture decisions — implement these, do not revisit
 
-1. **This service holds no database and no ORM.** Journey answers live in the session
-   (`libs/deed-poll-journey`) until submission; sessions themselves live in Redis. All persistence, fee
-   resolution and payment state belong to `deed-poll-api`. There is no ORM schema, no database connection
-   string and no database secret in the chart — do not add one, and do not add a persistence layer here.
+1. **This service holds no database and no ORM.** A signed-in citizen's answers are saved in `deed-poll-api` as a
+   draft, page by page (plan `docs/plans/20261202-citizen-2c-save-and-return.md`); each request reads the open draft
+   into the journey engine's state and each valid page is saved back. The session, in Redis, keeps only the sign-in and
+   the id of the open draft. All persistence, fee resolution and payment state belong to `deed-poll-api`. There is no ORM
+   schema, no database connection string and no database secret in the chart — do not add one, and do not add a
+   persistence layer here. Uploaded files are still discarded after the check: the api built no draft documents.
 2. **`deed-poll-api` is deployed, but has no citizen operations yet** (its `/citizen/**` chain admits only
    this service's S2S token; phase 2 of the citizen plans adds the first operations and the citizen's own IDAM
    bearer). Until then the contract is defined here in

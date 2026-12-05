@@ -1,4 +1,4 @@
-import { type DerivationReason, deriveCitizenshipSection } from "@hmcts/deed-poll-journey";
+import { type DerivationReason, deriveCitizenshipSection, getJourney } from "@hmcts/deed-poll-journey";
 import { createJourneyPage } from "../../journey/journey-page.js";
 
 // Not a captured page: it is what replaces the `/ajnationalityact` section picker. A derived answer
@@ -62,6 +62,14 @@ export const { GET, POST } = createJourneyPage(
   "citizenshipsection",
   { en, cy },
   {
+    // The record is part of the draft, which each request reads afresh, so a record set while the page was SHOWN would be
+    // gone by the time Continue is posted. Recording it here, before the page's save, is what puts it in the draft.
+    post: async ({ req }) => {
+      const state = getJourney(req.session);
+      const derived = deriveCitizenshipSection(state.answers);
+      state.citizenship = { section: derived.section, provenance: derived.provenance };
+      return false;
+    },
     view: ({ state, copy }) => {
       const derived = deriveCitizenshipSection(state.answers);
 

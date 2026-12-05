@@ -130,11 +130,11 @@ command.
 - [x] Decision 10's privacy copy, with its test updated.
 
 ### Task 5: e2e, conformance and docs
-- [ ] e2e: start, answer three pages, sign out, sign in again, land on the next unanswered page with the answers
+- [x] e2e: start, answer three pages, sign out, sign in again, land on the next unanswered page with the answers
   kept; the expired-draft page. Run `yarn test:e2e --workers=1` by hand.
-- [ ] Decision 11. Run the conformance suites one file at a time, as `docs/conformance.md` describes, and record
+- [x] Decision 11. Run the conformance suites one file at a time, as `docs/conformance.md` describes, and record
   them against the phase 1 figures there.
-- [ ] `CLAUDE.md` decision 1, `docs/ARCHITECTURE.md` and `docs/DEPLOYMENT.md` updated.
+- [x] `CLAUDE.md` decision 1, `docs/ARCHITECTURE.md` and `docs/DEPLOYMENT.md` updated.
 
 ## Success criteria
 
