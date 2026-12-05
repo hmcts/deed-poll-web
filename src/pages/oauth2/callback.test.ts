@@ -46,12 +46,13 @@ describe("GET /oauth2/callback", () => {
     expect(res.redirect).toHaveBeenCalledWith("/ajyourself");
   });
 
-  it("should not look for a saved application when the citizen was heading for a particular page", async () => {
+  it("should open the saved application but still go to the page the citizen was heading for", async () => {
+    vi.mocked(resumeSavedApplication).mockResolvedValue("/ajyourself");
     const { req, res } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/check-answers" });
 
     await GET(req, res);
 
-    expect(resumeSavedApplication).not.toHaveBeenCalled();
+    expect(resumeSavedApplication).toHaveBeenCalledWith(req, "a");
     expect(res.redirect).toHaveBeenCalledWith("/check-answers");
   });
 

@@ -66,7 +66,9 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
     const applicationId = state.applicationId;
 
     const trimmed = await dropOffRouteAnswers(applicationId, state, onRoute, session, config);
-    if (!trimmed.ok) return { status: "failed", error: trimmed.error };
+    // A conflict here is the citizen's own concurrent edit, not a filed application, so it must not read as "already submitted".
+    if (!trimmed.ok)
+      return { status: "failed", error: trimmed.error.kind === "conflict" ? { kind: "unknown", message: trimmed.error.message } : trimmed.error };
 
     const submitted = await submitAtApi(applicationId, config);
     if (!submitted.ok) {

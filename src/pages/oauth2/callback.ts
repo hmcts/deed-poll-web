@@ -79,10 +79,11 @@ export const GET = async (req: Request, res: Response) => {
   // the flow remembering to.
   const returnTo = safeReturnTo(flow.returnTo);
 
-  // A citizen who was only starting, with an application already saved, goes back to it rather than into a second one.
-  // A specific page they were heading for wins.
-  const resumed = returnTo === "/" || returnTo === JOURNEY_START_PATH ? await resumeSavedApplication(req, citizen.accessToken) : undefined;
-  res.redirect(resumed ?? returnTo);
+  // The saved application is opened whatever the citizen was heading for, so a page they reach later reads it rather
+  // than starting a second draft. Only a citizen who was just starting is moved to it; a specific page wins.
+  const resumed = await resumeSavedApplication(req, citizen.accessToken);
+  const wasStarting = returnTo === "/" || returnTo === JOURNEY_START_PATH;
+  res.redirect(wasStarting && resumed ? resumed : returnTo);
 };
 
 function loginPath(returnTo: string): string {
