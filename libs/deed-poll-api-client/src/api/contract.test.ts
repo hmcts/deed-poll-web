@@ -27,7 +27,11 @@ const FORBIDDEN_REF = "#/components/responses/Forbidden";
  * adapter function, or a call the adapter makes that the contract does not describe, both fail.
  */
 const IMPLEMENTED_OPERATIONS = [
-  "POST /applications",
+  "GET /citizen/applications",
+  "POST /citizen/applications",
+  "GET /citizen/applications/{id}",
+  "PATCH /citizen/applications/{id}",
+  "DELETE /citizen/applications/{id}",
   "GET /applications/{id}",
   "POST /applications/{id}/submit",
   "GET /applications/{id}/fee",
@@ -45,13 +49,19 @@ describe("openapi.yaml and the wire schemas", () => {
       in: "header",
       name: "ServiceAuthorization"
     });
-    for (const item of Object.values(spec.paths)) {
+    expect(spec.components.securitySchemes.CitizenAuthorization).toMatchObject({ type: "http", scheme: "bearer" });
+    for (const [route, item] of Object.entries(spec.paths)) {
       // No path or operation may silently override the common server/authentication contract.
       expect(item).not.toHaveProperty("servers");
       for (const method of ["get", "put", "post", "delete", "options", "head", "patch", "trace"]) {
         if (item[method] === undefined) continue;
         expect(item[method]).not.toHaveProperty("servers");
-        expect(item[method]).not.toHaveProperty("security");
+        // Only a citizen operation may restate security, and only to ADD the citizen's bearer.
+        if (route.startsWith("/citizen/")) {
+          expect((item[method] as OpenApiOperation).security).toEqual([{ ServiceAuthorization: [], CitizenAuthorization: [] }]);
+        } else {
+          expect(item[method]).not.toHaveProperty("security");
+        }
       }
     }
   });
@@ -79,6 +89,28 @@ describe("openapi.yaml and the wire schemas", () => {
       // (docs/plans/completed/20261020-openapi-service-forbidden-response.md, Task 1). Declaring `content` would
       // promise a body nobody agreed.
       expect(forbidden).not.toHaveProperty("content");
+    });
+  });
+
+  describe("the citizen operations", () => {
+    const citizen = httpOperations().filter(({ name }) => name.includes(" /citizen/"));
+
+    it("should include all five", () => {
+      expect(citizen).toHaveLength(5);
+    });
+
+    for (const { name, operation } of citizen) {
+      it(`should document 401 on ${name}`, () => {
+        expect(operation.responses).toHaveProperty("401");
+      });
+    }
+
+    it("should restate the 400, 404, 409 and 413 responses the published spec omits", () => {
+      const codes = (operationName: string) => Object.keys(citizen.find(({ name }) => name === operationName)?.operation.responses ?? {});
+
+      expect(codes("PATCH /citizen/applications/{id}")).toEqual(expect.arrayContaining(["400", "404", "409", "413"]));
+      expect(codes("POST /citizen/applications")).toEqual(expect.arrayContaining(["400", "409", "413"]));
+      expect(codes("GET /citizen/applications/{id}")).toContain("404");
     });
   });
 
@@ -186,7 +218,7 @@ interface OpenApiSpec {
   security: Record<string, string[]>[];
   paths: Record<string, Record<string, unknown>>;
   components: {
-    securitySchemes: Record<string, { type: string; in?: string; name?: string }>;
+    securitySchemes: Record<string, { type: string; in?: string; name?: string; scheme?: string }>;
     responses: Record<string, OpenApiResponse>;
     schemas: Record<string, OpenApiSchema>;
   };

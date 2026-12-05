@@ -92,6 +92,8 @@ const en = {
     // and hold no credential, so anything about permission or signing in would be both wrong and
     // alarming. It reads as the technical problem it is.
     auth: "We could not send your application because of a technical problem. Try again in a few minutes. Your answers have been saved.",
+    unauthorized: "We could not send your application because of a technical problem. Try again in a few minutes. Your answers have been saved.",
+    "too-large": "We could not send your application because of a technical problem. Try again in a few minutes. Your answers have been saved.",
     unknown: "We could not send your application. Try again in a few minutes. Your answers have been saved."
   }
 };
@@ -152,6 +154,8 @@ const cy: typeof en = {
     timeout: "Ni allem anfon eich cais mewn pryd. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
     "invalid-response": "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau.",
     auth: "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
+    unauthorized: "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
+    "too-large": "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
     unknown: "Ni allem anfon eich cais. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw."
   }
 };

@@ -111,9 +111,9 @@ command.
 ## Implementation Steps
 
 ### Task 1: The contract, adapter and mock
-- [ ] Replace `libs/deed-poll-api-client/openapi.yaml`'s application operations with api's citizen ones (decision 9);
+- [x] Replace `libs/deed-poll-api-client/openapi.yaml`'s application operations with api's citizen ones (decision 9; `GET /applications/{id}` stays with submit as the reference/status read, since drafts carry no reference);
   update `wire.ts`, `client.ts` (the bearer, decision 3; the 401, 404 and 409 kinds) and `contract.test.ts`.
-- [ ] The mock (`src/mock/server.ts`) implements them in memory, owner-scoped by a bearer it accepts, with a scenario
+- [x] The mock (`src/mock/server.ts`) implements them in memory, owner-scoped by a bearer it accepts, with a scenario
   for each answer in decision 4. Tests beside each.
 
 ### Task 2: Answers saved through the api

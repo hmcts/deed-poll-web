@@ -9,10 +9,11 @@
  * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call, and a
  * rejected or unreachable API is an ordinary journey state that the page renders as copy.
  */
-import { type ApiConfig, type ApiError, type ApplicationDraft, createApplication, submitApplication as submitAtApi } from "@hmcts/deed-poll-api-client";
+import { type ApiConfig, type ApiError, createDraft, submitApplication as submitAtApi } from "@hmcts/deed-poll-api-client";
 import { ensureJourneyId, getJourney, onRouteAnswers, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
+import { signedInCitizen } from "../auth/citizen-session.js";
 import { applicationReference } from "./application-reference.js";
 import { awaitSubmission, claimSubmission } from "./submit-once.js";
 
@@ -48,7 +49,7 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
   // `onRouteAnswers`, not `state.answers`: the summary the applicant signed shows the route their
   // answers imply, and an abandoned branch's answers are kept in the session on purpose. Sending the
   // raw set filed personal data that appeared on no page they confirmed.
-  const draft: ApplicationDraft = { answers: onRouteAnswers(state), citizenship: state.citizenship ?? null };
+  const draft = { answers: onRouteAnswers(state), citizenship: state.citizenship ?? null };
 
   try {
     // A retry after a failed submit reuses the draft the API already holds rather than creating a
@@ -56,7 +57,11 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
     // `applyAnswers` drops an unsubmitted draft's id the moment an answer changes, so the id that
     // survives here always names a draft carrying the answers this session still holds.
     if (!state.applicationId) {
-      const created = await createApplication(draft, config);
+      // Task 2 of the save-and-return plan moves creation to the first page save; until then submit still
+      // creates the draft, now as the signed-in citizen.
+      const accessToken = signedInCitizen(session)?.accessToken;
+      if (!accessToken) return { status: "failed", error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
+      const created = await createDraft(draft, accessToken, config);
       if (!created.ok) return { status: "failed", error: created.error };
       state.applicationId = created.data.id;
     }

@@ -15,12 +15,14 @@
  * No logging, deliberately: request bodies are the applicant's name, address and date of birth, and
  * the no-PII-in-logs rule has no exception for debugging an integration.
  */
-import type { z } from "zod";
+import { z } from "zod";
 import {
   WIRE_SCHEMAS,
   type WireApplication,
   type WireCreatedPayment,
   type WireDocument,
+  type WireDraft,
+  type WireDraftSummary,
   type WireFee,
   type WirePaymentStatus,
   type WirePaymentStatusValue,
@@ -33,17 +35,75 @@ import {
  */
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
-/** Create a draft holding everything answered so far. */
-export async function createApplication(draft: ApplicationDraft, config: ApiConfig): Promise<ApiResult<Application>> {
-  const result = await request(config, "POST", "/applications", WIRE_SCHEMAS.Application, {
-    answers: draft.answers,
-    citizenship: draft.citizenship
-  });
+/**
+ * The citizen's saved applications. Each call carries the citizen's own access token as well as this
+ * service's S2S token: the api owns a draft by the token's `uid`, so nothing here ever names a user.
+ */
 
-  return mapResult(result, toApplication);
+/** Start a draft with its first page. The api answers 409 `TOO_MANY_DRAFTS` at ten. */
+export async function createDraft(content: DraftContent, accessToken: string, config: ApiConfig): Promise<ApiResult<Draft>> {
+  const result = await request(
+    config,
+    "POST",
+    "/citizen/applications",
+    WIRE_SCHEMAS.Draft,
+    {
+      answers: content.answers,
+      progress: content.progress,
+      citizenship: content.citizenship
+    },
+    accessToken
+  );
+
+  return mapResult(result, toDraft);
 }
 
-/** Read an application back. The API is the record; nothing is cached here. */
+/** The caller's unexpired drafts, newest first. */
+export async function listDrafts(accessToken: string, config: ApiConfig): Promise<ApiResult<DraftSummary[]>> {
+  const result = await request(config, "GET", "/citizen/applications", z.array(WIRE_SCHEMAS.DraftSummary), undefined, accessToken);
+
+  return mapResult(result, (drafts) => drafts.map(toDraftSummary));
+}
+
+/** Read one draft. Another citizen's, an expired one and an unknown one are all `not-found`. */
+export async function getDraft(id: string, accessToken: string, config: ApiConfig): Promise<ApiResult<Draft>> {
+  const result = await request(config, "GET", `/citizen/applications/${encodeURIComponent(id)}`, WIRE_SCHEMAS.Draft, undefined, accessToken);
+
+  return mapResult(result, toDraft);
+}
+
+/**
+ * Save one page. `save.revision` is the draft's current one, and a stale one is a `conflict` with code
+ * `STALE_REVISION` that saved nothing. Answers merge: a `null` value removes that field.
+ */
+export async function saveDraft(id: string, save: DraftSave, accessToken: string, config: ApiConfig): Promise<ApiResult<Draft>> {
+  const result = await request(
+    config,
+    "PATCH",
+    `/citizen/applications/${encodeURIComponent(id)}`,
+    WIRE_SCHEMAS.Draft,
+    {
+      revision: save.revision,
+      answers: save.answers,
+      progress: save.progress,
+      citizenship: save.citizenship
+    },
+    accessToken
+  );
+
+  return mapResult(result, toDraft);
+}
+
+/** Delete a draft. */
+export async function deleteDraft(id: string, accessToken: string, config: ApiConfig): Promise<ApiResult<undefined>> {
+  return request(config, "DELETE", `/citizen/applications/${encodeURIComponent(id)}`, z.undefined(), undefined, accessToken);
+}
+
+/**
+ * Read an application's reference and status back, for the submit and payment legs.
+ *
+ * A draft is read with `getDraft`, which carries neither.
+ */
 export async function getApplication(id: string, config: ApiConfig): Promise<ApiResult<Application>> {
   const result = await request(config, "GET", `/applications/${encodeURIComponent(id)}`, WIRE_SCHEMAS.Application);
 
@@ -117,7 +177,14 @@ export async function uploadDocument(id: string, file: DocumentUpload, config: A
  * missing `reference` would reach a confirmation panel as the string "undefined", which is the sort
  * of defect that only shows up in production.
  */
-async function request<S extends z.ZodType>(config: ApiConfig, method: string, path: string, schema: S, body?: unknown): Promise<ApiResult<z.infer<S>>> {
+async function request<S extends z.ZodType>(
+  config: ApiConfig,
+  method: string,
+  path: string,
+  schema: S,
+  body?: unknown,
+  accessToken?: string
+): Promise<ApiResult<z.infer<S>>> {
   const url = `${withoutTrailingSlashes(config.baseUrl)}${path}`;
   const isForm = body instanceof FormData;
   const headers: Record<string, string> = { accept: "application/json" };
@@ -137,6 +204,10 @@ async function request<S extends z.ZodType>(config: ApiConfig, method: string, p
     headers.ServiceAuthorization = leased.token;
   }
 
+  // Only the citizen operations carry one. Its presence is also what makes a 401 the citizen's session
+  // rather than this service's token — see `failureFromResponse`.
+  if (accessToken !== undefined) headers.Authorization = `Bearer ${accessToken}`;
+
   let response: Response;
 
   try {
@@ -152,11 +223,11 @@ async function request<S extends z.ZodType>(config: ApiConfig, method: string, p
     return { ok: false, error: transportError(error) };
   }
 
-  if (!response.ok) return { ok: false, error: await failureFromResponse(response) };
+  if (!response.ok) return { ok: false, error: await failureFromResponse(response, accessToken !== undefined) };
 
   let payload: unknown;
   try {
-    payload = await response.json();
+    payload = response.status === 204 ? undefined : await response.json();
   } catch {
     return { ok: false, error: { kind: "invalid-response", status: response.status, message: `${method} ${path} returned a body that is not JSON` } };
   }
@@ -188,22 +259,33 @@ function transportError(error: unknown): ApiError {
 }
 
 /** Classify a non-2xx by status, and pick up field errors when the body carries them. */
-async function failureFromResponse(response: Response): Promise<ApiError> {
+async function failureFromResponse(response: Response, hasCitizenBearer: boolean): Promise<ApiError> {
   const payload = await readJsonOrNull(response);
   const problem = WIRE_SCHEMAS.Problem.safeParse(payload);
   const message = problem.success ? problem.data.message : `deed-poll-api answered ${response.status}`;
 
   if (response.status === 400 || response.status === 422) {
     const validation = WIRE_SCHEMAS.ValidationProblem.safeParse(payload);
-    return { kind: "validation", status: response.status, message, fieldErrors: validation.success ? validation.data.errors : [] };
+    if (validation.success) return { kind: "validation", status: response.status, message, fieldErrors: validation.data.errors };
+
+    const refusal = WIRE_SCHEMAS.DraftRefusal.safeParse(payload);
+    const fieldErrors = refusal.success ? Object.entries(refusal.data.fieldErrors ?? {}).map(([field, text]) => ({ field, message: text })) : [];
+    return { kind: "validation", status: response.status, message, fieldErrors };
   }
 
-  // 401 and 403 can only be about this service's own token: the citizen is anonymous and never
-  // presents a credential, so there is no applicant-facing reading of either.
+  // On a citizen operation the api answers 401 for a missing, expired or foreign bearer and for a bad S2S
+  // token alike, so it is read as the citizen's session being over: the one reading with a page to show.
+  // A 403 is only ever about this service, and an operation with no bearer has no citizen to blame.
+  if (response.status === 401 && hasCitizenBearer) return { kind: "unauthorized", status: 401, message };
   if (response.status === 401 || response.status === 403) return { kind: "auth", status: response.status, message };
 
   if (response.status === 404) return { kind: "not-found", status: response.status, message };
-  if (response.status === 409) return { kind: "conflict", status: response.status, message };
+  if (response.status === 413) return { kind: "too-large", status: response.status, message };
+
+  if (response.status === 409) {
+    const conflict = WIRE_SCHEMAS.DraftConflict.safeParse(payload);
+    return { kind: "conflict", status: response.status, message, ...(conflict.success ? { code: conflict.data.code } : {}) };
+  }
 
   // 408 and 429 sit with the 5xxs: all of them are "come back shortly", not "your answers are wrong".
   if (response.status === 408 || response.status === 429 || response.status >= 500) {
@@ -236,6 +318,23 @@ function toApplication(wire: WireApplication): Application {
     reference: wire.reference,
     createdAt: wire.created_at
   };
+}
+
+function toDraft(wire: WireDraft): Draft {
+  return {
+    id: wire.id,
+    answers: wire.answers,
+    progress: wire.progress,
+    citizenship: wire.citizenship,
+    revision: wire.revision,
+    createdAt: wire.created_at,
+    updatedAt: wire.updated_at,
+    expiresAt: wire.expires_at
+  };
+}
+
+function toDraftSummary(wire: WireDraftSummary): DraftSummary {
+  return { id: wire.id, updatedAt: wire.updated_at, expiresAt: wire.expires_at };
 }
 
 function toSubmittedApplication(wire: WireSubmittedApplication): SubmittedApplication {
@@ -302,6 +401,9 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError 
  * - `unavailable` / `timeout` — nobody's fault; try again shortly
  * - `invalid-response` — a 2xx whose body does not match the contract. A bug at one end or the other,
  *   and worth distinguishing from `unavailable` so it is not dismissed as a blip
+ * - `unauthorized` — a citizen operation answered 401: the citizen's bearer is missing, expired or not ours,
+ *   so their session is over (it cannot be told from a bad S2S token, which is `auth` on every other path)
+ * - `too-large` — the answers exceed the api's 64 KiB limit
  * - `auth` — **this service** could not authenticate itself: no token could be leased, or the API
  *   rejected the one it was given. Separate from `unavailable` because the API may be perfectly
  *   healthy, and separate from `validation` because nothing is wrong with the applicant's answers.
@@ -319,9 +421,21 @@ export interface ApiError {
    */
   message: string;
   fieldErrors?: readonly ApiFieldError[];
+  /** On a `conflict` from a draft operation: which kind. Absent for a conflict on submit or payment. */
+  code?: "STALE_REVISION" | "TOO_MANY_DRAFTS";
 }
 
-export type ApiErrorKind = "validation" | "not-found" | "conflict" | "unavailable" | "timeout" | "invalid-response" | "auth" | "unknown";
+export type ApiErrorKind =
+  | "validation"
+  | "not-found"
+  | "conflict"
+  | "unauthorized"
+  | "too-large"
+  | "unavailable"
+  | "timeout"
+  | "invalid-response"
+  | "auth"
+  | "unknown";
 
 export interface ApiFieldError {
   /** Spec field name, so an error summary can link to the input that caused it. */
@@ -342,9 +456,42 @@ export interface Citizenship {
   provenance: "derived" | "derived-confirmed" | "applicant-asserted" | "caseworker-determined" | "awaiting-caseworker";
 }
 
-export interface ApplicationDraft {
+export type AnswerValue = string | string[] | Record<string, string>;
+
+/** What the first save of a draft carries. */
+export interface DraftContent {
+  answers?: ApplicationAnswers;
+  /** The page names visited. */
+  progress?: string[];
+  citizenship?: Citizenship | null;
+}
+
+/** One page's save. `answers` merges: `null` removes a field the page offered and the citizen left blank. */
+export interface DraftSave {
+  /** The draft's current revision. */
+  revision: number;
+  answers?: Record<string, AnswerValue | null>;
+  progress?: string[];
+  /** `null` clears it. */
+  citizenship?: Citizenship | null;
+}
+
+export interface Draft {
+  id: string;
   answers: ApplicationAnswers;
+  progress: string[];
   citizenship: Citizenship | null;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+  /** When the api deletes it. */
+  expiresAt: string;
+}
+
+export interface DraftSummary {
+  id: string;
+  updatedAt: string;
+  expiresAt: string;
 }
 
 export interface Application {

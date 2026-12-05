@@ -8,12 +8,27 @@
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type RunningMockApi, startMockApi } from "../mock/server.js";
-import { type ApiConfig, createApplication, createPayment, getApplication, getFee, getPaymentStatus, submitApplication, uploadDocument } from "./client.js";
+import {
+  type ApiConfig,
+  createDraft,
+  createPayment,
+  deleteDraft,
+  getApplication,
+  getDraft,
+  getFee,
+  getPaymentStatus,
+  listDrafts,
+  saveDraft,
+  submitApplication,
+  uploadDocument
+} from "./client.js";
 
 const DRAFT = {
   answers: { ajnewname_text_1: "Ada Lovelace", applicantsaddress: { address_line_1: "1 Test Street", postcode: "SW1A 1AA" } },
   citizenship: { section: "British Nationality Act 1981 s.1(1)", provenance: "derived" as const }
 };
+
+const CITIZEN = "mock-citizen-ada";
 
 let mock: RunningMockApi;
 let config: ApiConfig;
@@ -27,53 +42,122 @@ afterAll(async () => {
   await mock.close();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   mock.setScenario("happy-path");
+  // Ten drafts per citizen is a real rule of the contract, so tests must not accumulate them.
+  await fetch(`${mock.url}/__mock/reset`, { method: "POST" });
 });
 
-describe("createApplication", () => {
+describe("the draft operations", () => {
   it.each(["/", "///", "/".repeat(20000)])("should tolerate trailing base URL slashes (%#)", async (suffix) => {
-    const result = await createApplication(DRAFT, { ...config, baseUrl: `${config.baseUrl}${suffix}` });
+    const result = await createDraft(DRAFT, CITIZEN, { ...config, baseUrl: `${config.baseUrl}${suffix}` });
     expect(result.ok).toBe(true);
   });
 
   it("should return a draft with camelCase properties when the API accepts it", async () => {
-    const result = await createApplication(DRAFT, config);
+    const result = await createDraft({ ...DRAFT, progress: ["ajnewname"] }, CITIZEN, config);
 
     expect(result).toEqual({
       ok: true,
       data: {
         id: expect.stringMatching(/./),
-        status: "draft",
         answers: DRAFT.answers,
+        progress: ["ajnewname"],
         citizenship: DRAFT.citizenship,
-        reference: null,
-        createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/)
+        revision: 1,
+        createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        updatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        expiresAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/)
       }
     });
   });
 
-  it("should report validation errors per field when the API rejects the draft", async () => {
-    // `citizenship` is required by the contract, so omitting it is a rejection the mock makes on the
-    // spec's own terms rather than one the fixture stages.
-    const result = await createApplication({ answers: {} } as never, config);
+  it("should read back, list and delete a draft", async () => {
+    const created = await createDraft(DRAFT, CITIZEN, config);
+    if (!created.ok) throw new Error("draft was not created");
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe("validation");
-    expect(result.error.status).toBe(422);
-    expect(result.error.fieldErrors?.map((error) => error.field)).toContain("citizenship");
+    const read = await getDraft(created.data.id, CITIZEN, config);
+    const listed = await listDrafts(CITIZEN, config);
+    const deleted = await deleteDraft(created.data.id, CITIZEN, config);
+    const gone = await getDraft(created.data.id, CITIZEN, config);
+
+    expect(read).toEqual({ ok: true, data: created.data });
+    expect(listed.ok && listed.data.map((draft) => draft.id)).toContain(created.data.id);
+    expect(deleted).toEqual({ ok: true, data: undefined });
+    expect(gone.ok).toBe(false);
+    if (!gone.ok) expect(gone.error).toMatchObject({ kind: "not-found", status: 404 });
+  });
+
+  it("should save a page by merging, and move the revision on", async () => {
+    const created = await createDraft(DRAFT, CITIZEN, config);
+    if (!created.ok) throw new Error("draft was not created");
+
+    const saved = await saveDraft(created.data.id, { revision: 1, answers: { ajnewname_text_1: null, other_1: "x" }, citizenship: null }, CITIZEN, config);
+
+    expect(saved.ok && saved.data.answers).toEqual({ applicantsaddress: DRAFT.answers.applicantsaddress, other_1: "x" });
+    expect(saved.ok && saved.data.revision).toBe(2);
+    expect(saved.ok && saved.data.citizenship).toBeNull();
+  });
+
+  it("should report a stale save as a conflict carrying its code", async () => {
+    const created = await createDraft(DRAFT, CITIZEN, config);
+    if (!created.ok) throw new Error("draft was not created");
+
+    const result = await saveDraft(created.data.id, { revision: 99, answers: {} }, CITIZEN, config);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: "conflict", status: 409, code: "STALE_REVISION" } });
+  });
+
+  it("should report field errors from a 400", async () => {
+    const result = await createDraft({ answers: { "Bad Name": "x" } }, CITIZEN, config);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: "validation", status: 400, fieldErrors: [{ field: "Bad Name" }] } });
+  });
+
+  it("should report too-large for a 413", async () => {
+    const result = await createDraft({ answers: { a_1: "x".repeat(65 * 1024) } }, CITIZEN, config);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: "too-large", status: 413 } });
+  });
+
+  it("should report TOO_MANY_DRAFTS from the eleventh draft", async () => {
+    await fetch(`${mock.url}/__mock/reset`, { method: "POST" });
+    for (let i = 0; i < 10; i++) await createDraft({}, CITIZEN, config);
+
+    const result = await createDraft({}, CITIZEN, config);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: "conflict", code: "TOO_MANY_DRAFTS" } });
+  });
+
+  it("should report unauthorized, not auth, when the citizen's bearer is refused", async () => {
+    mock.setScenario("session-over");
+
+    const result = await listDrafts(CITIZEN, config);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: "unauthorized", status: 401 } });
+  });
+
+  it("should report auth for a 403 and unavailable for a 429 or a 500", async () => {
+    mock.setScenario("api-forbidden");
+    const forbidden = await listDrafts(CITIZEN, config);
+    mock.setScenario("api-throttled");
+    const throttled = await listDrafts(CITIZEN, config);
+    mock.setScenario("api-error");
+    const broken = await listDrafts(CITIZEN, config);
+
+    expect(forbidden).toMatchObject({ ok: false, error: { kind: "auth", status: 403 } });
+    expect(throttled).toMatchObject({ ok: false, error: { kind: "unavailable", status: 429 } });
+    expect(broken).toMatchObject({ ok: false, error: { kind: "unavailable", status: 500 } });
   });
 });
 
 describe("getApplication", () => {
-  it("should read back an application that was created", async () => {
-    const created = await createApplication(DRAFT, config);
-    if (!created.ok) throw new Error("draft was not created");
+  it("should report the reference and status of a submitted application", async () => {
+    const id = await submittedId();
 
-    const result = await getApplication(created.data.id, config);
+    const result = await getApplication(id, config);
 
-    expect(result).toEqual({ ok: true, data: created.data });
+    expect(result).toMatchObject({ ok: true, data: { id, status: "submitted", reference: expect.stringMatching(/^KBDP/) } });
   });
 
   it("should report not-found for an unknown id", async () => {
@@ -244,7 +328,7 @@ describe("when the API is unavailable", () => {
   it("should report unavailable for a 503, not a validation failure", async () => {
     mock.setScenario("api-unavailable");
 
-    const result = await createApplication(DRAFT, config);
+    const result = await createDraft(DRAFT, CITIZEN, config);
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -350,7 +434,7 @@ describe("the ServiceAuthorization header", () => {
     try {
       const secured: ApiConfig = { baseUrl: recorder.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) };
 
-      await createApplication(DRAFT, secured);
+      await createDraft(DRAFT, CITIZEN, secured);
       await getApplication("a-1", secured);
       await submitApplication("a-1", secured);
       await getFee("a-1", secured);
@@ -458,6 +542,36 @@ describe("the ServiceAuthorization header", () => {
   });
 });
 
+describe("the citizen's bearer", () => {
+  it("should be sent on a draft operation and on nothing else", async () => {
+    const seen: (string | undefined)[] = [];
+    const recorder = await listen(
+      createServer((req, res) => {
+        seen.push(req.headers.authorization);
+        res.writeHead(500, { "content-type": "application/json" });
+        res.end("{}");
+      })
+    );
+
+    try {
+      const unauthenticated: ApiConfig = { baseUrl: recorder.url, timeoutMs: 2000 };
+
+      await getDraft("d-1", "citizen-token", unauthenticated);
+      await getFee("a-1", unauthenticated);
+
+      expect(seen).toEqual(["Bearer citizen-token", undefined]);
+    } finally {
+      await recorder.close();
+    }
+  });
+
+  it("should not carry the token into an error result", async () => {
+    const result = await getDraft("d-1", "citizen-token", { baseUrl: "http://localhost:1", timeoutMs: 500 });
+
+    expect(JSON.stringify(result)).not.toContain("citizen-token");
+  });
+});
+
 /** Records the `ServiceAuthorization` of each request, consuming the body so multipart completes. */
 function recording(seen: (string | undefined)[]): Server {
   return createServer((req, res) => {
@@ -471,7 +585,7 @@ function recording(seen: (string | undefined)[]): Server {
 }
 
 async function draftId(): Promise<string> {
-  const created = await createApplication(DRAFT, config);
+  const created = await createDraft(DRAFT, CITIZEN, config);
   if (!created.ok) throw new Error(`draft was not created: ${created.error.message}`);
 
   return created.data.id;
