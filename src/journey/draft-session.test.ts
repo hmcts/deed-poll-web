@@ -2,7 +2,7 @@ import { createDraft, getDraft, saveDraft } from "@hmcts/deed-poll-api-client";
 import { emptyJourney, getJourney, pageForId } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { draftContentNotKept, openDraft, saveDraftPage } from "./draft-session.js";
+import { draftContentNotKept, isPostedRevisionStale, openDraft, saveDraftPage } from "./draft-session.js";
 
 vi.unmock("./draft-session.js");
 vi.mock("@hmcts/deed-poll-api-client");
@@ -60,6 +60,25 @@ describe("openDraft", () => {
     vi.mocked(getDraft).mockResolvedValue({ ok: false, error: { ...error, message: "x" } });
 
     expect(await openDraft(request({ applicationId: "d-1" }), CONFIG)).toEqual({ ok: false, failure });
+  });
+});
+
+describe("isPostedRevisionStale", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it.each([
+    ["1", false],
+    ["0", true],
+    [undefined, false]
+  ])("should report posted revision %s against a read revision of 1 as stale: %s", async (posted, stale) => {
+    const req = request({ applicationId: "d-1" });
+    req.body = posted === undefined ? {} : { _revision: posted };
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft() });
+    await openDraft(req, CONFIG);
+
+    expect(isPostedRevisionStale(req)).toBe(stale);
   });
 });
 

@@ -1,5 +1,6 @@
 import { answerGroups, CITIZENSHIP_SECTION_ROW, getJourney, getPageData, type JourneyState, journeyStatus } from "@hmcts/deed-poll-journey";
 import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
+import { isPostedRevisionStale } from "../../journey/draft-session.js";
 import { createJourneyPage, renderJourneyPage } from "../../journey/journey-page.js";
 import { regenerateSession } from "../../security/regenerate-session.js";
 import { submitJourney } from "../../submission/submit-application.js";
@@ -82,6 +83,7 @@ const en = {
   },
   // Failures are described by KIND, not by repeating what the API said: its messages are for logs and
   // are only ever in English, and this page has to read in the applicant's language.
+  stale: "This application was changed in another window since you opened this page. Check the answers below, then send it again.",
   failures: {
     validation: "There is a problem with the answers given. Check your answers and try again.",
     "not-found": "We could not find this application. Start again to send it.",
@@ -147,6 +149,7 @@ const cy: typeof en = {
     "no-citizenship-section":
       "Nid ydym wedi gweithio allan pa adran o Ddeddf Cenedligrwydd Prydeinig 1981 sy'n berthnasol i chi. Atebwch y cwestiynau dinasyddiaeth cyn anfon y cais hwn."
   },
+  stale: "Mae'r cais hwn wedi'i newid mewn ffenestr arall ers i chi agor y dudalen hon. Gwiriwch yr atebion isod, yna anfonwch ef eto.",
   failures: {
     validation: "Mae problem gyda'r atebion a roddwyd. Gwiriwch eich atebion a cheisiwch eto.",
     "not-found": "Ni allem ddod o hyd i'r cais hwn. Dechreuwch eto i'w anfon.",
@@ -174,6 +177,18 @@ export const { GET, POST } = createJourneyPage(
      * applicant is already on the page that shows what is wrong, and a redirect would lose the reason.
      */
     post: async ({ req, res, page, copy }) => {
+      // The summary was rendered from an older draft, so what the citizen confirmed is not what would be sent.
+      // Showing the current answers and asking again is the only safe response: the submit call carries no revision.
+      if (isPostedRevisionStale(req)) {
+        renderJourneyPage(
+          res,
+          ID,
+          { ...getPageData(page, req.session), errors: [{ text: copy.stale, href: `#${SUBMIT_BUTTON_ID}` }], fieldErrors: {} },
+          summaryView(getJourney(req.session), copy)
+        );
+        return true;
+      }
+
       const outcome = await submitJourney(req.session);
 
       if (outcome.status === "submitted" || outcome.status === "already-submitted") {

@@ -84,6 +84,16 @@ export async function saveDraftPage(req: Request, page: PageDefinition, config: 
   return OK;
 }
 
+/**
+ * Whether the page being posted was rendered against an older draft than the one this request read. A post that
+ * carries no revision is not stale: it is the crafted case `saveDraftPage` already treats as "against what was read".
+ */
+export function isPostedRevisionStale(req: Request): boolean {
+  const posted = postedRevision(req);
+  const current = OPEN_REVISIONS.get(req);
+  return posted !== undefined && current !== undefined && posted !== current;
+}
+
 /** Put the open draft's revision where the page's form can carry it back. Nothing is set while there is no draft. */
 export function showDraftRevision(req: Request, res: Response): void {
   const revision = OPEN_REVISIONS.get(req);

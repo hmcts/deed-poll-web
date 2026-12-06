@@ -2,10 +2,16 @@ import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
+import { isPostedRevisionStale } from "../../journey/draft-session.js";
 import { submitJourney } from "../../submission/submit-application.js";
 import { GET, POST } from "./check-answers.js";
 
 vi.mock("../../submission/submit-application.js", () => ({ submitJourney: vi.fn() }));
+
+vi.mock("../../journey/draft-session.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../journey/draft-session.js")>()),
+  isPostedRevisionStale: vi.fn(() => false)
+}));
 
 vi.mock("../../auth/session-lifetime.js", () => ({ endAndLandOnTimedOut: vi.fn() }));
 
@@ -102,6 +108,17 @@ describe("check-answers page", () => {
     await GET(req, res, vi.fn());
 
     expect(model(render)).toMatchObject({ complete: false, nextPage: "/submittersemailaddress" });
+  });
+
+  it("should not send the application, and should say so, when the summary was rendered from an older draft", async () => {
+    vi.mocked(isPostedRevisionStale).mockReturnValueOnce(true);
+    const { req, res, render, redirect } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(submitJourney).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+    expect(model(render).errors[0]?.text).toContain("changed in another window");
   });
 
   it("should send the application and continue to payment, with a 303 so a reload cannot re-POST it", async () => {
