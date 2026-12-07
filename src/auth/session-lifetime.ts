@@ -76,15 +76,20 @@ export function sessionLifetime(): RequestHandler {
         await endSession(req);
         return res.redirect(303, `/login?returnTo=${encodeURIComponent(req.originalUrl)}`);
       }
-      const idToken = await endSession(req);
-      const address = await endSessionUrl(readIdamSettings(), idToken, TIMED_OUT_PATH);
-      return res.redirect(303, address ?? TIMED_OUT_PATH);
+      return endAndLandOnTimedOut(req, res);
     }
 
     // Public pages are not activity: the start page can sit open in a browser with nobody there.
     if (!isPublicPath(req.path) && !isBackgroundRequest(req) && now - citizen.lastSeenAt >= LAST_SEEN_RESOLUTION_SECONDS) touchLastSeen(req.session, now);
     next();
   };
+}
+
+/** End the session here and at IDAM, then land on the timed-out page: what a limit passing does, and what IDAM refusing the token does. */
+export async function endAndLandOnTimedOut(req: Request, res: Response): Promise<void> {
+  const idToken = await endSession(req);
+  const address = await endSessionUrl(readIdamSettings(), idToken, TIMED_OUT_PATH);
+  res.redirect(303, address ?? TIMED_OUT_PATH);
 }
 
 /** Seconds the store keeps a record from each write. */

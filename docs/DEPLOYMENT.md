@@ -64,7 +64,7 @@ changes are both required before the Key Vault CSI mount can authenticate.
 
 ### The `redis` subchart, and why it is only in preview
 
-Sessions live in Redis, so an environment without one cannot serve a page. AAT and prod read the
+Sessions live in Redis (the sign-in and the open draft's id; the answers are in `deed-poll-api`), so an environment without one cannot serve a page. AAT and prod read the
 Terraform-managed cache in `deed-poll-infra` through the `redis-url` secret. A **preview** environment gets
 an ephemeral bitnami `redis` of its own instead — `enabled: false` in `values.yaml`, `enabled: true` with
 `architecture: standalone`, no auth, no persistence and `replicaCount: 0` in
@@ -200,7 +200,7 @@ nodejs:
 
 Both are served by `healthcheck()` from `libs/cloud-native-platform`, mounted in `src/app.ts`. Readiness
 checks Redis. It does **not** check `deed-poll-api`, so a pod comes up healthy while the journey is
-uncompletable past submission — that is intentional, but do not read a green readiness probe as "the
+uncompletable from the first saved page (answers are saved in the api's draft, not the session) — that is intentional, but do not read a green readiness probe as "the
 service works".
 
 **The status code is now trustworthy.** `healthcheck-middleware` used to call `res.json(result).status(...)`,
@@ -241,7 +241,7 @@ kubectl -n deed-poll get events --sort-by='.lastTimestamp'
 | Pages render unstyled | The asset manifest — `yarn build` must have run in the image build |
 | Every secret has the wrong name | The chart `values.yaml` is missing from the image. Check `.dockerignore` still permits `charts/` |
 | `helm dependency build` fails | The bitnami repository URL, above |
-| Pod healthy, journey dies at submission | `deed-poll-api` is not deployed. Expected, and tracked in `external-dependencies.md` |
+| Pod healthy, journey dies at the first Continue | `deed-poll-api` cannot be reached or does not serve `/citizen/applications`: every page save is a call to it, and a refusal shows the "service unavailable" copy without ending the session. Check `DEED_POLL_API_URL`, `S2S_*` and that the citizen's IDAM bearer is accepted. Not deployed yet is expected, and tracked in `external-dependencies.md` |
 
 Rendering the chart locally, which needs no cluster:
 

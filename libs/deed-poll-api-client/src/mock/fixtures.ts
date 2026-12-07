@@ -1,5 +1,5 @@
 /**
- * The five behaviours the mock can be put into, as data.
+ * The behaviours the mock can be put into, as data.
  *
  * `deed-poll-api` does not exist yet (docs/external-dependencies.md), so every test and every local
  * run of this app talks to the mock. What matters is that the AWKWARD paths are as easy to reach as
@@ -28,12 +28,45 @@ import type { WireFee, WirePaymentStatusValue, WireValidationProblem } from "../
  * The last status in a list repeats, so `["failed"]` stays failed however often it is polled.
  */
 export const MOCK_SCENARIOS = {
-  "happy-path": { submit: "accept", paymentStatuses: ["success"], reachable: true },
-  "validation-rejection": { submit: "reject", paymentStatuses: ["success"], reachable: true },
-  "payment-success": { submit: "accept", paymentStatuses: ["pending", "pending", "success"], reachable: true },
-  "payment-failure": { submit: "accept", paymentStatuses: ["failed"], reachable: true },
-  "api-unavailable": { submit: "accept", paymentStatuses: ["success"], reachable: false }
+  "happy-path": { submit: "accept", paymentStatuses: ["success"], reachable: true, citizen: null },
+  "validation-rejection": { submit: "reject", paymentStatuses: ["success"], reachable: true, citizen: null },
+  "payment-success": { submit: "accept", paymentStatuses: ["pending", "pending", "success"], reachable: true, citizen: null },
+  "payment-failure": { submit: "accept", paymentStatuses: ["failed"], reachable: true, citizen: null },
+  "api-unavailable": { submit: "accept", paymentStatuses: ["success"], reachable: false, citizen: null },
+  "session-over": { submit: "accept", paymentStatuses: ["success"], reachable: true, citizen: "session-over" },
+  "draft-gone": { submit: "accept", paymentStatuses: ["success"], reachable: true, citizen: "draft-gone" },
+  "draft-stale": { submit: "accept", paymentStatuses: ["success"], reachable: true, citizen: "draft-stale" },
+  "draft-limit": { submit: "accept", paymentStatuses: ["success"], reachable: true, citizen: "draft-limit" },
+  "draft-refused": { submit: "accept", paymentStatuses: ["success"], reachable: true, citizen: "draft-refused" },
+  "draft-too-large": { submit: "accept", paymentStatuses: ["success"], reachable: true, citizen: "draft-too-large" },
+  "api-forbidden": { submit: "accept", paymentStatuses: ["success"], reachable: true, citizen: "api-forbidden" },
+  "api-throttled": { submit: "accept", paymentStatuses: ["success"], reachable: true, citizen: "api-throttled" },
+  "api-error": { submit: "accept", paymentStatuses: ["success"], reachable: true, citizen: "api-error" }
 } as const satisfies Record<string, MockFixture>;
+
+/**
+ * What each citizen-operation scenario answers, and to which operations.
+ *
+ * Staged per operation because the api only says some things to some calls: `STALE_REVISION` is a save's
+ * answer, `TOO_MANY_DRAFTS` a create's, and an expired draft is a 404 on the three that name one.
+ * Bodies are the api's own `{error, code}` and `{error, fieldErrors}` shapes (openapi.yaml).
+ */
+export const MOCK_CITIZEN_FAILURES = {
+  "session-over": { status: 401, body: { error: "Unauthorized" }, operations: ["list", "create", "read", "save", "delete"] },
+  "draft-gone": { status: 404, body: { error: "Application not found" }, operations: ["read", "save", "delete"] },
+  "draft-stale": { status: 409, body: { error: "The application was changed", code: "STALE_REVISION" }, operations: ["save"] },
+  "draft-limit": { status: 409, body: { error: "Too many saved applications", code: "TOO_MANY_DRAFTS" }, operations: ["create"] },
+  "draft-refused": { status: 400, body: { error: "Invalid request", fieldErrors: { ajnewname_text_1: "refused" } }, operations: ["create", "save"] },
+  "draft-too-large": { status: 413, body: { error: "The answers are too large" }, operations: ["create", "save"] },
+  "api-forbidden": { status: 403, body: {}, operations: ["list", "create", "read", "save", "delete"] },
+  "api-throttled": {
+    status: 429,
+    body: { error: "Too many requests" },
+    headers: { "retry-after": "1" },
+    operations: ["list", "create", "read", "save", "delete"]
+  },
+  "api-error": { status: 500, body: { error: "Internal error" }, operations: ["list", "create", "read", "save", "delete"] }
+} as const satisfies Record<string, CitizenFailure>;
 
 export const DEFAULT_SCENARIO: MockScenario = "happy-path";
 
@@ -68,7 +101,18 @@ export function isMockScenario(value: unknown): value is MockScenario {
   return typeof value === "string" && Object.hasOwn(MOCK_SCENARIOS, value);
 }
 
+export type CitizenOperation = "list" | "create" | "read" | "save" | "delete";
+
+export interface CitizenFailure {
+  status: number;
+  body: unknown;
+  headers?: Record<string, string>;
+  operations: readonly CitizenOperation[];
+}
+
 interface MockFixture {
+  /** A failure every matching citizen operation answers with, or null for the real behaviour. */
+  citizen: keyof typeof MOCK_CITIZEN_FAILURES | null;
   /** Whether `POST /applications/{id}/submit` allocates a reference or answers 422. */
   submit: "accept" | "reject";
   /** Statuses returned by successive `GET /applications/{id}/payment` calls; the last one repeats. */

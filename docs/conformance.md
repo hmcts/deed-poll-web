@@ -272,3 +272,26 @@ in the capture.
 | Parity | 64/136 | 64/136, the same 72 red |
 | Improvements | 19/29 | 19/29, the same 10 red |
 | A11y (against the app) | 14 passed, 11 failed, 1 skipped | the same, the same 11 |
+
+## Saved applications (2026-12-05)
+
+Answers now live in a `deed-poll-api` draft, not the session (`docs/plans/completed/20261202-citizen-2c-save-and-return.md`).
+`/__conformance/case` therefore opens the draft before it reads the citizenship record (decision 11), and still returns
+no `answers`. The record is now taken when `/citizenshipsection` is **posted** rather than when it is shown: a record set
+on the GET is not in the draft the next request reads.
+
+Run serially against the local mock, one file at a time, app restarted beforehand, with no vault secrets. Compared with the
+phase 1 table above, whose counts are subtests; these are the `node --test` counts per file, so read the **pass/fail
+split**, not the totals:
+
+| Suite | Phase 1 (`ff6ccdf` + sign-in) | This branch |
+|---|---|---|
+| Integrity | 29/29 | 29/29 (`submission`) and 2/2 (`sign-in`) |
+| Parity | 64/136 | `fields` 30/67 and `pages` 27/49 passed |
+| Improvements | 19/29 | 20/29 (`defects` 8/12, `redesign` 12/17) |
+| A11y (against the app) | 14 passed, 11 failed, 1 skipped | 14 passed, 11 failed, 1 skipped |
+
+**Reset the mock before the a11y run** (`POST /__mock/reset` on :3200). The signed-in citizen now has drafts, and a
+sign-in with a draft resumes it (decision 5) rather than landing on `/journeytype`, so the suite's sign-in waits for a
+page that never comes and every test times out at 30 s. An earlier run on this branch recorded 1 passed and 24 failed
+for that reason; with a fresh mock the figure is the phase 1 one.

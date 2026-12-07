@@ -1,22 +1,25 @@
-import { createApplication, getApplication, submitApplication } from "@hmcts/deed-poll-api-client";
+import { createDraft, getApplication, getDraft, saveDraft, submitApplication } from "@hmcts/deed-poll-api-client";
 import { applyAnswers, emptyJourney, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitJourney } from "./submit-application.js";
 
 vi.mock("@hmcts/deed-poll-api-client", () => ({
-  createApplication: vi.fn(),
+  createDraft: vi.fn(),
   getApplication: vi.fn(),
+  getDraft: vi.fn(),
+  saveDraft: vi.fn(),
   submitApplication: vi.fn()
 }));
 
 const CONFIG = { baseUrl: "http://deed-poll-api.test", timeoutMs: 500 };
 const REFERENCE = "KBDP2026-000123";
+const ACCESS_TOKEN = "citizen-access-token";
 
 describe("submitJourney", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(createApplication).mockResolvedValue({ ok: true, data: application() });
+    vi.mocked(createDraft).mockResolvedValue({ ok: true, data: application() });
     vi.mocked(submitApplication).mockResolvedValue({
       ok: true,
       data: { id: "app-1", reference: REFERENCE, status: "submitted", submittedAt: "2026-09-04T09:00:00Z" }
@@ -45,7 +48,24 @@ describe("submitJourney", () => {
 
     await submitJourney(sessionWith(state), CONFIG);
 
-    expect(createApplication).toHaveBeenCalledWith({ answers: state.answers, citizenship: state.citizenship }, CONFIG);
+    expect(createDraft).toHaveBeenCalledWith({ answers: state.answers, citizenship: state.citizenship }, ACCESS_TOKEN, CONFIG);
+  });
+
+  it("should clear answers from an abandoned branch out of the saved draft before submitting", async () => {
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: { ...application(), revision: 4 } as never });
+    vi.mocked(saveDraft).mockResolvedValue({ ok: true, data: application() as never });
+    const state = completeJourney();
+    state.answers.ajoldname_text_2 = "Abandoned";
+    state.answers.legalrepresentative_email_1 = "abandoned@example.com";
+    const session = sessionWith({ ...state, applicationId: "app-1" });
+
+    const outcome = await submitJourney(session, CONFIG);
+
+    expect(outcome.status).toBe("submitted");
+    const saved = vi.mocked(saveDraft).mock.calls[0][1];
+    expect(saved.revision).toBe(4);
+    expect(saved.answers).toEqual({ legalrepresentative_email_1: null });
+    expect(vi.mocked(saveDraft).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(submitApplication).mock.invocationCallOrder[0]);
   });
 
   it("should not create a second application when Submit is pressed again after success", async () => {
@@ -55,7 +75,7 @@ describe("submitJourney", () => {
     const outcome = await submitJourney(session, CONFIG);
 
     expect(outcome).toEqual({ status: "already-submitted", reference: REFERENCE });
-    expect(createApplication).toHaveBeenCalledTimes(1);
+    expect(createDraft).toHaveBeenCalledTimes(1);
   });
 
   it("should create one application for a double-click, and report the same reference to both requests", async () => {
@@ -69,7 +89,7 @@ describe("submitJourney", () => {
 
     const [a, b] = await Promise.all([submitJourney(first, CONFIG), submitJourney(second, CONFIG)]);
 
-    expect(createApplication).toHaveBeenCalledTimes(1);
+    expect(createDraft).toHaveBeenCalledTimes(1);
     expect([a.status, b.status].sort()).toEqual(["already-submitted", "submitted"]);
     expect(a).toMatchObject({ reference: REFERENCE });
     expect(b).toMatchObject({ reference: REFERENCE });
@@ -86,7 +106,7 @@ describe("submitJourney", () => {
     const outcome = await submitJourney(sessionWith(state), CONFIG);
 
     expect(outcome).toEqual({ status: "blocked", blocker: { kind: "incomplete", page: "/contacttelephonenumber" } });
-    expect(createApplication).not.toHaveBeenCalled();
+    expect(createDraft).not.toHaveBeenCalled();
   });
 
   it("should refuse to submit an application with no citizenship section recorded (I-1)", async () => {
@@ -96,7 +116,7 @@ describe("submitJourney", () => {
     const outcome = await submitJourney(sessionWith(state), CONFIG);
 
     expect(outcome).toEqual({ status: "blocked", blocker: { kind: "no-citizenship-section", page: "/citizenshipsection" } });
-    expect(createApplication).not.toHaveBeenCalled();
+    expect(createDraft).not.toHaveBeenCalled();
   });
 
   it("should submit an undetermined section, which is recorded rather than missing (NAT-6)", async () => {
@@ -109,7 +129,7 @@ describe("submitJourney", () => {
   });
 
   it("should report an unreachable API as a failure, with nothing stored", async () => {
-    vi.mocked(createApplication).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
+    vi.mocked(createDraft).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
     const session = sessionWith(completeJourney());
 
     const outcome = await submitJourney(session, CONFIG);
@@ -149,7 +169,7 @@ describe("submitJourney", () => {
 
     // One draft, submitted twice. Creating a second would leave the first an orphan in the API's store
     // that nothing will ever submit or reap.
-    expect(createApplication).toHaveBeenCalledTimes(1);
+    expect(createDraft).toHaveBeenCalledTimes(1);
     expect(submitApplication).toHaveBeenNthCalledWith(2, "app-1", CONFIG);
   });
 
@@ -181,38 +201,36 @@ describe("submitJourney", () => {
     expect(getJourney(session).reference).toBeUndefined();
   });
 
-  it("should create a fresh draft when an answer changed after the failed attempt", async () => {
+  it("should keep submitting the saved draft when an answer changed after the failed attempt", async () => {
     vi.mocked(submitApplication).mockResolvedValueOnce({ ok: false, error: { kind: "unavailable", message: "down" } });
     const session = sessionWith(completeJourney());
     await submitJourney(session, CONFIG);
 
-    // What a check-answers change link does — and what makes reusing the draft above safe: the id of a
-    // draft that no longer matches the answers must not survive to be submitted.
+    // The page save that follows a change link updates the same draft, so its id is the one to submit.
     applyAnswers(getJourney(session), { ajnewname_text_1: "Alexander" }, ["ajnewname_text_1"]);
     await submitJourney(session, CONFIG);
 
-    expect(createApplication).toHaveBeenCalledTimes(2);
-    expect(createApplication).toHaveBeenLastCalledWith(
-      expect.objectContaining({ answers: expect.objectContaining({ ajnewname_text_1: "Alexander" }) }),
-      CONFIG
-    );
+    expect(createDraft).toHaveBeenCalledTimes(1);
+    expect(submitApplication).toHaveBeenCalledTimes(2);
   });
 });
 
 function application() {
   return {
     id: "app-1",
-    status: "draft" as const,
     answers: {},
+    progress: [],
     citizenship: null,
-    reference: null,
-    createdAt: "2026-09-04T09:00:00Z"
+    revision: 1,
+    createdAt: "2026-09-04T09:00:00Z",
+    updatedAt: "2026-09-04T09:00:00Z",
+    expiresAt: "2026-10-04T09:00:00Z"
   };
 }
 
 /** A session holding a journey, as `getJourney` stores it. */
 function sessionWith(state: JourneyState): Session {
-  return { deedPollJourney: state } as unknown as Session;
+  return { deedPollJourney: state, citizenSignIn: { citizen: { accessToken: ACCESS_TOKEN } } } as unknown as Session;
 }
 
 /**

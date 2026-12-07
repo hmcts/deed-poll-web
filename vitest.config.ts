@@ -1,8 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
     passWithNoTests: true,
+    // Page tests drive a handler with a bare fake session; the draft round trip is tested where it lives.
+    setupFiles: [fileURLToPath(new URL("src/journey/draft-session.test-setup.ts", import.meta.url))],
     // `src/` is the application, and it is now at the repo root. Scope the include to it: each package
     // under `libs/` runs its own `vitest run` through turbo, and a repo-root default glob would run every
     // one of them a second time here — inflating the count the cutover plan measures.

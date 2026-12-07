@@ -4,10 +4,13 @@ export default defineConfig({
   testDir: './tests',
   // Seeds the citizen the journey specs sign in as (tests/deed-poll/sign-in.ts).
   globalSetup: './global-setup.ts',
-  fullyParallel: true,
+  // One worker, in file order: every journey test signs in as the one seeded citizen against one shared mock, and
+  // signing in resets that mock and resumes the citizen's newest draft, so parallel tests delete and read each
+  // other's drafts (plan `20261202-citizen-2c-save-and-return.md`, Task 5: run with --workers=1).
+  fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 4 : undefined,
+  workers: 1,
   // `smoke-output/` and the file suffix are both fixed by `YarnBuilder.smokeTest()` in
   // `hmcts/cnp-jenkins-library`, which does `junit testResults: 'smoke-output/**/*result.xml'` and
   // `archiveArtifacts artifacts: 'smoke-output/**'` relative to the repo root. Neither is gated on `CI`,

@@ -1,12 +1,147 @@
 import { emptyJourney } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { endAndLandOnTimedOut } from "../auth/session-lifetime.js";
+import { openDraft, saveDraftPage } from "./draft-session.js";
 import { createJourneyPage } from "./journey-page.js";
+
+vi.mock("../auth/session-lifetime.js", () => ({ endAndLandOnTimedOut: vi.fn() }));
 
 const COPY = {
   en: { title: "English title", fields: { journeytype_radios_1: { legend: "English legend" } } },
   cy: { title: "Welsh title", fields: { journeytype_radios_1: { legend: "Welsh legend" } } }
 };
+
+describe("createJourneyPage with a saved application", () => {
+  beforeEach(() => {
+    vi.mocked(openDraft).mockResolvedValue({ ok: true });
+    vi.mocked(saveDraftPage).mockResolvedValue({ ok: true });
+    vi.mocked(endAndLandOnTimedOut).mockClear();
+    vi.mocked(saveDraftPage).mockClear();
+  });
+
+  it("should save the page before moving on", async () => {
+    const { req, res, redirect } = context();
+    req.body = { answers: { journeytype_radios_1: "Adult" } };
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(saveDraftPage).toHaveBeenCalledWith(req, expect.objectContaining({ path: "/journeytype" }));
+    expect(redirect).toHaveBeenCalledWith("/ajyourself");
+  });
+
+  it("should not save a page that failed validation", async () => {
+    const { req, res } = context();
+    vi.mocked(saveDraftPage).mockClear();
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(saveDraftPage).not.toHaveBeenCalled();
+  });
+
+  it("should end the session and land on the timed-out page when the api refuses the bearer", async () => {
+    const { req, res, redirect } = context();
+    vi.mocked(openDraft).mockResolvedValue({ ok: false, failure: "session-over" });
+
+    await createJourneyPage("journeytype", COPY).GET(req, res, vi.fn());
+
+    expect(endAndLandOnTimedOut).toHaveBeenCalledWith(req, res);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("should say the saved application is no longer available, with a way to start again, when it has gone", async () => {
+    const { req, res, render } = context();
+    vi.mocked(openDraft).mockResolvedValue({ ok: false, failure: "gone" });
+
+    await createJourneyPage("journeytype", COPY).GET(req, res, vi.fn());
+
+    expect(render).toHaveBeenCalledWith(
+      "draft-notice",
+      expect.objectContaining({ title: "Your saved application is no longer available", startAgainPath: "/start-again" })
+    );
+  });
+
+  it("should say they have ten saved applications on TOO_MANY_DRAFTS, and keep the session", async () => {
+    const { req, res, render } = context();
+    req.body = { answers: { journeytype_radios_1: "Adult" } };
+    vi.mocked(saveDraftPage).mockResolvedValue({ ok: false, failure: "too-many" });
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(render).toHaveBeenCalledWith("draft-notice", expect.objectContaining({ title: "You have 10 saved applications" }));
+    expect(endAndLandOnTimedOut).not.toHaveBeenCalled();
+  });
+
+  it("should keep the citizen's input beside a stale-revision message and not move on", async () => {
+    const { req, res, render, redirect } = context();
+    req.body = { answers: { journeytype_radios_1: "Minor" } };
+    vi.mocked(saveDraftPage).mockResolvedValue({ ok: false, failure: "stale" });
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    const view = model(render);
+    expect(view.errors[0].text).toContain("changed in another window");
+    expect(view.fields[0].items?.find((item) => item.checked)?.value).toBe("Minor");
+  });
+
+  it("should say the answers are too large on the page", async () => {
+    const { req, res, render } = context();
+    req.body = { answers: { journeytype_radios_1: "Minor" } };
+    vi.mocked(saveDraftPage).mockResolvedValue({ ok: false, failure: "too-large" });
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(model(render).errors[0].text).toContain("too long to save");
+  });
+
+  it("should keep the input and the session when the api is unavailable on a save", async () => {
+    const { req, res, render, redirect } = context();
+    req.body = { answers: { journeytype_radios_1: "Minor" } };
+    vi.mocked(saveDraftPage).mockResolvedValue({ ok: false, failure: "unavailable" });
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(model(render).fields[0].items?.find((item) => item.checked)?.value).toBe("Minor");
+    expect(endAndLandOnTimedOut).not.toHaveBeenCalled();
+  });
+
+  it("should show the posted input when the draft cannot be read on a POST", async () => {
+    const { req, res, render } = context();
+    req.body = { answers: { journeytype_radios_1: "Minor" } };
+    vi.mocked(openDraft).mockResolvedValue({ ok: false, failure: "unavailable" });
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(model(render).fields[0].items?.find((item) => item.checked)?.value).toBe("Minor");
+    expect(saveDraftPage).not.toHaveBeenCalled();
+  });
+
+  it("should answer 503 with the notice when the draft cannot be read on a GET", async () => {
+    const { req, res, render } = context();
+    vi.mocked(openDraft).mockResolvedValue({ ok: false, failure: "unavailable" });
+
+    await createJourneyPage("journeytype", COPY).GET(req, res, vi.fn());
+
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(render).toHaveBeenCalledWith("draft-notice", expect.objectContaining({ title: "Sorry, there is a problem with the service" }));
+  });
+
+  it("should still return to the summary on the next post after a failed save from a change link", async () => {
+    const { req, res, redirect } = context();
+    const page = createJourneyPage("journeytype", COPY);
+    req.query = { change: "1" } as Request["query"];
+    await page.GET(req, res, vi.fn());
+    req.body = { answers: { journeytype_radios_1: "Adult" } };
+    vi.mocked(saveDraftPage).mockResolvedValueOnce({ ok: false, failure: "unavailable" });
+    await page.POST(req, res, vi.fn());
+
+    await page.POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/check-answers");
+  });
+});
 
 describe("createJourneyPage", () => {
   it("should throw naming the missing path when cy does not mirror en", () => {
@@ -27,10 +162,10 @@ describe("createJourneyPage", () => {
     expect(() => createJourneyPage("journeytype", copy)).toThrow("Not in en: fields.journeytype_radios_1.hint");
   });
 
-  it("should throw for an unregistered page id on the first request", () => {
+  it("should throw for an unregistered page id on the first request", async () => {
     const { req, res } = context();
 
-    expect(() => createJourneyPage("no-such-page", COPY).GET(req, res, vi.fn())).toThrow('Unknown journey page id "no-such-page"');
+    await expect(createJourneyPage("no-such-page", COPY).GET(req, res, vi.fn())).rejects.toThrow('Unknown journey page id "no-such-page"');
   });
 
   it("should render the template named after the page id", async () => {
@@ -201,8 +336,9 @@ describe("createJourneyPage", () => {
 function context(locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
-  const req = { session: {}, body: {}, query: {} } as unknown as Request;
   const res = { render, redirect, locals } as unknown as Response;
+  Object.assign(res, { status: vi.fn(() => ({ render })) });
+  const req = { session: {}, body: {}, query: {} } as unknown as Request;
   return { req, res, render, redirect };
 }
 

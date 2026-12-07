@@ -7,6 +7,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type RunningMockApi, startMockApi } from "./server.js";
 
+const AS_ADA = { authorization: "Bearer mock-citizen-ada" };
+const AS_GRACE = { authorization: "Bearer mock-citizen-grace" };
+
 let mock: RunningMockApi;
 
 beforeAll(async () => {
@@ -70,11 +73,7 @@ describe("POST /__mock/scenario", () => {
   it("should stay reachable while the api-unavailable scenario is in force, so a test can switch back", async () => {
     mock.setScenario("api-unavailable");
 
-    const contractRoute = await fetch(`${mock.url}/applications`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ answers: {}, citizenship: null })
-    });
+    const contractRoute = await fetch(`${mock.url}/citizen/applications`, { headers: AS_ADA });
     const controlRoute = await fetch(`${mock.url}/__mock/scenario`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -175,9 +174,9 @@ describe("references", () => {
 });
 
 async function draftId(): Promise<string> {
-  const response = await fetch(`${mock.url}/applications`, {
+  const response = await fetch(`${mock.url}/citizen/applications`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...AS_ADA },
     body: JSON.stringify({ answers: { ajnewname_text_1: "Ada Lovelace" }, citizenship: null })
   });
   const { id } = (await response.json()) as { id: string };
@@ -207,3 +206,137 @@ async function submitReference(): Promise<string> {
 
   return reference;
 }
+
+describe("the citizen operations", () => {
+  const JSON_HEADERS = { "content-type": "application/json" };
+
+  function create(body: unknown, headers: Record<string, string> = AS_ADA): Promise<Response> {
+    return fetch(`${mock.url}/citizen/applications`, { method: "POST", headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(body) });
+  }
+
+  function save(id: string, body: unknown, headers: Record<string, string> = AS_ADA): Promise<Response> {
+    return fetch(`${mock.url}/citizen/applications/${id}`, { method: "PATCH", headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(body) });
+  }
+
+  async function created(body: unknown = { answers: { a_1: "one" }, progress: ["a"] }): Promise<{ id: string; revision: number }> {
+    return (await (await create(body)).json()) as { id: string; revision: number };
+  }
+
+  it("should answer 401 without a bearer", async () => {
+    const response = await fetch(`${mock.url}/citizen/applications`);
+
+    expect(response.status).toBe(401);
+  });
+
+  it("should create at revision 1 with an expiry and list it for its owner only", async () => {
+    const response = await create({ answers: { a_1: "one" }, progress: ["a"] });
+    const draft = (await response.json()) as { id: string; revision: number; expires_at: string };
+    const mine = (await (await fetch(`${mock.url}/citizen/applications`, { headers: AS_ADA })).json()) as { id: string }[];
+    const theirs = (await (await fetch(`${mock.url}/citizen/applications`, { headers: AS_GRACE })).json()) as unknown[];
+
+    expect(response.status).toBe(201);
+    expect(draft.revision).toBe(1);
+    expect(new Date(draft.expires_at).getTime()).toBeGreaterThan(Date.now());
+    expect(mine.map((item) => item.id)).toEqual([draft.id]);
+    expect(theirs).toEqual([]);
+  });
+
+  it("should answer another citizen's draft with the same 404 as an unknown one", async () => {
+    const { id } = await created();
+
+    const other = await fetch(`${mock.url}/citizen/applications/${id}`, { headers: AS_GRACE });
+    const unknown = await fetch(`${mock.url}/citizen/applications/nope`, { headers: AS_ADA });
+
+    expect(other.status).toBe(404);
+    expect(unknown.status).toBe(404);
+  });
+
+  it("should merge answers on a save, remove a null one and move the revision on", async () => {
+    const { id, revision } = await created({ answers: { a_1: "one", b_1: "two" } });
+
+    const response = await save(id, { revision, answers: { a_1: null, c_1: ["x"] }, progress: ["a", "b"] });
+    const draft = (await response.json()) as { answers: unknown; progress: string[]; revision: number };
+
+    expect(response.status).toBe(200);
+    expect(draft.answers).toEqual({ b_1: "two", c_1: ["x"] });
+    expect(draft.progress).toEqual(["a", "b"]);
+    expect(draft.revision).toBe(revision + 1);
+  });
+
+  it("should refuse a stale revision with 409 STALE_REVISION and save nothing", async () => {
+    const { id, revision } = await created();
+    await save(id, { revision, answers: { a_1: "newer" } });
+
+    const response = await save(id, { revision, answers: { a_1: "older" } });
+    const read = (await (await fetch(`${mock.url}/citizen/applications/${id}`, { headers: AS_ADA })).json()) as { answers: unknown };
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ code: "STALE_REVISION" });
+    expect(read.answers).toEqual({ a_1: "newer" });
+  });
+
+  it("should refuse a bad field name, a NUL and a save with no revision with 400 and fieldErrors", async () => {
+    const { id } = await created();
+
+    const badName = await create({ answers: { "Bad-Name": "x" } });
+    const nul = await create({ answers: { a_1: "a\u0000b" } });
+    const noRevision = await save(id, { answers: {} });
+
+    expect(badName.status).toBe(400);
+    await expect(badName.json()).resolves.toMatchObject({ fieldErrors: { "Bad-Name": expect.any(String) } });
+    expect(nul.status).toBe(400);
+    expect(noRevision.status).toBe(400);
+  });
+
+  it("should answer 413 for answers over 64 KiB", async () => {
+    const response = await create({ answers: { a_1: "x".repeat(65 * 1024) } });
+
+    expect(response.status).toBe(413);
+  });
+
+  it("should answer 409 TOO_MANY_DRAFTS for an eleventh draft", async () => {
+    for (let i = 0; i < 10; i++) await create({});
+
+    const response = await create({});
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ code: "TOO_MANY_DRAFTS" });
+  });
+
+  it("should delete a draft and then answer 404", async () => {
+    const { id } = await created();
+
+    const deleted = await fetch(`${mock.url}/citizen/applications/${id}`, { method: "DELETE", headers: AS_ADA });
+    const read = await fetch(`${mock.url}/citizen/applications/${id}`, { headers: AS_ADA });
+
+    expect(deleted.status).toBe(204);
+    expect(read.status).toBe(404);
+  });
+
+  it("should find a citizen's drafts again under a new token for the same subject", async () => {
+    const jwt = (sub: string, n: number) => `Bearer h.${Buffer.from(JSON.stringify({ sub, n })).toString("base64url")}.s`;
+    await create({}, { authorization: jwt("u-1", 1) });
+
+    const list = (await (await fetch(`${mock.url}/citizen/applications`, { headers: { authorization: jwt("u-1", 2) } })).json()) as unknown[];
+
+    expect(list).toHaveLength(1);
+  });
+
+  it.each([
+    ["session-over", "GET", "/citizen/applications", 401],
+    ["draft-gone", "GET", "/citizen/applications/x", 404],
+    ["draft-stale", "PATCH", "/citizen/applications/x", 409],
+    ["draft-limit", "POST", "/citizen/applications", 409],
+    ["draft-refused", "POST", "/citizen/applications", 400],
+    ["draft-too-large", "POST", "/citizen/applications", 413],
+    ["api-forbidden", "GET", "/citizen/applications", 403],
+    ["api-throttled", "GET", "/citizen/applications", 429],
+    ["api-error", "GET", "/citizen/applications", 500]
+  ] as const)("should stage %s as a %s %s answering %i", async (scenario, method, path, status) => {
+    mock.setScenario(scenario);
+
+    const response = await fetch(`${mock.url}${path}`, { method, headers: { ...JSON_HEADERS, ...AS_ADA }, body: method === "GET" ? undefined : "{}" });
+
+    expect(response.status).toBe(status);
+  });
+});

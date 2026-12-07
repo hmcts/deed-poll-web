@@ -5,12 +5,14 @@
  * in another browser cannot be redeemed here. Ported from deed-poll-admin's `src/pages/oauth2/callback.ts`, without
  * its staff access check: a citizen needs no role (plan decision 2).
  */
+import { JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { peekFlow, signIn, takeFlow } from "../../auth/citizen-session.js";
 import { callbackUrl, completeLogin, describeIdamError, RESTART_STATE_SUFFIX } from "../../auth/idam.js";
 import { readIdamSettings } from "../../auth/idam-settings.js";
 import { safeReturnTo } from "../../auth/return-to.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
+import { resumeSavedApplication } from "../../journey/resume.js";
 
 const CITIZEN_ROLE = "citizen";
 
@@ -75,7 +77,13 @@ export const GET = async (req: Request, res: Response) => {
 
   // Checked again although `/login` checked it before storing it: this sink should not depend on every writer of
   // the flow remembering to.
-  res.redirect(safeReturnTo(flow.returnTo));
+  const returnTo = safeReturnTo(flow.returnTo);
+
+  // The saved application is opened whatever the citizen was heading for, so a page they reach later reads it rather
+  // than starting a second draft. Only a citizen who was just starting is moved to it; a specific page wins.
+  const resumed = await resumeSavedApplication(req, citizen.accessToken);
+  const wasStarting = returnTo === "/" || returnTo === JOURNEY_START_PATH;
+  res.redirect(wasStarting && resumed ? resumed : returnTo);
 };
 
 function loginPath(returnTo: string): string {

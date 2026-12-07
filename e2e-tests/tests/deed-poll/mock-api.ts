@@ -33,3 +33,12 @@ export async function useMockScenario(scenario: MockScenario): Promise<void> {
 
 /** The scenarios `MOCK_SCENARIOS` offers. Only the ones these specs use are named. */
 export type MockScenario = "happy-path" | "payment-success" | "payment-failure";
+
+/**
+ * Forget every application the mock holds, which is what an expired or deleted draft looks like to a citizen whose
+ * session still names it. The scenario is left as it was.
+ */
+export async function forgetMockApplications(): Promise<void> {
+  const response = await fetch(`${MOCK_API_URL}/__mock/reset`, { method: "POST" });
+  if (!response.ok) throw new Error(`Could not reset the mock deed-poll-api at ${MOCK_API_URL}: ${response.status}`);
+}
