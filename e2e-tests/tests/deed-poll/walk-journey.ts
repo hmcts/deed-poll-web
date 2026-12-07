@@ -12,6 +12,7 @@
  */
 import { expect, type Page } from "@playwright/test";
 import { expectNoAccessibilityViolations } from "./accessibility.js";
+import { signIn } from "./sign-in.js";
 
 /** Every journey page leaves on Continue, from `journey-question.njk`. */
 const CONTINUE = "Continue";
@@ -124,7 +125,8 @@ const STEPS: readonly JourneyStep[] = [
  * checked something on the entry page first does not have to put the URL back.
  */
 export async function walkToCheckAnswers(page: Page): Promise<void> {
-  await page.goto(STEPS[0].path);
+  // Every journey page needs a signed-in citizen, and signing in lands on the first question.
+  await signIn(page);
 
   for (const step of STEPS) {
     await expect(page).toHaveURL(step.path);

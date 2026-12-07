@@ -1,6 +1,12 @@
 {% from "govuk/components/header/macro.njk" import govukHeader %}
+{% from "govuk/components/service-navigation/macro.njk" import govukServiceNavigation %}
 
 {{ govukHeader({
   serviceName: serviceName,
   serviceUrl: "/"
 }) }}
+
+{# Optional links under the header, such as "Sign out", set per request by the app as `serviceNavigation`. #}
+{% if serviceNavigation and serviceNavigation.length %}
+  {{ govukServiceNavigation({ navigation: serviceNavigation }) }}
+{% endif %}

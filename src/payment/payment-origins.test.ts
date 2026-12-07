@@ -233,7 +233,11 @@ describe("the form-action wiring in app.ts", () => {
   const APP = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../app.ts"), "utf8");
 
   it("should pass the payment redirect origins to helmet as form-action sources", () => {
-    expect(APP).toMatch(/configureHelmet\(\{[^}]*formActionSources:\s*paymentRedirectOrigins\(\)/);
+    expect(APP).toMatch(/configureHelmet\(\{[^}]*formActionSources:\s*\[\.\.\.paymentRedirectOrigins\(\)/);
+  });
+
+  it("should add IDAM's origin, so signing out and a timed-out form can redirect to its end-session", () => {
+    expect(APP).toMatch(/formActionSources:\s*\[\.\.\.paymentRedirectOrigins\(\), new URL\(readIdamSettings\(\)\.issuerUrl\)\.origin\]/);
   });
 
   it("should name no origin of its own, so this module stays the only source of them", () => {

@@ -39,6 +39,19 @@ describe("ajnationality page", () => {
     expect(redirect).toHaveBeenCalledWith("/cannot-use-this-service");
   });
 
+  it("should suggest the answer given before sign-in, then forget it once the page is posted", async () => {
+    const { req, res, render } = context();
+    Object.assign(req.session, { eligibility: { nationality: "Commonwealth citizen" } });
+
+    await GET(req, res, vi.fn());
+    const checked = model(render).fields[0]?.items?.find((item) => item.checked)?.value;
+    req.body = { answers: { ajnationality_radios_1: "British citizen" } };
+    await POST(req, res, vi.fn());
+
+    expect(checked).toBe("Commonwealth citizen");
+    expect(req.session).not.toHaveProperty("eligibility");
+  });
+
   it("should back-link to the marital-status page", async () => {
     const { req, res, render } = context();
 

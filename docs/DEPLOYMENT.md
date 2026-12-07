@@ -107,7 +107,7 @@ The chart's `keyVaults:` block mounts them as a properties volume under `/mnt/se
 value into `process.env` under the secret's `alias`, where `config`'s
 `custom-environment-variables.json` mapping picks it up.
 
-The list is exactly four, and the names are fixed by `deed-poll-infra` — read them, do not rename them
+The list is exactly five, and the names are fixed by `deed-poll-infra` — read them, do not rename them
 here:
 
 | Secret | Alias the app reads | Created by |
@@ -116,8 +116,20 @@ here:
 | `redis-url` | `REDIS_URL` | `redis.tf` |
 | `web-session-secret` | `SESSION_SECRET` | `key-vault.tf`, which **generates** it |
 | `web-s2s-secret` | `S2S_SECRET` | `s2s.tf`, which **copies** it from the platform's `s2s-{env}` vault |
+| `web-idam-client-secret` | `IDAM_CLIENT_SECRET` | `key-vault.tf` ([deed-poll-infra#52](https://github.com/hmcts/deed-poll-infra/pull/52)), which **generates** it; IDAM's pipeline reads it into the `deed-poll-web` client ([idam-access-config#1095](https://github.com/hmcts/idam-access-config/pull/1095)) |
 
-`web-s2s-secret` is the fourth as of 2026-09-21, and it is the only one this product does not originate.
+**Citizen sign-in, and the order it deploys in** (plan `docs/plans/20261201-citizen-sign-in.md`, decision 9).
+The chart derives `IDAM_ISSUER_URL` (`https://hmcts-access.{env}.platform.hmcts.net/o`), `IDAM_CLIENT_ID`
+(`deed-poll-web`) and `IDAM_REDIRECT_URI` (the ingress host plus `/oauth2/callback`) from
+`global.environment`; the AAT and preview templates restate the redirect beside their own host, and preview
+uses AAT's IDAM. A deployed pod refuses to start without all four (`src/auth/idam-settings.ts`). So:
+deed-poll-infra#52 must have applied in an environment before this chart deploys there (preview mounts
+AAT's vault), and #1095 must have applied before anyone can sign in. Prod needs its issuer
+(`hmcts-access.service.gov.uk`) by a flux override, its redirect URIs in #1095's successor, and the
+test-user grants removed. Front Door's WAF cookie exclusion must name `__Host-connect.sid`
+(azure-platform-terraform#3323).
+
+`web-s2s-secret` is the only one of the five this product does not originate.
 `service-auth-provider-api` validates a one-time password derived from a shared secret that lives in the
 platform's own `s2s-{env}` vault, written there by whoever registers the microservice
 ([`service-auth-provider-app#1140`](https://github.com/hmcts/service-auth-provider-app/pull/1140)). The pods

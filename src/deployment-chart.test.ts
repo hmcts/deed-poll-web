@@ -14,7 +14,7 @@ const CHART_DIR = path.join(APP_DIR, "../charts/deed-poll-web");
 const VAULT = "deed-poll";
 
 describe("charts/deed-poll-web", () => {
-  it("should read exactly the four secrets the shared vault in hmcts/deed-poll-infra creates", () => {
+  it("should read exactly the five secrets the shared vault in hmcts/deed-poll-infra creates", () => {
     const values = readValues("values.yaml");
 
     expect(values.nodejs.keyVaults).toEqual({
@@ -29,7 +29,10 @@ describe("charts/deed-poll-web", () => {
           { name: "web-session-secret", alias: "SESSION_SECRET" },
           // Copied into this vault from the platform's `s2s-{env}` by `s2s.tf` in `hmcts/deed-poll-infra`.
           // Not generated there — S2S validates a one-time password derived from it.
-          { name: "web-s2s-secret", alias: "S2S_SECRET" }
+          { name: "web-s2s-secret", alias: "S2S_SECRET" },
+          // The `deed-poll-web` IDAM client's secret (deed-poll-infra#52). Not admin's: two clients sharing a
+          // secret could each complete the other's code exchange.
+          { name: "web-idam-client-secret", alias: "IDAM_CLIENT_SECRET" }
         ]
       }
     });
@@ -45,7 +48,7 @@ describe("charts/deed-poll-web", () => {
       .map((file) => readFileSync(path.join(APP_DIR, file), "utf8"))
       .join("\n");
 
-    expect(secrets).toHaveLength(4);
+    expect(secrets).toHaveLength(5);
     for (const { alias } of secrets) {
       // A secret aliased to a name nothing reads is a secret mounted for nobody — and the failure is
       // silent, because the pod starts perfectly well without it.
@@ -70,6 +73,27 @@ describe("charts/deed-poll-web", () => {
     expect(environment.S2S_MICROSERVICE).toBe("deed_poll_web");
   });
 
+  it("should sign citizens in through HMCTS Access with the deed-poll-web client, back to this host", () => {
+    const nodejs = readValues("values.yaml").nodejs;
+    const environment = nodejs.environment ?? {};
+
+    expect(environment.IDAM_ISSUER_URL).toBe("https://hmcts-access.{{ .Values.global.environment }}.platform.hmcts.net/o");
+    expect(environment.IDAM_CLIENT_ID).toBe("deed-poll-web");
+    // IDAM accepts only a redirect registered verbatim, so it has to be the ingress host plus the callback.
+    expect(environment.IDAM_REDIRECT_URI).toBe(`https://${nodejs.ingressHost}/oauth2/callback`);
+  });
+
+  it("should restate the IDAM redirect beside every overridden ingress host", () => {
+    // `helmInstall` overrides `ingressHost` in both templates, so the redirect inherited from `values.yaml`
+    // would name a host the pod is not served on, and IDAM would refuse it after the citizen signed in.
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
+      const environment = readValues(template).nodejs.environment;
+
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: literal pipeline placeholder, see above
+      expect(environment?.IDAM_REDIRECT_URI, `${template} keeps a redirect for another host`).toBe("https://${SERVICE_FQDN}/oauth2/callback");
+    }
+  });
+
   it("should point preview at AAT's api and S2S, because neither has a preview instance", () => {
     // `global.environment` is `preview` there, and neither `deed-poll-api-preview...` nor
     // `rpe-service-auth-provider-preview...` exists: api's preview deploys are per-PR hosts, and S2S is a
@@ -79,6 +103,8 @@ describe("charts/deed-poll-web", () => {
 
     expect(environment.DEED_POLL_API_URL).toBe("http://deed-poll-api-aat.service.core-compute-aat.internal");
     expect(environment.S2S_URL).toBe("http://rpe-service-auth-provider-aat.service.core-compute-aat.internal");
+    // There is no preview IDAM either.
+    expect(environment.IDAM_ISSUER_URL).toBe("https://hmcts-access.aat.platform.hmcts.net/o");
   });
 
   it("should never point a deployed pod at the in-memory mock", () => {
@@ -272,6 +298,7 @@ interface Values {
   global?: { environment?: string };
   nodejs: {
     aadIdentityName?: string;
+    ingressHost?: string;
     useWorkloadIdentity?: boolean;
     saEnabled?: boolean;
     readinessPath?: string;

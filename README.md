@@ -11,7 +11,7 @@ rather than reproducing them. Progress against the spec is measured by a conform
 judgement — see [`docs/conformance.md`](docs/conformance.md).
 
 **It holds no database.** Journey answers live in the session until submission; persistence, fee
-resolution and payment state belong to `deed-poll-api`, which **does not exist yet**. The contract is
+resolution and payment state belong to `deed-poll-api`, which is deployed but has no citizen operations yet. The contract is
 defined here in [`libs/deed-poll-api-client/openapi.yaml`](libs/deed-poll-api-client/openapi.yaml) and an
 in-memory mock stands in for it locally and in tests.
 
@@ -77,6 +77,7 @@ deed-poll-web/
 │   ├── api/                    # deed-poll-api configuration (base URL, timeout)
 │   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
 │   ├── payment/                # Fee, payment hand-over, status and destination
+│   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
 │   ├── security/               # CSRF, session, rate limit, multipart parsing
 │   ├── submission/             # Create + submit the application, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite
@@ -130,7 +131,8 @@ hand instead, as [`docs/PIPELINES.md`](docs/PIPELINES.md) describes.
 
 | Service | URL | Description |
 |---------|-----|-------------|
-| Web Application | http://localhost:3000 | The deed-poll service. Journey starts at `/journeytype` |
+| Web Application | http://localhost:3000 | The deed-poll service. `/` goes to the eligibility check, then sign-in, then `/journeytype` |
+| IDAM simulator | http://localhost:5556 | Citizen sign-in. Not started here: it is deed-poll-admin's `deed-poll-idam` container (`rse-idam-simulator:local`), so one simulator serves both apps in the shared devcontainer. `docker start deed-poll-idam`, then sign in as `citizen@example.com` / `Pa55word11`, which `yarn test:e2e` seeds (`e2e-tests/global-setup.ts`). The simulator has no end-session handler, so signing out locally ends on its 404 after the session has already ended here |
 | deed-poll-api mock | http://localhost:3200 | In-memory implementation of `libs/deed-poll-api-client/openapi.yaml`. Started by `yarn dev`, or on its own with `yarn mock:api` |
 | Conformance fixtures | http://localhost:3100 | Serves the captured pages. Started with `yarn fixtures` |
 

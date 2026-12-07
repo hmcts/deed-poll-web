@@ -1,0 +1,26 @@
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+
+{% block page_content %}
+  {% if errors %}
+    {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors }) }}
+  {% endif %}
+
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+  <p class="govuk-body">{{ canUse }}</p>
+  <p class="govuk-body">{{ account }}</p>
+
+  <form method="post" novalidate>
+    {% include "csrf-token.njk" %}
+    {{ govukRadios({
+      idPrefix: field,
+      name: field,
+      fieldset: { legend: { text: legend, classes: "govuk-fieldset__legend--m" } },
+      items: items,
+      errorMessage: { text: errorMessage } if errors else undefined
+    }) }}
+    {{ govukButton({ text: button, preventDoubleClick: true }) }}
+  </form>
+{% endblock %}

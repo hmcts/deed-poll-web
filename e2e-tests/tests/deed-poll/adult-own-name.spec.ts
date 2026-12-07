@@ -15,6 +15,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAccessibilityViolations } from "./accessibility.js";
 import { useMockScenario } from "./mock-api.js";
+import { signIn } from "./sign-in.js";
 import { payAndReturn, REFERENCE_PATTERN, submitFromCheckAnswers, walkToCheckAnswers } from "./walk-journey.js";
 
 test.describe.configure({ mode: "serial" });
@@ -27,7 +28,7 @@ test.describe("Adult own-name deed poll journey", () => {
     test.setTimeout(JOURNEY_TIMEOUT_MS);
     await useMockScenario("happy-path");
 
-    await page.goto("/journeytype");
+    await signIn(page);
     await expectWelshIsOffered(page);
 
     await walkToCheckAnswers(page);

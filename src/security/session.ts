@@ -14,10 +14,18 @@ import type { SessionOptions } from "express-session";
  *
  * Rolling, so the clock is measured from the last request rather than from sign-in: an applicant
  * working steadily through 25 pages is never timed out mid-journey, and one who walks away loses their
- * answers 24 minutes later. The same number is the Redis TTL without being written down twice —
- * `connect-redis` derives the record's expiry from `cookie.expires` whenever the cookie has a `maxAge`.
+ * answers 24 minutes later. For a visitor not signed in it is also the store's TTL; a signed-in record is kept to the
+ * absolute limit instead, and `auth/session-lifetime.ts` ends it after 24 idle minutes (`sessionStoreTtl`).
  */
 export const IDLE_TIMEOUT_MINUTES = 24;
+
+/**
+ * The longest a sign-in lasts however active the citizen (plan `docs/plans/20261201-citizen-sign-in.md`, decision 5),
+ * and so the cookie's lifetime. Since sign-in, the idle limit is decided from the session's own timestamps by
+ * `auth/session-lifetime.ts`, not by the cookie or the record expiring: a session that simply vanished after 24 idle
+ * minutes could not be ended at IDAM (ADR-0012). The token's expiry usually comes sooner.
+ */
+export const ABSOLUTE_TIMEOUT_HOURS = 8;
 
 /**
  * Secrets that are published in this repository, so a deployment that reaches production still
@@ -37,9 +45,7 @@ export function sessionSettings(secret: string, isProduction = process.env.NODE_
 
   return {
     secret,
-    // Named because the cookie manifest in `assets/js/index.ts` declares `connect.sid` as essential;
-    // renaming the cookie without changing that list would make it an undeclared one.
-    name: "connect.sid",
+    name: sessionCookieName(isProduction),
     resave: false,
     // Nothing is stored for a session no middleware has written to. In practice `csrf.ts` mints a token
     // on the FIRST request of every visit, including a GET — it has to, because that is what puts the
@@ -61,9 +67,21 @@ export function sessionSettings(secret: string, isProduction = process.env.NODE_
       // `csrf.ts` is what actually enforces that, since `sameSite` is a browser courtesy.
       sameSite: "lax",
       path: "/",
-      maxAge: IDLE_TIMEOUT_MINUTES * 60 * 1000
+      maxAge: ABSOLUTE_TIMEOUT_HOURS * 60 * 60 * 1000
     }
   };
+}
+
+/**
+ * `__Host-` in a deployed environment (Birch's review, P1-8): the browser then refuses the cookie unless it is
+ * `secure`, `path=/` and set without a `domain`, so a sibling host under `platform.hmcts.net`, which is not a public
+ * suffix, cannot plant one. That matters now a session is a signed-in account: a planted session would put the
+ * victim's answers into someone else's application. Not locally, where `yarn dev` is plain http and a `__Host-`
+ * cookie would never be set. Both names are declared essential in the cookie manifest (`assets/js/index.ts`, `app.ts`)
+ * and excluded in Front Door's WAF policy.
+ */
+export function sessionCookieName(isProduction = process.env.NODE_ENV === "production"): string {
+  return isProduction ? "__Host-connect.sid" : "connect.sid";
 }
 
 /**

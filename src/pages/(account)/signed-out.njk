@@ -1,0 +1,12 @@
+{#
+  Shared by `/signed-out` and `/session-timed-out`, which differ only in their copy.
+#}
+{% extends "layouts/default.njk" %}
+
+{% block backLink %}{% endblock %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+  <p class="govuk-body">{{ body }}</p>
+  <p class="govuk-body"><a class="govuk-link" href="{{ loginPath }}">{{ link }}</a></p>
+{% endblock %}

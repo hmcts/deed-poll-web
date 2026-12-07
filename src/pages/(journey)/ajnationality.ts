@@ -1,3 +1,4 @@
+import { clearEligibility, eligibilityNationality, NATIONALITY_FIELD } from "../../eligibility/eligibility.js";
 import { createJourneyPage } from "../../journey/journey-page.js";
 
 // Copy for the three citizenship categories is transcribed verbatim from
@@ -42,4 +43,19 @@ const cy = {
   }
 };
 
-export const { GET, POST } = createJourneyPage("ajnationality", { en, cy });
+// The answer to the eligibility check before sign-in, suggested so nobody is asked twice (plan decision 3).
+export const { GET, POST } = createJourneyPage(
+  "ajnationality",
+  { en, cy },
+  {
+    prefill: (req) => {
+      const nationality = eligibilityNationality(req.session);
+      return nationality ? { [NATIONALITY_FIELD]: nationality } : undefined;
+    },
+    // Suggested once: after the citizen has posted this page their own answer is what it shows.
+    post: ({ req }) => {
+      clearEligibility(req.session);
+      return false;
+    }
+  }
+);

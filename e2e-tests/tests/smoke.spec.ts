@@ -28,11 +28,24 @@ test.describe("Smoke", { tag: "@smoke" }, () => {
     }
   });
 
-  test("should serve the first question of the journey", async ({ page }) => {
-    await page.goto("/journeytype");
+  test("should send a visitor from GOV.UK's Start now to the eligibility check", async ({ page }) => {
+    await page.goto("/");
 
-    await expect(page.getByRole("heading", { name: "Are you changing the name of an adult or a minor?" })).toBeVisible();
-    await expect(page.getByRole("radio", { name: "Adult" })).toBeVisible();
+    await expect(page).toHaveURL(/\/eligibility$/);
+    await expect(page.getByRole("radio", { name: "British citizen", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+  });
+
+  test("should send a journey page without a session to IDAM, as the deed-poll-web client", async ({ request }) => {
+    // No citizen to sign in as after a deploy, so this proves the gate and the IDAM settings, and stops at IDAM.
+    const toLogin = await request.get("/journeytype", { maxRedirects: 0 });
+    expect(toLogin.status()).toBe(302);
+    expect(toLogin.headers().location).toBe(`/login?returnTo=${encodeURIComponent("/journeytype")}`);
+
+    const toIdam = await request.get(toLogin.headers().location ?? "", { maxRedirects: 0 });
+    expect(toIdam.status()).toBe(302);
+    const authorize = new URL(toIdam.headers().location ?? "");
+    expect(authorize.pathname).toMatch(/\/o\/authorize$/);
+    expect(authorize.searchParams.get("client_id")).toBe("deed-poll-web");
   });
 });

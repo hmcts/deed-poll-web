@@ -1,0 +1,215 @@
+import type { NextFunction, Request, Response } from "express";
+import type { SessionData } from "express-session";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readPaymentBinding } from "../payment/payment-binding.js";
+import { endSession } from "./citizen-session.js";
+import { endSessionUrl } from "./idam.js";
+import { ABSOLUTE_SECONDS, IDLE_SECONDS, sessionLifetime, sessionStoreTtl } from "./session-lifetime.js";
+
+vi.mock("./idam.js", () => ({ endSessionUrl: vi.fn() }));
+vi.mock("../payment/payment-binding.js", () => ({ readPaymentBinding: vi.fn() }));
+vi.mock("./citizen-session.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./citizen-session.js")>()),
+  endSession: vi.fn()
+}));
+
+const NOW = 1_800_000_000;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW * 1000);
+  vi.mocked(endSession).mockResolvedValue("id-token");
+  vi.mocked(endSessionUrl).mockResolvedValue("https://idam.example/o/endSession?x");
+  vi.mocked(readPaymentBinding).mockReturnValue(null);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("sessionLifetime", () => {
+  it("should let an active session through", async () => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - 30 }));
+
+    await sessionLifetime()(req, res, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(endSession).not.toHaveBeenCalled();
+  });
+
+  it("should end a session idle for 24 minutes here, then at IDAM, then on the timed-out page", async () => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }));
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSession).toHaveBeenCalledWith(req);
+    expect(endSessionUrl).toHaveBeenCalledWith(expect.anything(), "id-token", "/session-timed-out");
+    expect(res.redirect).toHaveBeenCalledWith(303, "https://idam.example/o/endSession?x");
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("should end a session at the absolute limit however active it is", async () => {
+    const { req, res, next } = context(citizen({ authenticatedAt: NOW - ABSOLUTE_SECONDS, lastSeenAt: NOW - 1, expiresAt: NOW + 3600 }));
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSession).toHaveBeenCalled();
+  });
+
+  it("should end a session when its access token expires, sooner than the absolute limit", async () => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - 1, expiresAt: NOW }));
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSession).toHaveBeenCalled();
+  });
+
+  it("should still end the session locally when IDAM cannot be discovered", async () => {
+    vi.mocked(endSessionUrl).mockResolvedValue(undefined);
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }));
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSession).toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith(303, "/session-timed-out");
+  });
+
+  it("should record activity on a journey page, at most once a minute", async () => {
+    const stale = context(citizen({ lastSeenAt: NOW - 61 }));
+    const fresh = context(citizen({ lastSeenAt: NOW - 10 }));
+
+    await sessionLifetime()(stale.req, stale.res, stale.next);
+    await sessionLifetime()(fresh.req, fresh.res, fresh.next);
+
+    expect(lastSeen(stale.req)).toBe(NOW);
+    expect(lastSeen(fresh.req)).toBe(NOW - 10);
+  });
+
+  it("should not count a public page as activity", async () => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - 120 }), "/");
+
+    await sessionLifetime()(req, res, next);
+
+    expect(lastSeen(req)).toBe(NOW - 120);
+  });
+
+  it.each(["/logout", "/signed-out", "/session-timed-out"])("should leave %s alone, so an ending session can finish", async (path) => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), path);
+
+    await sessionLifetime()(req, res, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(endSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a subresource", { "sec-fetch-mode": "no-cors" }],
+    ["a fetch", { "sec-fetch-mode": "cors" }],
+    ["a prefetch", { "sec-fetch-mode": "navigate", "sec-purpose": "prefetch" }]
+  ])("should leave a timed-out session for the next navigation when %s arrives first", async (_kind, headers) => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/journeytype", "GET", headers);
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSession).not.toHaveBeenCalled();
+    expect(res.sendStatus).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it.each(["/favicon.ico", "/assets/css/index.css", "/health/readiness"])("should never end a session on %s", async (path) => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), path);
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSession).not.toHaveBeenCalled();
+  });
+
+  it("should end a timed-out session on a form post, and on a navigation from an older browser that sends no fetch headers", async () => {
+    const post = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/journeytype", "POST", { "sec-fetch-mode": "navigate" });
+    const old = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/journeytype", "GET", {});
+
+    await sessionLifetime()(post.req, post.res, post.next);
+    await sessionLifetime()(old.req, old.res, old.next);
+
+    expect(endSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("should not count a background request as activity", async () => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - 120 }), "/journeytype", "GET", { "sec-fetch-mode": "cors" });
+
+    await sessionLifetime()(req, res, next);
+
+    expect(lastSeen(req)).toBe(NOW - 120);
+  });
+
+  it("should send a slow payer back through sign-in to their payment outcome, leaving IDAM's session alone", async () => {
+    vi.mocked(readPaymentBinding).mockReturnValue("app-1");
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/payment-return");
+    (req as unknown as { originalUrl: string }).originalUrl = "/payment-return";
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSession).toHaveBeenCalledWith(req);
+    expect(endSessionUrl).not.toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith(303, `/login?returnTo=${encodeURIComponent("/payment-return")}`);
+  });
+
+  it("should time out /payment-return like any page in a browser that started no payment", async () => {
+    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/payment-return");
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSessionUrl).toHaveBeenCalledWith(expect.anything(), "id-token", "/session-timed-out");
+  });
+
+  it("should pass a visitor who is not signed in straight through", async () => {
+    const { req, res, next } = context({});
+
+    await sessionLifetime()(req, res, next);
+
+    expect(next).toHaveBeenCalled();
+  });
+});
+
+describe("sessionStoreTtl", () => {
+  it("should keep a visitor part-way through signing in for two hours, for an activation email", () => {
+    expect(sessionStoreTtl({ citizenSignIn: { flow: { state: "s" } } } as unknown as SessionData)).toBe(2 * 60 * 60);
+  });
+
+  it("should keep an anonymous record for the idle limit only", () => {
+    expect(sessionStoreTtl({} as SessionData)).toBe(IDLE_SECONDS);
+  });
+
+  it("should keep a signed-in record past the idle limit, until just after the session's absolute end", () => {
+    const ttl = sessionStoreTtl(citizen({ authenticatedAt: NOW, expiresAt: NOW + 3600 }) as unknown as SessionData);
+
+    expect(ttl).toBeGreaterThan(IDLE_SECONDS);
+    expect(ttl).toBe(3600 + 300);
+  });
+});
+
+function citizen(times: { authenticatedAt?: number; lastSeenAt: number; expiresAt?: number }): Record<string, unknown> {
+  return {
+    citizenSignIn: {
+      citizen: {
+        uid: "u",
+        accessToken: "a",
+        idToken: "i",
+        authenticatedAt: times.authenticatedAt ?? NOW - 600,
+        lastSeenAt: times.lastSeenAt,
+        expiresAt: times.expiresAt ?? NOW + 7200
+      }
+    }
+  };
+}
+
+function lastSeen(req: Request): number {
+  return (req.session as unknown as { citizenSignIn: { citizen: { lastSeenAt: number } } }).citizenSignIn.citizen.lastSeenAt;
+}
+
+function context(session: Record<string, unknown>, path = "/journeytype", method = "GET", headers: Record<string, string> = { "sec-fetch-mode": "navigate" }) {
+  const res = { redirect: vi.fn(), sendStatus: vi.fn() };
+  const req = { path, method, session, get: (name: string) => headers[name.toLowerCase()] };
+  return { req: req as unknown as Request, res: res as unknown as Response & typeof res, next: vi.fn() as NextFunction };
+}

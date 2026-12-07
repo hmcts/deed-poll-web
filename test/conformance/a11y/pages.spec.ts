@@ -27,6 +27,20 @@ const PAGES: SpecPage[] = parsePages();
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
+// The rebuild needs a signed-in citizen for every journey page (deed-poll-web
+// docs/plans/20261201-citizen-sign-in.md); the captured fixtures on :3100 need nothing. Signs in
+// through the IDAM simulator as e2e-tests/tests/deed-poll/sign-in.ts does.
+const SIGNS_IN = !(process.env.HARNESS_BASE_URL || 'http://localhost:3100').includes(':3100') && process.env.HARNESS_SIGN_IN !== 'false';
+
+test.beforeEach(async ({ page: p }) => {
+  if (!SIGNS_IN) return;
+  await p.goto('/login?returnTo=%2Fjourneytype');
+  await p.locator('#username').fill(process.env.HARNESS_CITIZEN_EMAIL || 'citizen@example.com');
+  await p.locator('#password').fill(process.env.HARNESS_CITIZEN_PASSWORD || 'Pa55word11');
+  await p.locator('button[name="save"]').click();
+  await p.waitForURL((url) => url.pathname === '/journeytype');
+});
+
 for (const page of PAGES) {
   if (!isPorted(page.slug)) {
     test.skip(`A-${page.n}: ${page.slug} is a documented non-port`, () => {});

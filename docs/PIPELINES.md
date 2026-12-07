@@ -54,7 +54,7 @@ only callback bootstraps an empty ACR repository before the shared library asks 
 | Test | `yarn test:a11y` | yes — a documented no-op, see below |
 | Security | `yarn-audit-with-suppressions.sh`, written into the workspace by the library | n/a |
 | Sonar | `sonar-scanner`, configured by `sonar-project.properties` | yes — coverage comes from the merged root `lcov.info`, see below |
-| Smoke (after every deploy) | `yarn test:smoke` | yes — the `@smoke`-tagged Playwright subset |
+| Smoke (after every deploy) | `yarn test:smoke` | yes — the `@smoke`-tagged Playwright subset. There is no citizen to sign in as after a deploy, so it checks health, that `/` goes to `/eligibility`, and that a journey page without a session is sent to IDAM's `/o/authorize` as `deed-poll-web` |
 | Functional (functional-test environments) | `yarn test:functional` | yes — a documented no-op, for the same reason as `test:a11y`, see below |
 
 Three things worth knowing:

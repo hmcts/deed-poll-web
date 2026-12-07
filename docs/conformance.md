@@ -242,3 +242,33 @@ Declared rather than hidden; `report.js` prints these on every run.
 `test/conformance/a11y-results.json`. Both are gitignored: their contents depend entirely on which
 target `HARNESS_BASE_URL` pointed at, so a committed fixture-mode run would misreport this app's
 score. The timestamp is intentionally omitted from `last-run.json` so two local runs diff cleanly.
+
+## Citizen sign-in (2026-12-02)
+
+The captured service is anonymous; this rebuild signs citizens in with IDAM before the first question
+(`docs/plans/20261201-citizen-sign-in.md`, ADR-0011). The harness keeps measuring the journey rather than the
+sign-in page:
+
+- **`client.js` signs in when the gate asks.** A request the rebuild sends to `/login` is followed by one sign-in
+  through the local IDAM simulator (deed-poll-admin's `deed-poll-idam` on 5556, citizen `citizen@example.com`,
+  seeded by `yarn test:e2e` or by hand), then repeated. Fixture mode never meets the gate, so nothing changes
+  there. `HARNESS_SIGN_IN=false` turns it off; `HARNESS_CITIZEN_EMAIL` and `HARNESS_CITIZEN_PASSWORD` override the
+  account.
+- **The a11y suite signs in before each page** when `HARNESS_BASE_URL` is the app rather than the fixtures.
+- **Run the suites one file at a time** (`node --test --test-concurrency=1 …`), and restart the app between suites:
+  each fresh harness session now costs a sign-in, and a whole run in parallel reaches the page-view rate limit
+  (2,000 per 15 minutes per address, `src/security/rate-limit.ts`), which then answers 429 and reads as a
+  conformance failure.
+
+**Expected differences, not chased:** `/` goes to the public `/eligibility` page (not captured) rather than to
+`/journeytype`; the header carries "Sign out" when signed in; signing out, timing out and the IDAM pages are not
+in the capture.
+
+**Measured against `origin/master` `ff6ccdf`**, both run serially against the local mock, with no vault secrets:
+
+| Suite | master | this branch |
+|---|---|---|
+| Integrity | 29/29 | 29/29 |
+| Parity | 64/136 | 64/136, the same 72 red |
+| Improvements | 19/29 | 19/29, the same 10 red |
+| A11y (against the app) | 14 passed, 11 failed, 1 skipped | the same, the same 11 |

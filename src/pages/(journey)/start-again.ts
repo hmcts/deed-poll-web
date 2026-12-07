@@ -16,8 +16,24 @@
  */
 import { clearJourney, JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
+import { signedInCitizen } from "../../auth/citizen-session.js";
+import { clearEligibility } from "../../eligibility/eligibility.js";
 
 export const POST: RequestHandler = async (req, res) => {
+  // A signed-in citizen starting another application stays signed in: only the journey is cleared. Leaving a shared
+  // machine is what "Sign out" is for now (plan `docs/plans/20261201-citizen-sign-in.md`).
+  if (signedInCitizen(req.session)) {
+    clearJourney(req.session);
+    clearEligibility(req.session);
+    await new Promise<void>((resolve) => {
+      req.session.save((error) => {
+        if (error) console.error("Could not save the session on starting again");
+        resolve();
+      });
+    });
+    return res.redirect(303, JOURNEY_START_PATH);
+  }
+
   // Cleared BEFORE the destroy, so a store that refuses the delete still leaves an unlocked session
   // rather than one that redirects every journey page to a finished application. The mutation is written
   // with the response in that case, because it marks the session modified.
