@@ -71,7 +71,7 @@ worth keeping green.
 
 ## Handling applicant data
 
-- It belongs in the session and in `deed-poll-api`. Nowhere else in this repo, and never on disk.
+- It belongs in the `deed-poll-api` draft (the session holds only the draft id). Nowhere else in this repo, and never on disk.
 - **Never log it**, and never widen a diagnostic route to include it. `src/pages/__conformance/` returns
   the citizenship record and nothing from `state.answers`, and 404s under `NODE_ENV=production` — copy that
   shape if you ever add another.

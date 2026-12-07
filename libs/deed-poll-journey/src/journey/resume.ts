@@ -1,0 +1,34 @@
+/**
+ * Where a citizen who comes back to a saved application should land: the first page on the route their answers
+ * describe that they have not yet answered (plan `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, decision 5).
+ */
+import type { Answers } from "./answer-store.js";
+import { CHECK_ANSWERS_PATH, JOURNEY_START_PATH } from "./journey-paths.js";
+import { fieldNames, type PageDefinition } from "./page-definition.js";
+import { pageForPath } from "./page-registry.js";
+
+// A route is a handful of pages; the cap only stops a definition that loops from hanging a sign-in.
+const MAX_STEPS = 50;
+
+/**
+ * Walk the route from the first page, following each answered page's own `next`, and stop at the first page with no
+ * answer. A page with no fields is answered once it is in `visited`: the draft's progress is saved with a later page.
+ * A route that reaches the summary, or a page this service does not serve, lands on the summary or the start.
+ */
+export function nextUnansweredPath(answers: Answers, visited: readonly string[]): string {
+  let path = JOURNEY_START_PATH;
+
+  for (let step = 0; step < MAX_STEPS; step++) {
+    if (path === CHECK_ANSWERS_PATH) return path;
+    const page = pageForPath(path);
+    if (!page) return JOURNEY_START_PATH;
+    if (!isAnswered(page, answers, visited)) return path;
+    path = page.next(answers);
+  }
+  return JOURNEY_START_PATH;
+}
+
+function isAnswered(page: PageDefinition, answers: Answers, visited: readonly string[]): boolean {
+  const names = fieldNames(page);
+  return names.length === 0 ? visited.includes(page.path) : names.some((name) => answers[name] !== undefined);
+}

@@ -12,4 +12,5 @@ export * from "./journey/page-validation.js";
 export { AJCONSENT_DECLARATION } from "./journey/pages/ajconsent.js";
 // The eligibility check before sign-in asks the same question and branches on the same option.
 export { NATIONALITY_NONE_OF_THESE } from "./journey/pages/ajnationality.js";
+export * from "./journey/resume.js";
 export * from "./journey/uploads.js";

@@ -34,9 +34,47 @@ const citizenshipSchema = z.object({
   provenance: z.enum(["derived", "derived-confirmed", "applicant-asserted", "caseworker-determined", "awaiting-caseworker"])
 });
 
-const applicationDraftSchema = z.object({
-  answers: z.record(z.string(), answerValueSchema),
-  citizenship: citizenshipSchema.nullable()
+const answersSchema = z.record(z.string(), answerValueSchema);
+
+const draftSchema = z.object({
+  id: z.string(),
+  answers: answersSchema,
+  progress: z.array(z.string()),
+  citizenship: citizenshipSchema.nullable(),
+  revision: z.number().int(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  expires_at: z.string()
+});
+
+const draftSummarySchema = z.object({
+  id: z.string(),
+  updated_at: z.string(),
+  expires_at: z.string()
+});
+
+const createDraftRequestSchema = z.object({
+  answers: answersSchema.optional(),
+  progress: z.array(z.string()).optional(),
+  citizenship: citizenshipSchema.nullable().optional()
+});
+
+/** A `null` value removes the field: the request's only departure from the response's answer shape. */
+const saveDraftRequestSchema = z.object({
+  revision: z.number().int(),
+  answers: z.record(z.string(), answerValueSchema.nullable()).optional(),
+  progress: z.array(z.string()).optional(),
+  citizenship: citizenshipSchema.nullable().optional()
+});
+
+const draftRefusalSchema = z.object({
+  error: z.string(),
+  fieldErrors: z.record(z.string(), z.string()).optional()
+});
+
+const draftConflictSchema = z.object({
+  error: z.string(),
+  code: z.enum(["STALE_REVISION", "TOO_MANY_DRAFTS"])
 });
 
 const applicationSchema = z.object({
@@ -104,7 +142,12 @@ const validationProblemSchema = z.object({
  * unnoticed.
  */
 export const WIRE_SCHEMAS = {
-  ApplicationDraft: applicationDraftSchema,
+  Draft: draftSchema,
+  DraftSummary: draftSummarySchema,
+  CreateDraftRequest: createDraftRequestSchema,
+  SaveDraftRequest: saveDraftRequestSchema,
+  DraftRefusal: draftRefusalSchema,
+  DraftConflict: draftConflictSchema,
   Citizenship: citizenshipSchema,
   Application: applicationSchema,
   SubmittedApplication: submittedApplicationSchema,
@@ -118,7 +161,7 @@ export const WIRE_SCHEMAS = {
 } as const;
 
 /**
- * Names the spec declares as a shared enum rather than as an object schema.
+ * Names the spec declares as a shared enum or union rather than as an object schema (`AnswerValue` is the union).
  *
  * `status` on the payment schemas is `$ref: PaymentStatusValue` rather than an inline `enum`, so such a
  * name has no entry in `WIRE_SCHEMAS` — there is no object shape to compare. Listed here so the drift
@@ -126,10 +169,13 @@ export const WIRE_SCHEMAS = {
  * being loosened to ignore whatever it cannot find. The MEMBERS are still compared: every property that
  * `$ref`s this name is checked against the spec's own enum list.
  */
-export const WIRE_ENUM_SCHEMAS: readonly string[] = ["PaymentStatusValue"];
+export const WIRE_ENUM_SCHEMAS: readonly string[] = ["PaymentStatusValue", "AnswerValue"];
 
 export type WireCitizenship = z.infer<typeof citizenshipSchema>;
-export type WireApplicationDraft = z.infer<typeof applicationDraftSchema>;
+export type WireDraft = z.infer<typeof draftSchema>;
+export type WireDraftSummary = z.infer<typeof draftSummarySchema>;
+export type WireCreateDraftRequest = z.infer<typeof createDraftRequestSchema>;
+export type WireSaveDraftRequest = z.infer<typeof saveDraftRequestSchema>;
 export type WireApplication = z.infer<typeof applicationSchema>;
 export type WireSubmittedApplication = z.infer<typeof submittedApplicationSchema>;
 export type WireFee = z.infer<typeof feeSchema>;

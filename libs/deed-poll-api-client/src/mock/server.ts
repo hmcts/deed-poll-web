@@ -22,9 +22,27 @@
  */
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { WireApplication, WireCitizenship, WireDocument, WirePaymentStatusValue } from "../api/wire.js";
+import type { WireApplication, WireCitizenship, WireDocument, WireDraft, WirePaymentStatusValue } from "../api/wire.js";
 import { WIRE_SCHEMAS } from "../api/wire.js";
-import { DEFAULT_SCENARIO, isMockScenario, MOCK_FEE, MOCK_SCENARIOS, MOCK_VALIDATION_ERRORS, type MockScenario } from "./fixtures.js";
+import {
+  type CitizenFailure,
+  type CitizenOperation,
+  DEFAULT_SCENARIO,
+  isMockScenario,
+  MOCK_CITIZEN_FAILURES,
+  MOCK_FEE,
+  MOCK_SCENARIOS,
+  MOCK_VALIDATION_ERRORS,
+  type MockScenario
+} from "./fixtures.js";
+
+/** How long a draft is kept: the Delivery Manager setting, 30 days to start. */
+const DRAFT_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_DRAFTS_PER_CITIZEN = 10;
+const MAX_ANSWERS_BYTES = 64 * 1024;
+const MAX_PROGRESS_NAMES = 200;
+const MAX_PROGRESS_NAME_LENGTH = 128;
+const FIELD_NAME_PATTERN = /^[a-z0-9_]{1,64}$/;
 
 /** `{year}` is the year the reference was ALLOCATED, so the counter restarts with the calendar. */
 const REFERENCE_SERIAL_DIGITS = 6;
@@ -81,7 +99,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     // API is down — including reads, which is what makes `api-unavailable` a realistic outage.
     if (!MOCK_SCENARIOS[scenario].reachable) return send(res, 503, { message: "deed-poll-api is unavailable" });
 
-    if (method === "POST" && pathname === "/applications") return createDraft(req, res);
+    const citizen = pathname.match(/^\/citizen\/applications(?:\/([^/]+))?$/);
+    if (citizen) return citizenRoute(req, res, method, citizen[1] === undefined ? undefined : decodeURIComponent(citizen[1]));
 
     const scoped = pathname.match(/^\/applications\/([^/]+)(\/submit|\/fee|\/payment|\/documents)?$/);
     if (!scoped) return send(res, 404, { message: `no such route: ${method} ${pathname}` });
@@ -107,24 +126,94 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     }
   }
 
-  async function createDraft(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const parsed = WIRE_SCHEMAS.ApplicationDraft.safeParse(await readJsonBody(req));
-    if (!parsed.success) {
-      return send(res, 422, { errors: parsed.error.issues.map((issue) => ({ field: issue.path.join("."), message: issue.message })) });
+  /**
+   * The citizen operations. Owner-scoped by the bearer, as the api scopes by its `uid`: another citizen's
+   * draft is the same 404 as an unknown one, so a test cannot pass by reading someone else's.
+   */
+  async function citizenRoute(req: IncomingMessage, res: ServerResponse, method: string, id: string | undefined): Promise<void> {
+    const operation = citizenOperation(method, id);
+    if (!operation) return send(res, 404, { message: `no such route: ${method} ${req.url}` });
+
+    const staged = stagedFailure(operation);
+    if (staged) return send(res, staged.status, staged.body, staged.headers);
+
+    const owner = ownerOf(req.headers.authorization);
+    if (!owner) return send(res, 401, { error: "Unauthorized" });
+
+    const now = Date.now();
+    const mine = [...applications.values()].filter((application) => application.owner === owner && application.expiresAt > now);
+
+    if (operation === "list") {
+      const newest = [...mine].sort((a, b) => b.updatedAt - a.updatedAt);
+      return send(
+        res,
+        200,
+        newest.map((application) => ({ id: application.id, updated_at: iso(application.updatedAt), expires_at: iso(application.expiresAt) }))
+      );
     }
 
-    const application: MockApplication = {
-      id: randomUUID(),
-      status: "draft",
-      answers: parsed.data.answers,
-      citizenship: parsed.data.citizenship,
-      reference: null,
-      createdAt: new Date().toISOString(),
-      documents: []
-    };
-    applications.set(application.id, application);
+    if (operation === "create") {
+      const content = checkContent(await readJsonBody(req), "create");
+      if (!content.ok) return send(res, content.status, content.body);
+      if (mine.length >= MAX_DRAFTS_PER_CITIZEN) return send(res, 409, { error: "Too many saved applications", code: "TOO_MANY_DRAFTS" });
 
-    return send(res, 201, toWire(application));
+      const application: MockApplication = {
+        id: randomUUID(),
+        owner,
+        status: "draft",
+        answers: content.answers,
+        progress: content.progress ?? [],
+        citizenship: content.citizenship ?? null,
+        revision: 1,
+        reference: null,
+        createdAt: now,
+        updatedAt: now,
+        expiresAt: now + DRAFT_LIFETIME_MS,
+        documents: []
+      };
+      applications.set(application.id, application);
+
+      return send(res, 201, toDraftWire(application));
+    }
+
+    const draft = mine.find((application) => application.id === id);
+    if (!draft) return send(res, 404, { error: "Application not found" });
+
+    if (operation === "read") return send(res, 200, toDraftWire(draft));
+
+    if (operation === "delete") {
+      applications.delete(draft.id);
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    const body = await readJsonBody(req);
+    const revision = (body as { revision?: unknown } | null)?.revision;
+    if (typeof revision !== "number" || !Number.isInteger(revision)) {
+      return send(res, 400, { error: "Invalid request", fieldErrors: { revision: "revision is required" } });
+    }
+
+    const content = checkContent(body, "save", draft.answers);
+    if (!content.ok) return send(res, content.status, content.body);
+    if (revision !== draft.revision) return send(res, 409, { error: "The application was changed", code: "STALE_REVISION" });
+
+    draft.answers = content.answers;
+    if (content.progress) draft.progress = content.progress;
+    if (content.citizenship !== undefined) draft.citizenship = content.citizenship;
+    draft.revision += 1;
+    draft.updatedAt = now;
+
+    return send(res, 200, toDraftWire(draft));
+  }
+
+  /** The failure the active scenario stages for this operation, if it stages one for it. */
+  function stagedFailure(operation: CitizenOperation): CitizenFailure | null {
+    const failure = MOCK_SCENARIOS[scenario].citizen;
+    if (failure === null) return null;
+
+    const staged: CitizenFailure = MOCK_CITIZEN_FAILURES[failure];
+    return staged.operations.includes(operation) ? staged : null;
   }
 
   function submit(res: ServerResponse, application: MockApplication): void {
@@ -313,12 +402,112 @@ function toWire(application: MockApplication): WireApplication {
     answers: application.answers,
     citizenship: application.citizenship,
     reference: application.reference,
-    created_at: application.createdAt
+    created_at: iso(application.createdAt)
   };
 }
 
-function send(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { "content-type": "application/json" });
+function toDraftWire(application: MockApplication): WireDraft {
+  return {
+    id: application.id,
+    answers: application.answers,
+    progress: application.progress,
+    citizenship: application.citizenship,
+    revision: application.revision,
+    created_at: iso(application.createdAt),
+    updated_at: iso(application.updatedAt),
+    expires_at: iso(application.expiresAt)
+  };
+}
+
+function iso(epochMs: number): string {
+  return new Date(epochMs).toISOString();
+}
+
+function citizenOperation(method: string, id: string | undefined): CitizenOperation | null {
+  if (id === undefined) return ({ GET: "list", POST: "create" } as const)[method as "GET" | "POST"] ?? null;
+
+  return ({ GET: "read", PATCH: "save", DELETE: "delete" } as const)[method as "GET" | "PATCH" | "DELETE"] ?? null;
+}
+
+/**
+ * Who a bearer belongs to: the `sub` of a JWT, or the whole token when it is not one.
+ *
+ * Keyed on the identity rather than the token so a citizen who signs in again, and is issued a new token,
+ * finds their drafts — which is what "come back another day" depends on. Nothing is verified: this is a
+ * mock, and it accepts any bearer so it works with whatever IDAM issued locally.
+ */
+function ownerOf(authorization: string | undefined): string | null {
+  const token = authorization?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) return null;
+
+  try {
+    const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as { sub?: unknown; uid?: unknown };
+    const subject = claims.sub ?? claims.uid;
+    if (typeof subject === "string" && subject) return subject;
+  } catch {
+    // Not a JWT.
+  }
+
+  return token;
+}
+
+/**
+ * The api's rules for what a save may carry, restated from its source because the published spec omits
+ * them: field names, value shapes, no NUL, 64 KiB of answers, 200 progress names of at most 128 characters.
+ * `current` is what a save merges into, so the size limit applies to the answers that would be stored.
+ */
+function checkContent(body: unknown, mode: "create" | "save", current: MockAnswers = {}): ContentCheck {
+  const refuse = (fieldErrors: Record<string, string>): ContentCheck => ({ ok: false, status: 400, body: { error: "Invalid request", fieldErrors } });
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return refuse({ body: "a JSON object is required" });
+
+  const { answers, progress, citizenship } = body as { answers?: unknown; progress?: unknown; citizenship?: unknown };
+  const merged: MockAnswers = { ...current };
+  const fieldErrors: Record<string, string> = {};
+
+  if (answers !== undefined) {
+    if (typeof answers !== "object" || answers === null || Array.isArray(answers)) return refuse({ answers: "answers must be an object" });
+
+    for (const [name, value] of Object.entries(answers)) {
+      if (!FIELD_NAME_PATTERN.test(name)) fieldErrors[name] = "field names are 1 to 64 characters of a-z, 0-9 and _";
+      else if (value === null && mode === "save") delete merged[name];
+      else if (isAnswerValue(value)) merged[name] = value;
+      else fieldErrors[name] = "a value is text, a list of text or a map of text, with no NUL";
+    }
+  }
+
+  if (progress !== undefined) {
+    const valid =
+      Array.isArray(progress) &&
+      progress.length <= MAX_PROGRESS_NAMES &&
+      progress.every((name) => typeof name === "string" && name.length <= MAX_PROGRESS_NAME_LENGTH);
+    if (!valid) fieldErrors.progress = `at most ${MAX_PROGRESS_NAMES} names of at most ${MAX_PROGRESS_NAME_LENGTH} characters`;
+  }
+
+  const citizenshipCheck =
+    citizenship === undefined || citizenship === null ? { success: true as const, data: citizenship } : WIRE_SCHEMAS.Citizenship.safeParse(citizenship);
+  if (!citizenshipCheck.success) fieldErrors.citizenship = "citizenship is not valid";
+
+  if (Object.keys(fieldErrors).length > 0) return refuse(fieldErrors);
+  if (Buffer.byteLength(JSON.stringify(merged)) > MAX_ANSWERS_BYTES) return { ok: false, status: 413, body: { error: "The answers are too large" } };
+
+  return {
+    ok: true,
+    answers: merged,
+    progress: progress as string[] | undefined,
+    citizenship: citizenshipCheck.success ? (citizenshipCheck.data as WireCitizenship | null | undefined) : undefined
+  };
+}
+
+function isAnswerValue(value: unknown): value is MockAnswers[string] {
+  const clean = (text: unknown): text is string => typeof text === "string" && !text.includes("\u0000");
+  if (clean(value)) return true;
+  if (Array.isArray(value)) return value.every(clean);
+
+  return typeof value === "object" && value !== null && Object.values(value).every(clean);
+}
+
+function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  res.writeHead(status, { "content-type": "application/json", ...headers });
   res.end(JSON.stringify(body));
 }
 
@@ -390,13 +579,26 @@ export interface RunningMockApi extends MockApi {
   close(): Promise<void>;
 }
 
+type MockAnswers = Record<string, string | string[] | Record<string, string>>;
+
+type ContentCheck =
+  | { ok: true; answers: MockAnswers; progress: string[] | undefined; citizenship: WireCitizenship | null | undefined }
+  | { ok: false; status: 400 | 413; body: { error: string; fieldErrors?: Record<string, string> } };
+
 interface MockApplication {
   id: string;
+  /** The bearer's identity. Absent never: every application is made through a citizen operation. */
+  owner: string;
   status: "draft" | "submitted" | "paid";
-  answers: Record<string, string | string[] | Record<string, string>>;
+  answers: MockAnswers;
+  progress: string[];
+  revision: number;
   citizenship: WireCitizenship | null;
   reference: string | null;
-  createdAt: string;
+  /** Epoch ms. */
+  createdAt: number;
+  updatedAt: number;
+  expiresAt: number;
   submittedAt?: string;
   paymentReference?: string;
   documents: WireDocument[];

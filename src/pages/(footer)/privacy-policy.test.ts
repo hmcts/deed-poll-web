@@ -30,6 +30,18 @@ describe("privacy-policy page", () => {
       );
     });
 
+    it("should say how long a saved application is kept in both languages", () => {
+      GET(req as Request, res as Response);
+
+      const model = vi.mocked(res.render as never).mock.calls[0][1] as {
+        en: { sections: { storingData: { content: string[] } } };
+        cy: { sections: { storingData: { content: string[] } } };
+      };
+      expect(model.en.sections.storingData.content.join(" ")).toContain("30 days");
+      expect(model.en.sections.storingData.content.join(" ")).toContain("90 days");
+      expect(model.cy.sections.storingData.content).toHaveLength(model.en.sections.storingData.content.length);
+    });
+
     it("should call render exactly once", () => {
       GET(req as Request, res as Response);
 

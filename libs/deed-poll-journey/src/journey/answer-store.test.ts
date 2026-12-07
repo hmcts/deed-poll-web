@@ -139,13 +139,13 @@ describe("applyAnswers", () => {
     expect(state.answers).toEqual({ journeytype_radios_1: "Adult" });
   });
 
-  it("should drop an unsubmitted draft's id, because it no longer matches the answers", () => {
+  it("should keep an unsubmitted draft's id, because the draft is saved page by page", () => {
     const state = emptyJourney();
     state.applicationId = "app-1";
 
     applyAnswers(state, { ajnewname_text_1: "Alexander" }, ["ajnewname_text_1"]);
 
-    expect(state.applicationId).toBeUndefined();
+    expect(state.applicationId).toBe("app-1");
   });
 
   it("should keep a SUBMITTED application's id, which the fee and the payment belong to", () => {

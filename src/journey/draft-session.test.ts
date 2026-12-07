@@ -1,0 +1,286 @@
+import { createDraft, getDraft, saveDraft } from "@hmcts/deed-poll-api-client";
+import { emptyJourney, getJourney, pageForId } from "@hmcts/deed-poll-journey";
+import type { Request, Response } from "express";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { draftContentNotKept, isPostedRevisionStale, openDraft, saveDraftPage } from "./draft-session.js";
+
+vi.unmock("./draft-session.js");
+vi.mock("@hmcts/deed-poll-api-client");
+
+const CONFIG = { baseUrl: "http://deed-poll-api.test" };
+const TOKEN = "citizen-access-token";
+const PAGE = pageForId("ajnewname");
+
+describe("openDraft", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("should read the open draft into the journey, with the citizen's bearer", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ answers: { ajnewname_text_1: "Ada" }, progress: ["/ajnewname"] }) });
+
+    const outcome = await openDraft(req, CONFIG);
+
+    expect(outcome).toEqual({ ok: true });
+    expect(getDraft).toHaveBeenCalledWith("d-1", TOKEN, CONFIG);
+    expect(getJourney(req.session)).toMatchObject({ answers: { ajnewname_text_1: "Ada" }, visited: ["/ajnewname"] });
+  });
+
+  it("should call nothing when the citizen has no draft yet", async () => {
+    const outcome = await openDraft(request({}), CONFIG);
+
+    expect(outcome).toEqual({ ok: true });
+    expect(getDraft).not.toHaveBeenCalled();
+  });
+
+  it("should report the session over when the api refuses the bearer", async () => {
+    vi.mocked(getDraft).mockResolvedValue({ ok: false, error: { kind: "unauthorized", status: 401, message: "x" } });
+
+    expect(await openDraft(request({ applicationId: "d-1" }), CONFIG)).toEqual({ ok: false, failure: "session-over" });
+  });
+
+  it("should forget the draft id when the api says the draft is gone", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: false, error: { kind: "not-found", status: 404, message: "x" } });
+
+    const outcome = await openDraft(req, CONFIG);
+
+    expect(outcome).toEqual({ ok: false, failure: "gone" });
+    expect(getJourney(req.session).applicationId).toBeUndefined();
+  });
+
+  it.each([
+    [{ kind: "unavailable" }, "unavailable"],
+    [{ kind: "timeout" }, "unavailable"],
+    [{ kind: "auth", status: 403 }, "unavailable"],
+    [{ kind: "unknown", status: 429 }, "unavailable"],
+    [{ kind: "unknown", status: 500 }, "unavailable"]
+  ] as const)("should never end the session for %j", async (error, failure) => {
+    vi.mocked(getDraft).mockResolvedValue({ ok: false, error: { ...error, message: "x" } });
+
+    expect(await openDraft(request({ applicationId: "d-1" }), CONFIG)).toEqual({ ok: false, failure });
+  });
+});
+
+describe("isPostedRevisionStale", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it.each([
+    ["1", false],
+    ["0", true],
+    [undefined, false]
+  ])("should report posted revision %s against a read revision of 1 as stale: %s", async (posted, stale) => {
+    const req = request({ applicationId: "d-1" });
+    req.body = posted === undefined ? {} : { _revision: posted };
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft() });
+    await openDraft(req, CONFIG);
+
+    expect(isPostedRevisionStale(req)).toBe(stale);
+  });
+});
+
+describe("openDraft without a signed-in citizen", () => {
+  it("should report the session over when a draft is open but no access token is held", async () => {
+    const req = request({ applicationId: "d-1" });
+    delete (req.session as unknown as Record<string, unknown>).citizenSignIn;
+
+    expect(await openDraft(req, CONFIG)).toEqual({ ok: false, failure: "session-over" });
+  });
+});
+
+describe("saveDraftPage", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("should create the draft on the first save and keep only its id", async () => {
+    const req = request({});
+    getJourney(req.session).answers = { ajnewname_text_1: "Ada" };
+    getJourney(req.session).visited = ["/ajnewname"];
+    vi.mocked(createDraft).mockResolvedValue({ ok: true, data: draft({ id: "d-9" }) });
+
+    const outcome = await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(outcome).toEqual({ ok: true });
+    expect(createDraft).toHaveBeenCalledWith({ answers: { ajnewname_text_1: "Ada" }, progress: ["/ajnewname"], citizenship: null }, TOKEN, CONFIG);
+    expect(getJourney(req.session).applicationId).toBe("d-9");
+  });
+
+  it("should patch the page's fields with the revision just read, sending null for a field left blank", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ revision: 4, answers: { ajnewname_text_2: "Byron" } }) });
+    await openDraft(req, CONFIG);
+    const state = getJourney(req.session);
+    delete state.answers.ajnewname_text_2;
+    state.answers.ajnewname_text_1 = "Ada";
+    vi.mocked(saveDraft).mockResolvedValue({ ok: true, data: draft({ revision: 5 }) });
+
+    await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(saveDraft).toHaveBeenCalledWith(
+      "d-1",
+      expect.objectContaining({ revision: 4, answers: { ajnewname_text_1: "Ada", ajnewname_text_2: null, ajnewname_text_3: null } }),
+      TOKEN,
+      CONFIG
+    );
+  });
+
+  it("should save against the revision the form was rendered with, so a window left open cannot overwrite a newer save", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ revision: 7 }) });
+    await openDraft(req, CONFIG);
+    req.body = { _revision: "4" };
+    vi.mocked(saveDraft).mockResolvedValue({ ok: false, error: { kind: "conflict", code: "STALE_REVISION", message: "x" } });
+
+    const outcome = await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(saveDraft).toHaveBeenCalledWith("d-1", expect.objectContaining({ revision: 4 }), TOKEN, CONFIG);
+    expect(outcome).toEqual({ ok: false, failure: "stale" });
+  });
+
+  it("should ignore a posted revision that is not a number", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ revision: 7 }) });
+    await openDraft(req, CONFIG);
+    req.body = { _revision: "7; drop" };
+    vi.mocked(saveDraft).mockResolvedValue({ ok: true, data: draft({ revision: 8 }) });
+
+    await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(saveDraft).toHaveBeenCalledWith("d-1", expect.objectContaining({ revision: 7 }), TOKEN, CONFIG);
+  });
+
+  it.each([
+    [{ kind: "conflict", code: "STALE_REVISION" }, "stale"],
+    [{ kind: "conflict", code: "TOO_MANY_DRAFTS" }, "too-many"],
+    [{ kind: "conflict", code: "SOMETHING_ELSE" }, "unavailable"],
+    [{ kind: "conflict" }, "unavailable"],
+    [{ kind: "too-large", status: 413 }, "too-large"],
+    [{ kind: "unauthorized", status: 401 }, "session-over"],
+    [{ kind: "not-found", status: 404 }, "gone"],
+    [{ kind: "timeout" }, "unavailable"],
+    [{ kind: "unavailable" }, "unavailable"]
+  ] as const)("should map a failed save of %j to %s", async (error, failure) => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ revision: 2 }) });
+    await openDraft(req, CONFIG);
+    vi.mocked(saveDraft).mockResolvedValue({ ok: false, error: { ...error, message: "x" } });
+
+    expect(await saveDraftPage(req, PAGE, CONFIG)).toEqual({ ok: false, failure });
+  });
+
+  it("should report unavailable rather than create a second draft when the draft was never read", async () => {
+    const outcome = await saveDraftPage(request({ applicationId: "d-1" }), PAGE, CONFIG);
+
+    expect(outcome).toEqual({ ok: false, failure: "unavailable" });
+    expect(createDraft).not.toHaveBeenCalled();
+  });
+
+  it("should forget the draft id when the api no longer has the draft", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft() });
+    await openDraft(req, CONFIG);
+    vi.mocked(saveDraft).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "x" } });
+
+    const outcome = await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(outcome).toEqual({ ok: false, failure: "gone" });
+    expect(getJourney(req.session).applicationId).toBeUndefined();
+  });
+
+  it("should report the session over when there is no access token", async () => {
+    const req = request({});
+    delete (req.session as unknown as Record<string, unknown>).citizenSignIn;
+
+    expect(await saveDraftPage(req, PAGE, CONFIG)).toEqual({ ok: false, failure: "session-over" });
+  });
+
+  it.each([
+    [{ kind: "conflict", code: "STALE_REVISION" }, "stale"],
+    [{ kind: "conflict" }, "unavailable"],
+    [{ kind: "conflict", code: "TOO_MANY_DRAFTS" }, "too-many"],
+    [{ kind: "too-large" }, "too-large"],
+    [{ kind: "unauthorized" }, "session-over"],
+    [{ kind: "unavailable" }, "unavailable"]
+  ] as const)("should map %j to %s", async (error, failure) => {
+    vi.mocked(createDraft).mockResolvedValue({ ok: false, error: { ...error, message: "x" } });
+
+    expect(await saveDraftPage(request({}), PAGE, CONFIG)).toEqual({ ok: false, failure });
+  });
+
+  it("should log the status only when the api refuses a validated page", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(createDraft).mockResolvedValue({
+      ok: false,
+      error: { kind: "validation", status: 400, message: "secret answer", fieldErrors: [{ field: "a", message: "secret answer" }] }
+    });
+
+    const outcome = await saveDraftPage(request({}), PAGE, CONFIG);
+
+    expect(outcome).toEqual({ ok: false, failure: "unavailable" });
+    expect(logged).toHaveBeenCalledWith("deed-poll-api refused a page save with status 400");
+    logged.mockRestore();
+  });
+});
+
+describe("draftContentNotKept", () => {
+  it("should strip the draft's content from the session as the response ends", () => {
+    const req = request({ applicationId: "d-1" });
+    const state = getJourney(req.session);
+    state.answers = { ajnewname_text_1: "Ada" };
+    state.visited = ["/ajnewname"];
+    state.citizenship = { section: "1", provenance: "derived" };
+    const end = vi.fn();
+    const res = { end } as unknown as Response;
+
+    draftContentNotKept()(req, res, vi.fn());
+    res.end();
+
+    expect(getJourney(req.session)).toMatchObject({ applicationId: "d-1", answers: {}, visited: [] });
+    expect(getJourney(req.session).citizenship).toBeUndefined();
+    expect(end).toHaveBeenCalled();
+  });
+
+  it("should not create a journey, and so not modify the session, for a request that never had one", () => {
+    const req = { session: {} } as unknown as Request;
+    const res = { end: vi.fn() } as unknown as Response;
+
+    draftContentNotKept()(req, res, vi.fn());
+    res.end();
+
+    expect(req.session).toEqual({});
+  });
+
+  it("should leave a filed application's journey as it was", () => {
+    const req = request({ applicationId: "d-1", reference: "KBDP2026-000123" });
+    getJourney(req.session).answers = { ajnewname_text_1: "Ada" };
+    const res = { end: vi.fn() } as unknown as Response;
+
+    draftContentNotKept()(req, res, vi.fn());
+    res.end();
+
+    expect(getJourney(req.session).answers).toEqual({ ajnewname_text_1: "Ada" });
+  });
+});
+
+function request(journey: { applicationId?: string; reference?: string }): Request {
+  const session = { deedPollJourney: { ...emptyJourney(), ...journey }, citizenSignIn: { citizen: { uid: "u", accessToken: TOKEN } } };
+  return { session } as unknown as Request;
+}
+
+function draft(overrides: Partial<Parameters<typeof Object.assign>[1]> = {}) {
+  return {
+    id: "d-1",
+    answers: {},
+    progress: [],
+    citizenship: null,
+    revision: 1,
+    createdAt: "2026-12-01T09:00:00Z",
+    updatedAt: "2026-12-01T09:00:00Z",
+    expiresAt: "2026-12-31T09:00:00Z",
+    ...overrides
+  };
+}

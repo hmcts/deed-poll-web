@@ -74,3 +74,8 @@ export function pageForId(id: string): PageDefinition {
   }
   return page;
 }
+
+/** The page served at this URL path, or undefined when the registry has none (a branch may point at a page not yet built). */
+export function pageForPath(path: string): PageDefinition | undefined {
+  return PAGES.find((page) => page.path === path);
+}

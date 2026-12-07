@@ -26,6 +26,7 @@
 
   <form method="post" novalidate {% if hasUpload %}enctype="multipart/form-data"{% endif %}>
     {% include "csrf-token.njk" %}
+    {% if draftRevision is defined %}<input type="hidden" name="_revision" value="{{ draftRevision }}">{% endif %}
 
     {{ journey.journeyFields(fields) }}
 
@@ -33,4 +34,9 @@
 
     {{ govukButton({ text: continue, preventDoubleClick: true }) }}
   </form>
+
+  {% if savedUntil %}
+    <p class="govuk-body">{{ savedUntil }}</p>
+    <p class="govuk-body"><a class="govuk-link" href="{{ saveAndReturn.href }}">{{ saveAndReturn.text }}</a></p>
+  {% endif %}
 {% endblock %}

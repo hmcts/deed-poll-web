@@ -1,4 +1,6 @@
 import { answerGroups, CITIZENSHIP_SECTION_ROW, getJourney, getPageData, type JourneyState, journeyStatus } from "@hmcts/deed-poll-journey";
+import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
+import { isPostedRevisionStale } from "../../journey/draft-session.js";
 import { createJourneyPage, renderJourneyPage } from "../../journey/journey-page.js";
 import { regenerateSession } from "../../security/regenerate-session.js";
 import { submitJourney } from "../../submission/submit-application.js";
@@ -81,6 +83,7 @@ const en = {
   },
   // Failures are described by KIND, not by repeating what the API said: its messages are for logs and
   // are only ever in English, and this page has to read in the applicant's language.
+  stale: "This application was changed in another window since you opened this page. Check the answers below, then send it again.",
   failures: {
     validation: "There is a problem with the answers given. Check your answers and try again.",
     "not-found": "We could not find this application. Start again to send it.",
@@ -92,6 +95,8 @@ const en = {
     // and hold no credential, so anything about permission or signing in would be both wrong and
     // alarming. It reads as the technical problem it is.
     auth: "We could not send your application because of a technical problem. Try again in a few minutes. Your answers have been saved.",
+    unauthorized: "We could not send your application because of a technical problem. Try again in a few minutes. Your answers have been saved.",
+    "too-large": "We could not send your application because of a technical problem. Try again in a few minutes. Your answers have been saved.",
     unknown: "We could not send your application. Try again in a few minutes. Your answers have been saved."
   }
 };
@@ -144,6 +149,7 @@ const cy: typeof en = {
     "no-citizenship-section":
       "Nid ydym wedi gweithio allan pa adran o Ddeddf Cenedligrwydd Prydeinig 1981 sy'n berthnasol i chi. Atebwch y cwestiynau dinasyddiaeth cyn anfon y cais hwn."
   },
+  stale: "Mae'r cais hwn wedi'i newid mewn ffenestr arall ers i chi agor y dudalen hon. Gwiriwch yr atebion isod, yna anfonwch ef eto.",
   failures: {
     validation: "Mae problem gyda'r atebion a roddwyd. Gwiriwch eich atebion a cheisiwch eto.",
     "not-found": "Ni allem ddod o hyd i'r cais hwn. Dechreuwch eto i'w anfon.",
@@ -152,6 +158,8 @@ const cy: typeof en = {
     timeout: "Ni allem anfon eich cais mewn pryd. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
     "invalid-response": "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau.",
     auth: "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
+    unauthorized: "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
+    "too-large": "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
     unknown: "Ni allem anfon eich cais. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw."
   }
 };
@@ -169,6 +177,18 @@ export const { GET, POST } = createJourneyPage(
      * applicant is already on the page that shows what is wrong, and a redirect would lose the reason.
      */
     post: async ({ req, res, page, copy }) => {
+      // The summary was rendered from an older draft, so what the citizen confirmed is not what would be sent.
+      // Showing the current answers and asking again is the only safe response: the submit call carries no revision.
+      if (isPostedRevisionStale(req)) {
+        renderJourneyPage(
+          res,
+          ID,
+          { ...getPageData(page, req.session), errors: [{ text: copy.stale, href: `#${SUBMIT_BUTTON_ID}` }], fieldErrors: {} },
+          summaryView(getJourney(req.session), copy)
+        );
+        return true;
+      }
+
       const outcome = await submitJourney(req.session);
 
       if (outcome.status === "submitted" || outcome.status === "already-submitted") {
@@ -179,6 +199,12 @@ export const { GET, POST } = createJourneyPage(
         // 303 so the browser follows with a GET: a submitted application must not be re-POSTed by a
         // reload, and the double-submit latch is a second line of defence, not the first.
         res.redirect(303, page.next(getJourney(req.session).answers));
+        return true;
+      }
+
+      // A 401 means the citizen's sign-in is over, which a page-save treats the same way (decision 4 of the save-and-return plan).
+      if (outcome.status === "failed" && outcome.error.kind === "unauthorized") {
+        await endAndLandOnTimedOut(req, res);
         return true;
       }
 

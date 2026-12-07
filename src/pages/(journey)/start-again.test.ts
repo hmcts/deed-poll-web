@@ -1,6 +1,9 @@
+import { deleteDraft } from "@hmcts/deed-poll-api-client";
 import type { Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { POST } from "./start-again.js";
+
+vi.mock("@hmcts/deed-poll-api-client");
 
 describe("start-again", () => {
   it("should destroy the session and send the applicant to the first page", async () => {
@@ -41,6 +44,41 @@ describe("start-again", () => {
     expect(session.deedPollJourney).toBeUndefined();
     expect(redirect).toHaveBeenCalledWith(303, "/journeytype");
   });
+
+  it("should delete the open draft before clearing the journey", async () => {
+    vi.mocked(deleteDraft).mockResolvedValue({ ok: true, data: undefined });
+    const { req, res, session } = context({ answers: {}, visited: [], applicationId: "d-1" });
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } }, save: (cb: () => void) => cb() });
+
+    await POST(req, res, vi.fn());
+
+    expect(deleteDraft).toHaveBeenCalledWith("d-1", "tok", expect.anything());
+    expect(session.deedPollJourney).toBeUndefined();
+  });
+
+  it("should not delete a filed application, which is the api's record", async () => {
+    vi.mocked(deleteDraft).mockClear();
+    const { req, res, session } = context({ answers: {}, visited: [], applicationId: "d-1", reference: "DP-1" });
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } }, save: (cb: () => void) => cb() });
+
+    await POST(req, res, vi.fn());
+
+    expect(deleteDraft).not.toHaveBeenCalled();
+  });
+
+  it("should keep the journey and show the problem page when the draft cannot be deleted", async () => {
+    vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { req, res, redirect, session } = context({ answers: {}, visited: [], applicationId: "d-1" });
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } }, save: (cb: () => void) => cb() });
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(session.deedPollJourney).toEqual({ answers: {}, visited: [], applicationId: "d-1" });
+    logged.mockRestore();
+  });
 });
 
 function context(journey: Record<string, unknown>, destroyError?: Error) {
@@ -48,7 +86,8 @@ function context(journey: Record<string, unknown>, destroyError?: Error) {
   const destroy = vi.fn((callback: (error?: Error) => void) => callback(destroyError));
   const session = { deedPollJourney: journey, destroy } as unknown as Record<string, unknown> & { destroy: typeof destroy };
   const req = { session } as unknown as Request;
-  const res = { redirect } as unknown as Response;
+  const render = vi.fn();
+  const res = { redirect, render, locals: {}, status: vi.fn(() => ({ render })) } as unknown as Response;
 
   return { req, res, redirect, destroy, session };
 }

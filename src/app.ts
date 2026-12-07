@@ -15,6 +15,7 @@ import { serviceNavigation } from "./auth/service-navigation.js";
 import { sessionLifetime, sessionStoreTtl } from "./auth/session-lifetime.js";
 import { sessionWriteRefusals } from "./auth/session-write-refusals.js";
 import { assertDeployedConfiguration } from "./deployed-configuration.js";
+import { draftContentNotKept } from "./journey/draft-session.js";
 import { paymentRedirectOrigins } from "./payment/payment-origins.js";
 import { csrfProtection } from "./security/csrf.js";
 import { noStore } from "./security/no-store.js";
@@ -70,6 +71,8 @@ export async function createApp(): Promise<Express> {
   );
   app.use(sessionWriteRefusals());
   app.use(sessionLifetime());
+  // The citizen's answers are read from their draft per request; this keeps them from being written back to the session.
+  app.use(draftContentNotKept());
   // Redis is a readiness check and deliberately not a liveness one. Now that the middleware answers 503
   // rather than 200 for a DOWN result, a check on `checks` reaches the liveness probe too — and a cache
   // blip would then restart a process that is perfectly alive, instead of taking it out of the load

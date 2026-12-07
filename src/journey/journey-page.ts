@@ -19,6 +19,7 @@ import {
   type ErrorMessage,
   type FieldDefinition,
   type FieldType,
+  fieldNames,
   getJourney,
   getPageData,
   heldUploads,
@@ -31,12 +32,16 @@ import {
   type PageDefinition,
   type PageViewModel,
   pageForId,
+  readPostedAnswers,
   setReturnTo,
   submitPage
 } from "@hmcts/deed-poll-journey";
 import type { Request, RequestHandler, Response } from "express";
 import { PAYMENT_RETURN_PATH } from "../payment/payment-paths.js";
+import { respondToDraftFailure } from "./draft-failure.js";
+import { openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
 import { assertMirroredCopy, type LocalisedCopy, localeCopy } from "./page-copy.js";
+import { showSavedUntil } from "./saved-until.js";
 
 /**
  * Handlers for one journey page. `id` is both the registry id and the template name.
@@ -47,9 +52,15 @@ import { assertMirroredCopy, type LocalisedCopy, localeCopy } from "./page-copy.
 export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyPageCopy<C>, options: JourneyPageOptions<C> = {}): JourneyPageHandlers {
   assertMirroredCopy(id, copy);
 
-  const GET: RequestHandler = (req, res) => {
+  const GET: RequestHandler = async (req, res) => {
     if (lockedAfterSubmission(req, res, 302)) return;
 
+    // The answers are in the citizen's draft, not the session: read them before anything below needs them.
+    const opened = await openDraft(req);
+    if (!opened.ok) return respondToDraftFailure(opened.failure, req, res);
+
+    showSavedUntil(req, res);
+    showDraftRevision(req, res);
     const localised = localiseFor(id, copy, res);
     noteChangeLink(req);
     render(res, id, withPrefill(getPageData(localised.page, req.session), options.prefill?.(req)), extras(options, req, localised));
@@ -59,19 +70,45 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
     if (lockedAfterSubmission(req, res, 303)) return;
 
     const localised = localiseFor(id, copy, res);
+    const showWithMessage = (model: PageViewModel) => (message: string) =>
+      render(res, id, { ...model, errors: [{ text: message, href: `#${fieldNames(localised.page)[0] ?? ""}` }] }, extras(options, req, localised));
+
+    const opened = await openDraft(req);
+    if (!opened.ok) {
+      // Nothing was read, so the page is shown from what was posted: the citizen keeps their input.
+      const posted = {
+        page: localised.page,
+        values: readPostedAnswers(req.body, fieldNames(localised.page)),
+        backLink: localised.page.backLink,
+        errors: [],
+        fieldErrors: {}
+      };
+      return respondToDraftFailure(opened.failure, req, res, showWithMessage(posted));
+    }
+    showSavedUntil(req, res);
+    showDraftRevision(req, res);
 
     // A page whose POST is not just "validate and continue" — the upload page, where a request may
     // instead be attaching or withdrawing a file — handles it here and reports that it has
     // responded. Returning false falls through to the standard path.
     if (await options.post?.({ req, res, ...localised })) return;
 
+    const state = getJourney(req.session);
+    const returnTo = state.returnTo;
     const result = submitPage(localised.page, req.session, req.body);
-    if (result.valid) {
-      res.redirect(result.next);
+    if (!result.valid) {
+      render(res, id, result, extras(options, req, localised));
       return;
     }
 
-    render(res, id, result, extras(options, req, localised));
+    const saved = await saveDraftPage(req, localised.page);
+    if (!saved.ok) {
+      // Not saved, so the change link has not been followed: the next post still returns to the summary.
+      if (returnTo) setReturnTo(state, returnTo);
+      return respondToDraftFailure(saved.failure, req, res, showWithMessage(getPageData(localised.page, req.session)));
+    }
+
+    res.redirect(result.next);
   };
 
   return { GET, POST };

@@ -1,9 +1,8 @@
 # The contract between deed-poll-web and deed-poll-api.
 #
-# THIS IS THE CONSUMER'S VIEW, WRITTEN FIRST. `hmcts/deed-poll-api` now serves the staff surface
-# (deed-poll-admin's contract), but none of the operations below: its foundation plan leaves the citizen
-# endpoints to a later plan of their own. Until that lands this file is the only statement of the
-# interface. It needs agreeing with whoever implements those endpoints, and should move to the API then.
+# THE CONSUMER'S VIEW. `hmcts/deed-poll-api` serves the `/citizen/applications` drafts operations below
+# (its #293); they are restated here from its generated spec and source. Submit, fee, payment and documents
+# are still this app's proposal: api has built none of them, and they need agreeing with whoever implements them.
 #
 # It is not documentation of the adapter: `src/api/contract.test.ts` reads this file and fails if the
 # schemas here and the schemas the adapter parses with disagree on property names, required-ness,
@@ -54,39 +53,153 @@ security:
   - ServiceAuthorization: []
 
 paths:
-  /applications:
+  # The citizen's saved applications (phase 2c). Each call carries BOTH credentials: this service's
+  # `ServiceAuthorization` and the citizen's own IDAM access token as a bearer. The api owns a draft by the
+  # token's userinfo `uid` and never accepts one from the caller, so no operation here takes a user id.
+  #
+  # Restated from the spec api generates (`OpenAPIPublisherTest`, master 0e7ee88b + #296;
+  # docs/plans/20261202-citizen-2c-api-contract.json). That spec omits the 400, 404, 409 and 413 responses
+  # the controller produces, so they are restated here from api's source.
+  /citizen/applications:
+    get:
+      operationId: listCitizenApplications
+      summary: The caller's drafts, newest first
+      security: &citizenSecurity
+        - ServiceAuthorization: []
+          CitizenAuthorization: []
+      responses:
+        "200":
+          description: The caller's unexpired drafts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DraftSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
-      operationId: createApplication
-      summary: Create a draft application
-      description: |
-        Called with everything gathered in the session. A draft holds personal data at rest, so it is
-        created as late as possible — at submission for the walking skeleton. Creating one earlier is
-        allowed by this contract (uploading a document needs an id), which is why create and submit
-        are separate operations rather than one.
+      operationId: createCitizenApplication
+      summary: Start a draft application with its first page
+      description: At most 10 drafts per citizen; an eleventh is 409 TOO_MANY_DRAFTS.
+      security: *citizenSecurity
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ApplicationDraft"
+              $ref: "#/components/schemas/CreateDraftRequest"
       responses:
         "201":
-          description: Draft created
+          description: Created
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Application"
+                $ref: "#/components/schemas/Draft"
+        "400":
+          $ref: "#/components/responses/DraftRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-        "503":
-          $ref: "#/components/responses/Unavailable"
+        "409":
+          $ref: "#/components/responses/DraftConflict"
+        "413":
+          $ref: "#/components/responses/DraftTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /citizen/applications/{id}:
+    get:
+      operationId: getCitizenApplication
+      summary: Read one of the caller's drafts
+      description: |
+        A draft that is another citizen's, expired or unknown is the same 404, so the response does not
+        say which drafts exist.
+      security: *citizenSecurity
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: The draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Draft"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: saveCitizenApplication
+      summary: Save one page of a draft
+      description: |
+        `revision` is the draft's current one. `answers` MERGES into the stored answers: a `null` value
+        removes that field. `progress` and `citizenship` are optional; a `null` `citizenship` clears it.
+        A stale revision is 409 STALE_REVISION and nothing is saved.
+      security: *citizenSecurity
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveDraftRequest"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Draft"
+        "400":
+          $ref: "#/components/responses/DraftRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/DraftConflict"
+        "413":
+          $ref: "#/components/responses/DraftTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: deleteCitizenApplication
+      summary: Delete one of the caller's drafts
+      security: *citizenSecurity
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /applications/{id}:
     get:
       operationId: getApplication
-      summary: Read an application
+      summary: Read a submitted application's reference and status
+      description: |
+        Kept with submit, fee and payment: it is how the app recovers a reference whose submit response was
+        lost. Drafts are read through `GET /citizen/applications/{id}`, which carries no reference.
       parameters:
         - $ref: "#/components/parameters/ApplicationId"
       responses:
@@ -269,6 +382,13 @@ components:
       description: |
         The HMCTS service-to-service token, as every CFT service names it. The API must reject a request
         without one with 401 and must not treat network position as authentication.
+    CitizenAuthorization:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        The citizen's own IDAM access token, issued to the deed-poll-web client. Its userinfo `uid` owns
+        the drafts. A staff token is refused.
 
   parameters:
     ApplicationId:
@@ -286,7 +406,10 @@ components:
 
   responses:
     Unauthorized:
-      description: No service token, or one this API does not accept
+      description: |
+        No service token, or one this API does not accept. On a `/citizen/**` operation also: no citizen bearer,
+        an expired one, or one issued to another client. The api does not say which, so the app treats it as
+        the citizen's session being over.
       content:
         application/json:
           schema:
@@ -299,6 +422,35 @@ components:
         The service token is valid, but the calling service is not permitted to use this API. This is a
         refusal of deed-poll-web as a caller, not of the applicant, who has no login; a missing or
         unaccepted token is 401 instead.
+    TooManyRequests:
+      description: |
+        This caller has used the operation's allowance for the current window. Wait the number of seconds
+        in `Retry-After` before trying again.
+      headers:
+        Retry-After:
+          description: Whole seconds until the window ends.
+          schema:
+            type: integer
+    DraftRefused:
+      description: The content was refused. The app validates a page first, so this means the two ends disagree.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/DraftRefusal"
+    DraftConflict:
+      description: |
+        `STALE_REVISION`: the draft was changed since the revision sent, so nothing was saved.
+        `TOO_MANY_DRAFTS`: the citizen already has 10.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/DraftConflict"
+    DraftTooLarge:
+      description: The answers total more than 64 KiB of JSON.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     NotFound:
       description: No such application, or no payment started
       content:
@@ -325,22 +477,126 @@ components:
             $ref: "#/components/schemas/Problem"
 
   schemas:
-    ApplicationDraft:
+    AnswerValue:
+      description: |
+        Text, a list of text or a map of text, containing no NUL. Field names are 1 to 64 characters of
+        `a-z`, `0-9` and `_`. The answers total at most 64 KiB of JSON.
+      oneOf:
+        - type: string
+        - type: array
+          items:
+            type: string
+        - type: object
+          additionalProperties:
+            type: string
+
+    Draft:
       type: object
-      required: [answers, citizenship]
+      description: A saved, unsubmitted application, as the api answers it.
+      required: [id, answers, progress, citizenship, revision, created_at, updated_at, expires_at]
       properties:
+        id:
+          type: string
+          format: uuid
         answers:
-          description: |
-            Journey answers keyed by the SPEC field name (`ajnewname_text_1`), the same keys the
-            session holds. A value is a string, a list of strings (checkboxes) or an object of parts
-            (address, date). Deliberately not a domain model: the API stores what was answered, and
-            interpreting it is a change to one end only.
           type: object
-          additionalProperties: true
+          additionalProperties:
+            $ref: "#/components/schemas/AnswerValue"
+        progress:
+          description: The page names visited, at most 200 of at most 128 characters.
+          type: array
+          items:
+            type: string
         citizenship:
           allOf:
             - $ref: "#/components/schemas/Citizenship"
           nullable: true
+        revision:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+
+    DraftSummary:
+      type: object
+      required: [id, updated_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        updated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+
+    CreateDraftRequest:
+      type: object
+      properties:
+        answers:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/AnswerValue"
+        progress:
+          type: array
+          items:
+            type: string
+        citizenship:
+          allOf:
+            - $ref: "#/components/schemas/Citizenship"
+          nullable: true
+
+    SaveDraftRequest:
+      type: object
+      required: [revision]
+      properties:
+        revision:
+          type: integer
+          description: The draft's current revision.
+        answers:
+          description: Merged into the stored answers; a `null` value removes that field.
+          type: object
+          additionalProperties:
+            nullable: true
+            oneOf:
+              - $ref: "#/components/schemas/AnswerValue"
+        progress:
+          type: array
+          items:
+            type: string
+        citizenship:
+          allOf:
+            - $ref: "#/components/schemas/Citizenship"
+          nullable: true
+
+    DraftRefusal:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        fieldErrors:
+          description: Which fields were refused and why, keyed by field name.
+          type: object
+          additionalProperties:
+            type: string
+
+    DraftConflict:
+      type: object
+      required: [error, code]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+          enum: [STALE_REVISION, TOO_MANY_DRAFTS]
 
     Citizenship:
       type: object

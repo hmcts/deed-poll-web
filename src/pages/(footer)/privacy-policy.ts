@@ -26,8 +26,9 @@ const en = {
     storingData: {
       heading: "Storing your data",
       content: [
-        "When you use this service you'll be asked to use your email address to set up an account. You can use this account to save the forms you're working on and return to them later."
-        // dataRetentionPeriod will be inserted by template
+        "When you use this service you'll be asked to use your email address to set up an account. You can use this account to save the forms you're working on and return to them later.",
+        "Your application is saved while you are completing it. If you do not come back to it, we delete it after 30 days of it being saved.",
+        "We never keep an application you have not submitted for more than 90 days."
       ]
     },
     afterSubmission: {
@@ -125,8 +126,9 @@ const cy = {
     storingData: {
       heading: "Storio eich data",
       content: [
-        `Pan fyddwch yn defnyddio'r gwasanaeth hwn bydd gofyn i chi ddefnyddio'ch cyfeiriad e-bost i sefydlu cyfrif. Gallwch ddefnyddio'r cyfrif hwn i gadw'r ffurflenni rydych yn gweithio arnynt a dychwelyd atynt yn ddiweddarach.`
-        // dataRetentionPeriod will be inserted by template
+        `Pan fyddwch yn defnyddio'r gwasanaeth hwn bydd gofyn i chi ddefnyddio'ch cyfeiriad e-bost i sefydlu cyfrif. Gallwch ddefnyddio'r cyfrif hwn i gadw'r ffurflenni rydych yn gweithio arnynt a dychwelyd atynt yn ddiweddarach.`,
+        `Mae eich cais yn cael ei gadw tra byddwch yn ei gwblhau. Os na fyddwch yn dychwelyd ato, byddwn yn ei ddileu ar ôl 30 diwrnod o'i gadw.`,
+        `Ni fyddwn byth yn cadw cais nad ydych wedi'i gyflwyno am fwy na 90 diwrnod.`
       ]
     },
     afterSubmission: {

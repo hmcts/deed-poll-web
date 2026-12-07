@@ -9,10 +9,11 @@
  * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call, and a
  * rejected or unreachable API is an ordinary journey state that the page renders as copy.
  */
-import { type ApiConfig, type ApiError, type ApplicationDraft, createApplication, submitApplication as submitAtApi } from "@hmcts/deed-poll-api-client";
+import { type ApiConfig, type ApiError, createDraft, getDraft, saveDraft, submitApplication as submitAtApi } from "@hmcts/deed-poll-api-client";
 import { ensureJourneyId, getJourney, onRouteAnswers, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
+import { signedInCitizen } from "../auth/citizen-session.js";
 import { applicationReference } from "./application-reference.js";
 import { awaitSubmission, claimSubmission } from "./submit-once.js";
 
@@ -48,19 +49,26 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
   // `onRouteAnswers`, not `state.answers`: the summary the applicant signed shows the route their
   // answers imply, and an abandoned branch's answers are kept in the session on purpose. Sending the
   // raw set filed personal data that appeared on no page they confirmed.
-  const draft: ApplicationDraft = { answers: onRouteAnswers(state), citizenship: state.citizenship ?? null };
+  const onRoute = onRouteAnswers(state);
+  const draft = { answers: onRoute, citizenship: state.citizenship ?? null };
 
   try {
-    // A retry after a failed submit reuses the draft the API already holds rather than creating a
-    // second one, which would leave the first orphaned in the API's store forever. Safe because
-    // `applyAnswers` drops an unsubmitted draft's id the moment an answer changes, so the id that
-    // survives here always names a draft carrying the answers this session still holds.
+    // The draft the citizen's page saves created is reused: the api already holds every answer, and a second draft
+    // would leave the first orphaned. Only a journey with no saved page has no id, and then submission is blocked
+    // unless the answers are complete, so creating here is the fallback rather than the path.
     if (!state.applicationId) {
-      const created = await createApplication(draft, config);
+      const accessToken = signedInCitizen(session)?.accessToken;
+      if (!accessToken) return { status: "failed", error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
+      const created = await createDraft(draft, accessToken, config);
       if (!created.ok) return { status: "failed", error: created.error };
       state.applicationId = created.data.id;
     }
     const applicationId = state.applicationId;
+
+    const trimmed = await dropOffRouteAnswers(applicationId, state, onRoute, session, config);
+    // A conflict here is the citizen's own concurrent edit, not a filed application, so it must not read as "already submitted".
+    if (!trimmed.ok)
+      return { status: "failed", error: trimmed.error.kind === "conflict" ? { kind: "unknown", message: trimmed.error.message } : trimmed.error };
 
     const submitted = await submitAtApi(applicationId, config);
     if (!submitted.ok) {
@@ -88,6 +96,40 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
     // every path that did not settle it, including a thrown programming error.
     decision.claim.fail();
   }
+}
+
+/**
+ * Page saves write answers to the draft and never remove any, so an abandoned branch's answers are still there when
+ * the citizen submits. `submitAtApi` files the draft, so they are cleared first (`null` removes a field).
+ */
+async function dropOffRouteAnswers(
+  applicationId: string,
+  state: ReturnType<typeof getJourney>,
+  onRoute: Record<string, unknown>,
+  session: Session,
+  config: ApiConfig
+): Promise<{ ok: true } | { ok: false; error: ApiError }> {
+  const stale = Object.keys(state.answers).filter((name) => !(name in onRoute));
+  if (stale.length === 0) return { ok: true };
+
+  const accessToken = signedInCitizen(session)?.accessToken;
+  if (!accessToken) return { ok: false, error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
+
+  const current = await getDraft(applicationId, accessToken, config);
+  if (!current.ok) return current;
+
+  const cleared = await saveDraft(
+    applicationId,
+    {
+      revision: current.data.revision,
+      answers: Object.fromEntries(stale.map((name) => [name, null])),
+      progress: state.visited,
+      citizenship: state.citizenship ?? null
+    },
+    accessToken,
+    config
+  );
+  return cleared.ok ? { ok: true } : cleared;
 }
 
 /**
