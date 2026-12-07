@@ -156,7 +156,14 @@ TEST_URL=http://localhost:3000 yarn test:e2e
 
 `REDIS_URL` is spelled as an IPv4 literal on purpose: in the devcontainer `localhost` resolves to `::1`
 first, and Docker publishes IPv4 only. Setting `TEST_URL` also makes Playwright skip its own `webServer`,
-which would otherwise run `yarn dev:nowatch` and so `yarn dev:up`.
+which would otherwise run `yarn dev:nowatch` and so `yarn dev:up`. If compose cannot start (the
+`deed-poll-redis` container already exists outside it), `dev:nowatch` carries on and still starts the mock api; before this
+it was skipped without a word, and every e2e test then failed with `fetch failed`.
+
+**Run locally with no cloud credentials.** Outside production the app reads the vault named in the chart whenever `az`
+is logged in (`getPropertiesVolumeSecrets`), which injects the real `S2S_SECRET` but not `S2S_URL` or `S2S_MICROSERVICE`,
+and startup then fails with "must be set together". Point `az` at an empty directory for a local run:
+`AZURE_CONFIG_DIR=$(mktemp -d) yarn test:e2e`. A deployed pod is unaffected: production reads only the mounted secrets.
 
 ## Gaps before a green deploy
 

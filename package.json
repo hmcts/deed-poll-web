@@ -43,7 +43,7 @@
     "start:web": "NODE_ENV=production node dist/server.js",
     "dev": "yarn dev:up && turbo watch dev dev:web",
     "dev:web": "tsx src/server.ts",
-    "dev:nowatch": "yarn dev:up && yarn mock:api & yarn build:web:dev && VITE_MIDDLEWARE=false tsx src/server.ts",
+    "dev:nowatch": "(yarn dev:up || echo 'dev:up failed; carrying on with the Redis already running'); yarn mock:api & yarn build:web:dev && VITE_MIDDLEWARE=false tsx src/server.ts",
     "dev:up": "docker compose up -d",
     "dev:down": "docker compose down"
   },
