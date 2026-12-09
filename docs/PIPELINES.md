@@ -252,11 +252,13 @@ The production audit currently has four explicitly recorded deprecation notices 
 Insights dependency tree. They are package deprecations, not security advisories. The current Azure packages still depend on
 these APIs, so replacing their trace SDKs independently is not a safe migration.
 
-Eighteen `tar` advisories (npm 1251052 and 1251100–1251118, published 2026-12-01) are accepted by exact ID in
-`.yarnrc.yml` (`npmAuditIgnoreAdvisories`), with the reason beside them, as deed-poll-admin#435 accepted the same
-ones. `tar` 7 is reached only through `node-gyp` under development tools (sass, chokidar, tsx, vite), so the
-production image installs none of it, and every fix is in `tar` 8, which `node-gyp` 11 does not accept. A further
-advisory still fails the audit.
+The root resolution for `tar` pins 8.1.5. `tar` is reached only through `node-gyp` 11 and `cacache` 19 under
+development tools (sass, chokidar, tsx, vite), which request `^7`, but every `tar` advisory published since
+2026-12-01 is fixed only in `tar` 8. `tar` 8 changed `tar.extract()` without a `file` to return a promise rather
+than a stream, which breaks `node-gyp` 11's header download, so `.yarn/patches/node-gyp-npm-11.4.2-*.patch`
+backports node-gyp 13.2.0's own fix (it passes the download to `tar.extract` as `input`). `cacache` 19 lists
+`tar` but never loads it. This replaces the exact-ID `tar` exceptions previously held in `.yarnrc.yml`.
+Remove the patch and the resolution once the `node-gyp` that Yarn installs accepts `tar` 8 itself (13.2.0 or later).
 
 Review these entries whenever Application Insights or Azure telemetry is updated,
 and remove them when the upstream dependency tree stops producing the notices.

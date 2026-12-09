@@ -38,7 +38,8 @@ test/conformance/a11y-results.json
 .turbo/
 
 # Yarn
-.yarn/
+.yarn/*
+!.yarn/patches
 
 # intellij
 .idea/

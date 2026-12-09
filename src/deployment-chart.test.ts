@@ -275,7 +275,7 @@ describe("charts/deed-poll-web", () => {
 
     // Redis survives the collapse deliberately: a preview environment needs a cache of its own.
     expect(chart.dependencies.map(({ name }) => name)).toEqual(["nodejs", "redis"]);
-    expect(chart.dependencies.find(({ name }) => name === "nodejs")?.version).toBe("3.3.1");
+    expect(chart.dependencies.find(({ name }) => name === "nodejs")?.version).toBe("3.3.2");
     // A `file://` dependency on a directory that no longer exists fails `helm dependency build`.
     expect(chart.dependencies.every(({ repository }) => !repository.startsWith("file://"))).toBe(true);
   });
