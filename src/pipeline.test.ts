@@ -12,7 +12,7 @@ const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(APP_DIR, "..");
 
 // Keep the reviewed library version explicit so upgrades also review this pipeline contract.
-const LIBRARY_VERSION = "2.15.0";
+const LIBRARY_VERSION = "2.17.1";
 const PRODUCT = "deed-poll";
 const COMPONENT = "web";
 
