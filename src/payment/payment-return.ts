@@ -1,6 +1,6 @@
 /**
  * What `/payment-return/{draftId}` does: read the payment, and submit when it is `success` (plan
- * `docs/plans/20261210-govuk-pay-cutover.md`, decisions 5 to 7).
+ * `docs/plans/completed/20261210-govuk-pay-cutover.md`, decisions 5 to 7).
  *
  * **The id in the path is a lookup key only.** A session that holds a draft id keeps its own: a different one in the
  * path is sent to the session's own return path. A session holding none — it ended while the citizen was on the card

@@ -2,7 +2,7 @@
  * `/payment-problem` — a paid draft the api will not submit.
  *
  * Reached from the return route when the submit answers 409 `PAYMENT_ALREADY_USED`, 400, 404, or `STALE_REVISION`
- * twice (`docs/plans/20261210-govuk-pay-cutover.md`, decisions 7 and 9). None of those should be reachable through
+ * twice (`docs/plans/completed/20261210-govuk-pay-cutover.md`, decisions 7 and 9). None of those should be reachable through
  * the pages, and none is something the citizen can fix: the money may have been taken, so the page tells them not to
  * pay again and to contact the service with the date they paid. The contact details are the service's own
  * (`serviceConfig` in `src/locales`), as the contact page shows them.

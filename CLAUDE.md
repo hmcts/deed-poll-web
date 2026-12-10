@@ -37,7 +37,7 @@ measured.
    A session ends after 24 idle minutes, 8 hours, or when the access token expires, and ending it here ends it at
    IDAM too. There is no token refresh.
 4. **`deed-poll-api` owns GOV.UK Pay, and the citizen pays before the application is submitted** (plan
-   `docs/plans/20261210-govuk-pay-cutover.md`). Check your answers starts a payment
+   `docs/plans/completed/20261210-govuk-pay-cutover.md`). Check your answers starts a payment
    (`POST /citizen/applications/{id}/payment`) and redirects to the `nextUrl` it answers, after
    `approvePaymentRedirect` checks its origin against `PAYMENT_REDIRECT_ORIGINS`. GOV.UK Pay shows the amount and
    sends the citizen back to `/payment-return/{draftId}`, a return URL the api configures. That route reads the

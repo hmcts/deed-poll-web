@@ -4,7 +4,7 @@
  * The captured service ends at check-answers — `journey-map.md` records no card page and no confirmation —
  * so none of these slugs is a spec slug and none earns a parity row. They follow the GOV.UK Pay pattern
  * through `deed-poll-api`: start a payment, hand over to the card page, come back, ask what happened, and
- * submit only once the api says the payment succeeded (`docs/plans/20261210-govuk-pay-cutover.md`).
+ * submit only once the api says the payment succeeded (`docs/plans/completed/20261210-govuk-pay-cutover.md`).
  *
  * `FEE_PATH` is the one the journey engine already knows; it is re-exported here so the payment leg reads
  * as one set. It is the "Try again" target that starts a new payment.

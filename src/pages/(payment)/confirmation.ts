@@ -14,7 +14,7 @@
  * ## Submitted-ness is the api's word, held as the reference
  *
  * Only the return route submits, and only once the api reports the payment `success`
- * (`docs/plans/20261210-govuk-pay-cutover.md`, decisions 7 and 8). The reference the api allocated is what this page
+ * (`docs/plans/completed/20261210-govuk-pay-cutover.md`, decisions 7 and 8). The reference the api allocated is what this page
  * needs; once submitted, the api's payment routes answer 404, so there is nothing left to ask about the payment.
  * `isSubmitted` holds only with a reference, so the page always has one to show. A session that is not submitted is
  * sent to the return route, which settles where it belongs — and is the one place a lost submit response is

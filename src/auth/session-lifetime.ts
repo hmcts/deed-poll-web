@@ -70,7 +70,7 @@ export function sessionLifetime(): RequestHandler {
       // Back from GOV.UK Pay, which allows 90 minutes against our 24 (Steve, 2026-12-02; Birch's review, finding 3).
       // The session still ends here, but IDAM's is left alone and the citizen goes straight back through sign-in to
       // their payment outcome. The draft id in the path restores it, and only if the api answers that it is this
-      // citizen's draft (plan `docs/plans/20261210-govuk-pay-cutover.md`, decision 6).
+      // citizen's draft (plan `docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 6).
       if (req.path.startsWith(`${PAYMENT_RETURN_PATH}/`)) {
         await endSession(req);
         return res.redirect(303, `/login?returnTo=${encodeURIComponent(req.originalUrl)}`);

@@ -58,14 +58,26 @@ describe("payment pending page", () => {
     expect(render).not.toHaveBeenCalled();
   });
 
-  it("should leave for the draft's return route, which submits, once the payment has succeeded", async () => {
+  it("should hold rather than redirect when the payment succeeded but the submit could not settle", async () => {
     vi.mocked(paymentOutcome).mockResolvedValue("paid");
     const { req, res, redirect, render } = context(unpaid());
 
     await GET(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith("/payment-return/app-1");
-    expect(render).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+    expect(render).toHaveBeenCalled();
+  });
+
+  it("should hold and spend a check when the draft reads 404 because a submit may have committed", async () => {
+    vi.mocked(paymentOutcome).mockResolvedValue("no-application");
+    const state = unpaid();
+    const { req, res, redirect, render } = context(state);
+
+    await GET(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(render).toHaveBeenCalled();
+    expect(state.paymentChecks).toBe(1);
   });
 
   it("should leave for the retry page once the payment has resolved unpaid", async () => {
@@ -79,7 +91,7 @@ describe("payment pending page", () => {
   });
 
   it("should spend none of the allowance on a visit whose outcome has already arrived", async () => {
-    vi.mocked(paymentOutcome).mockResolvedValue("paid");
+    vi.mocked(paymentOutcome).mockResolvedValue("not-paid");
     const state = unpaid();
     const { req, res } = context(state);
 

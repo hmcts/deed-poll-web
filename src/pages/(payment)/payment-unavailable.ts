@@ -2,7 +2,7 @@
  * `/payment-unavailable` — the api cannot take a payment, or submit one, at the moment.
  *
  * Reached from check your answers, `/pay` and the return route when the api answers 503 or cannot be reached
- * (`docs/plans/20261210-govuk-pay-cutover.md`, decisions 4, 7 and 9). The answers are in the citizen's draft at the
+ * (`docs/plans/completed/20261210-govuk-pay-cutover.md`, decisions 4, 7 and 9). The answers are in the citizen's draft at the
  * api, so the page says they are saved and to try later. It asks the api nothing: it is where a citizen is sent
  * when the api cannot answer, and it states nothing about the payment.
  */

@@ -1,7 +1,7 @@
 /**
  * `/pay` — the "Try again" on `/payment-failed`, which starts a new payment on the same draft.
  *
- * POST only (`docs/plans/20261210-govuk-pay-cutover.md`, decision 8). There is no fee page: GOV.UK Pay shows the
+ * POST only (`docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 8). There is no fee page: GOV.UK Pay shows the
  * amount, and check your answers starts the first payment itself. The api replaces only a payment that ended
  * unpaid, so this page asks what the payment is doing before it starts another, and only `not-paid` goes on: a
  * Back or a re-post from a stale tab must not start a second payment for a draft already paid or still being

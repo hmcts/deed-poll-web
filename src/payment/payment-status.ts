@@ -1,5 +1,5 @@
 /**
- * What happened to the payment, decided by the api and nothing else (plan `docs/plans/20261210-govuk-pay-cutover.md`,
+ * What happened to the payment, decided by the api and nothing else (plan `docs/plans/completed/20261210-govuk-pay-cutover.md`,
  * decision 5).
  *
  * ## "We do not know" is an answer of its own

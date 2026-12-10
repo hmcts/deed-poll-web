@@ -1,5 +1,5 @@
 /**
- * Submitting a paid draft and keeping its reference (plan `docs/plans/20261210-govuk-pay-cutover.md`, decision 7).
+ * Submitting a paid draft and keeping its reference (plan `docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 7).
  *
  * Called only by the return route, once the api has reported the payment `success`. The api checks the payment
  * itself and refuses an unpaid draft with 402, and answers a draft it has already submitted with the same reference

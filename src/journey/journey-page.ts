@@ -141,7 +141,7 @@ export function localiseFor<C extends PageCopy>(id: string, copy: JourneyPageCop
  * happens after the edit has already been stored and rendered.
  *
  * Straight to `/confirmation`: a filed application has been paid for and holds its reference, so there is no
- * payment left to ask about (`docs/plans/20261210-govuk-pay-cutover.md`, decision 8).
+ * payment left to ask about (`docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 8).
  */
 function lockedAfterSubmission(req: Request, res: Response, status: 302 | 303): boolean {
   if (!isSubmitted(getJourney(req.session))) return false;

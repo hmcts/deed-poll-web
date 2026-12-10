@@ -1,6 +1,6 @@
 /**
  * Starting the payment for the session's draft: what check your answers' Submit and the "Try again" button do
- * (plan `docs/plans/20261210-govuk-pay-cutover.md`, decision 4).
+ * (plan `docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 4).
  *
  * `deed-poll-api` owns payment: it holds the fee, the GOV.UK Pay key and the return URL, and GOV.UK Pay shows the
  * amount. This app knows one thing only, the URL to send the browser to, so **no fee code or amount appears anywhere

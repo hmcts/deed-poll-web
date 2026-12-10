@@ -2,7 +2,7 @@
  * `/payment-failed` — no payment was taken, and another attempt can be made on the same draft.
  *
  * Reached when the api says the payment was declined, cancelled or errored at GOV.UK Pay. Pay comes before submit
- * (`docs/plans/20261210-govuk-pay-cutover.md`, decisions 1 and 9), so nothing has been sent and there is no
+ * (`docs/plans/completed/20261210-govuk-pay-cutover.md`, decisions 1 and 9), so nothing has been sent and there is no
  * reference to quote: the answers are saved in the draft, and "Try again" posts to `/pay` to start a new payment.
  *
  * ## Unpaid-ness is asked, never assumed

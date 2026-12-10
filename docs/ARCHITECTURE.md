@@ -147,7 +147,7 @@ deletes the draft. The session is an Express session backed by Redis (the guarde
 - **The session is serialised on every request.** It holds the sign-in and the draft id, not the answers.
 - **Nothing applicant-specific is cached anywhere else**, and nothing is written to disk.
 - Payment is a redirect out and back, and the citizen pays **before** the application is submitted (plan
-  [`plans/20261210-govuk-pay-cutover.md`](plans/20261210-govuk-pay-cutover.md)). The flow is in "The payment
+  [`plans/20261210-govuk-pay-cutover.md`](plans/completed/20261210-govuk-pay-cutover.md)). The flow is in "The payment
   flow" below.
 
 ## The payment flow

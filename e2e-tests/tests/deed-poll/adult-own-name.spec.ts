@@ -1,7 +1,7 @@
 /**
  * The adult own-name journey, end to end against the mock `deed-poll-api`.
  *
- * The citizen pays before the application is submitted (`docs/plans/20261210-govuk-pay-cutover.md`): a payment
+ * The citizen pays before the application is submitted (`docs/plans/completed/20261210-govuk-pay-cutover.md`): a payment
  * that succeeds immediately, one that is still pending when the citizen comes back, one that fails and is then
  * retried, and an api that cannot take a payment. The accessibility assertions are inside the walk rather than in
  * a test of their own, which is what gets them onto the summary, the payment pages and the confirmation — pages

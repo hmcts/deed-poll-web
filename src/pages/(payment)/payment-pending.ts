@@ -5,7 +5,7 @@
  * `capturable`, `unknown`), and also when the api could not be asked at all: an unknown outcome must never be shown
  * as either paid or unpaid (`../../payment/payment-status.ts`). Nothing has been submitted yet — only the return
  * route submits, and only on `success` — so the page says so, and tells the citizen not to pay again
- * (`docs/plans/20261210-govuk-pay-cutover.md`, decision 9).
+ * (`docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 9).
  *
  * The wait itself is a refresh back to the draft's own return path, which is where the outcome is decided and a
  * paid draft submitted. This page decides nothing of its own: like `/pay` and `/payment-failed` it resolves the
@@ -68,7 +68,10 @@ export const GET: RequestHandler = async (req, res) => {
 
   // Only an unresolved payment is worth waiting for. A check is spent below, so this has to come first: an outcome
   // that has already arrived must not consume part of the allowance for the next attempt.
-  if (outcome !== "checking") {
+  // `paid` and `no-application` are waited on too: the return route sends a draft here when its submit could not
+  // settle, and the payment routes answer 404 (`no-application`) once a submit has committed, so redirecting back
+  // would loop between the two without spending a check. The wait is bounded by the checks below.
+  if (outcome !== "checking" && outcome !== "paid" && outcome !== "no-application") {
     res.redirect(pageForOutcome(outcome, state.applicationId));
     return;
   }

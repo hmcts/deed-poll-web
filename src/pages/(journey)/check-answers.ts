@@ -192,7 +192,7 @@ export const { GET, POST } = createJourneyPage(
         return true;
       }
 
-      // Pay, then submit (plan `docs/plans/20261210-govuk-pay-cutover.md`, decision 1): this starts the payment, and
+      // Pay, then submit (plan `docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 1): this starts the payment, and
       // the return route submits once the api reports it `success`. Every redirect is a 303, so a reload cannot
       // re-post Submit.
       const outcome = await payForJourney(req.session);
