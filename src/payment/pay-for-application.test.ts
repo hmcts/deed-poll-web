@@ -39,6 +39,30 @@ describe("payForJourney", () => {
     expect(createDraft).not.toHaveBeenCalled();
   });
 
+  it("should record when the citizen is sent to the card page, which bounds a timed-out return from it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1_800_000_000_000);
+    const session = sessionWith({ ...completeJourney(), applicationId: "app-1" });
+
+    await payForJourney(session, CONFIG);
+
+    expect(getJourney(session).paymentHandedOverAt).toBe(1_800_000_000);
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["an already-paid draft", { ok: true, data: { nextUrl: null, state: "success", amountPence: 4200 } }],
+    ["a destination outside the approved origins", { ok: true, data: { nextUrl: "https://elsewhere.test/pay", state: "created", amountPence: 4200 } }],
+    ["a payment the api could not start", { ok: false, error: { kind: "unavailable", status: 503, message: "down" } }]
+  ] as const)("should record no hand-over for %s, since the browser is not sent to the card page", async (_case, answer) => {
+    vi.mocked(startPayment).mockResolvedValue(answer as Awaited<ReturnType<typeof startPayment>>);
+    const session = sessionWith({ ...completeJourney(), applicationId: "app-1" });
+
+    await payForJourney(session, CONFIG, { error: vi.fn() });
+
+    expect(getJourney(session).paymentHandedOverAt).toBeUndefined();
+  });
+
   it("should create the draft first when the journey has none, and keep its id on the session", async () => {
     const state = completeJourney();
     const session = sessionWith(state);

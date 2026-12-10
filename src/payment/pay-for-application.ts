@@ -18,7 +18,8 @@ import { approvePaymentRedirect } from "./payment-origins.js";
 /**
  * Check the answers are complete, create the draft if there is none, and start (or resume) its payment.
  *
- * The session is MUTATED when a draft is created here: its id is what the return route works from.
+ * The session is MUTATED when a draft is created here, since its id is what the return route works from, and when the
+ * citizen is sent to the card page, whose time bounds the slow-payer return (`src/auth/session-lifetime.ts`).
  *
  * The destination is checked against the approved origins before it is offered to the browser. The api is trusted
  * to *choose* where a card payment happens, but "trusted to choose" and "trusted to send a citizen anywhere" are
@@ -67,6 +68,7 @@ export async function payForJourney(session: Session, config: ApiConfig = apiCon
     return { status: "failed", error: { kind: "invalid-response", message: "deed-poll-api returned a payment destination outside the approved origins" } };
   }
 
+  state.paymentHandedOverAt = Math.floor(Date.now() / 1000);
   return { status: "redirect", nextUrl };
 }
 

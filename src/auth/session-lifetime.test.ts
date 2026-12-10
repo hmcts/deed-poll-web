@@ -153,8 +153,14 @@ describe("sessionLifetime", () => {
 
   it.each([
     ["holds no draft", citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/payment-return/x"],
-    ["had a different draft open", payingFor("y", NOW - IDLE_SECONDS), "/payment-return/x"],
-    ["was last seen longer ago than GOV.UK Pay keeps a card page", payingFor("x", NOW - 90 * 60), "/payment-return/x"]
+    ["sent a different draft to Pay", payingFor("y", NOW - IDLE_SECONDS), "/payment-return/x"],
+    ["has the draft open from its page saves but never went to Pay", payingFor("x", undefined), "/payment-return/x"],
+    // Activity after the hand-over must not stretch the window: it is Pay's, and it runs from the card page.
+    [
+      "went to Pay longer ago than Pay keeps a card page, however recently it was active",
+      payingFor("x", NOW - 90 * 60, NOW - IDLE_SECONDS),
+      "/payment-return/x"
+    ]
   ])("should end IDAM's session too on a payment return from a session that %s", async (_case, session, path) => {
     // Otherwise anyone at an abandoned browser could type a return path and be signed straight back in.
     const { req, res, next } = context(session, path);
@@ -214,9 +220,9 @@ function citizen(times: { authenticatedAt?: number; lastSeenAt: number; expiresA
   };
 }
 
-/** A signed-in session whose journey has `applicationId` open, as one that went to GOV.UK Pay for it does. */
-function payingFor(applicationId: string, lastSeenAt: number): Record<string, unknown> {
-  return { ...citizen({ lastSeenAt }), deedPollJourney: { answers: {}, visited: [], applicationId } };
+/** A signed-in session whose journey has `applicationId` open, sent to GOV.UK Pay at `handedOverAt` unless undefined. */
+function payingFor(applicationId: string, handedOverAt: number | undefined, lastSeenAt = NOW - IDLE_SECONDS): Record<string, unknown> {
+  return { ...citizen({ lastSeenAt }), deedPollJourney: { answers: {}, visited: [], applicationId, paymentHandedOverAt: handedOverAt } };
 }
 
 function lastSeen(req: Request): number {

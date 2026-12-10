@@ -46,7 +46,7 @@ const SIGN_IN_FLOW_STORE_TTL_SECONDS = 2 * 60 * 60;
 const PROBE_AND_ASSET_PATHS = new Set(["/health", "/favicon.ico"]);
 const PROBE_AND_ASSET_PREFIXES = ["/health/", "/assets/", "/@vite/", "/@fs/", "/src/", "/node_modules/"];
 
-/** How long GOV.UK Pay keeps a card page open. A return after it cannot be a slow payer. */
+/** How long GOV.UK Pay keeps a card page open. A return later than this after the hand-over cannot be a slow payer. */
 const GOV_UK_PAY_WINDOW_SECONDS = 90 * 60;
 
 /** A little past the absolute limit, so a request arriving just after it still finds the record to end. */
@@ -75,9 +75,10 @@ export function sessionLifetime(): RequestHandler {
       // Back from GOV.UK Pay, which allows 90 minutes against our 24 (Steve, 2026-12-02; Birch's review, finding 3).
       // The session still ends here, but IDAM's is left alone and the citizen goes straight back through sign-in to
       // their payment outcome (plan `docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 6). Only for the
-      // draft this session itself had open, and only inside Pay's window: that is what the payment binding cookie used
-      // to prove, and without it any typed path would skip the IDAM logout (hand review 2, finding 1).
-      if (isSlowPayerReturn(req, citizen, now)) {
+      // draft this session itself sent to Pay, and only inside Pay's window from that hand-over: that is what the
+      // payment binding cookie used to prove, and without it a typed path would skip the IDAM logout (hand reviews 2
+      // and 3).
+      if (isSlowPayerReturn(req, now)) {
         await endSession(req);
         return res.redirect(303, `/login?returnTo=${encodeURIComponent(req.originalUrl)}`);
       }
@@ -117,11 +118,12 @@ function isBackgroundRequest(req: Request): boolean {
   return (mode !== undefined && mode !== "navigate") || req.get("sec-purpose") !== undefined;
 }
 
-function isSlowPayerReturn(req: Request, citizen: SessionCitizen, now: number): boolean {
-  const applicationId = findJourney(req.session)?.applicationId;
-  if (!applicationId || now - citizen.lastSeenAt >= GOV_UK_PAY_WINDOW_SECONDS) return false;
+function isSlowPayerReturn(req: Request, now: number): boolean {
+  const journey = findJourney(req.session);
+  if (!journey?.applicationId || journey.paymentHandedOverAt === undefined) return false;
+  if (now - journey.paymentHandedOverAt >= GOV_UK_PAY_WINDOW_SECONDS) return false;
 
-  return req.path === paymentReturnPath(applicationId);
+  return req.path === paymentReturnPath(journey.applicationId);
 }
 
 function hasEnded(citizen: SessionCitizen, now: number): boolean {
