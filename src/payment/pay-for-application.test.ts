@@ -46,7 +46,7 @@ describe("payForJourney", () => {
 
     await payForJourney(session, CONFIG);
 
-    expect(getJourney(session).paymentHandedOverAt).toBe(1_800_000_000);
+    expect(getJourney(session).paymentHandedOver).toEqual({ applicationId: "app-1", at: 1_800_000_000 });
     vi.useRealTimers();
   });
 
@@ -60,7 +60,7 @@ describe("payForJourney", () => {
 
     await payForJourney(session, CONFIG, { error: vi.fn() });
 
-    expect(getJourney(session).paymentHandedOverAt).toBeUndefined();
+    expect(getJourney(session).paymentHandedOver).toBeUndefined();
   });
 
   it("should create the draft first when the journey has none, and keep its id on the session", async () => {

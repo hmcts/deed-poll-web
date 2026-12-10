@@ -160,6 +160,18 @@ describe("sessionLifetime", () => {
       "went to Pay longer ago than Pay keeps a card page, however recently it was active",
       payingFor("x", NOW - 90 * 60, NOW - IDLE_SECONDS),
       "/payment-return/x"
+    ],
+    // Pay's outcome is already on the session, and the shortcut would only sign a shared browser back in.
+    [
+      "has already submitted the draft it paid for",
+      payingFor("x", NOW - IDLE_SECONDS, NOW - IDLE_SECONDS, { reference: "KBDP2026-000123" }),
+      "/payment-return/x"
+    ],
+    // A draft read answering 404 drops the id, and the next page save creates another, which never went to Pay.
+    [
+      "has replaced the draft it sent to Pay",
+      payingFor("x", NOW - IDLE_SECONDS, NOW - IDLE_SECONDS, { paymentHandedOver: { applicationId: "old", at: NOW - IDLE_SECONDS } }),
+      "/payment-return/x"
     ]
   ])("should end IDAM's session too on a payment return from a session that %s", async (_case, session, path) => {
     // Otherwise anyone at an abandoned browser could type a return path and be signed straight back in.
@@ -221,8 +233,14 @@ function citizen(times: { authenticatedAt?: number; lastSeenAt: number; expiresA
 }
 
 /** A signed-in session whose journey has `applicationId` open, sent to GOV.UK Pay at `handedOverAt` unless undefined. */
-function payingFor(applicationId: string, handedOverAt: number | undefined, lastSeenAt = NOW - IDLE_SECONDS): Record<string, unknown> {
-  return { ...citizen({ lastSeenAt }), deedPollJourney: { answers: {}, visited: [], applicationId, paymentHandedOverAt: handedOverAt } };
+function payingFor(
+  applicationId: string,
+  handedOverAt: number | undefined,
+  lastSeenAt = NOW - IDLE_SECONDS,
+  journey: Record<string, unknown> = {}
+): Record<string, unknown> {
+  const paymentHandedOver = handedOverAt === undefined ? undefined : { applicationId, at: handedOverAt };
+  return { ...citizen({ lastSeenAt }), deedPollJourney: { answers: {}, visited: [], applicationId, paymentHandedOver, ...journey } };
 }
 
 function lastSeen(req: Request): number {

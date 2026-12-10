@@ -16,7 +16,7 @@
  * Mounted before `requireCitizen`, so a timed-out request is ended rather than treated as signed in.
  */
 
-import { findJourney } from "@hmcts/deed-poll-journey";
+import { findJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { SessionData } from "express-session";
 import { paymentReturnPath } from "../payment/payment-paths.js";
@@ -120,10 +120,12 @@ function isBackgroundRequest(req: Request): boolean {
 
 function isSlowPayerReturn(req: Request, now: number): boolean {
   const journey = findJourney(req.session);
-  if (!journey?.applicationId || journey.paymentHandedOverAt === undefined) return false;
-  if (now - journey.paymentHandedOverAt >= GOV_UK_PAY_WINDOW_SECONDS) return false;
+  const handedOver = journey?.paymentHandedOver;
+  // A submitted journey has its outcome already, and a draft replaced since the hand-over never went to Pay.
+  if (!journey || !handedOver || isSubmitted(journey) || handedOver.applicationId !== journey.applicationId) return false;
+  if (now - handedOver.at >= GOV_UK_PAY_WINDOW_SECONDS) return false;
 
-  return req.path === paymentReturnPath(journey.applicationId);
+  return req.path === paymentReturnPath(handedOver.applicationId);
 }
 
 function hasEnded(citizen: SessionCitizen, now: number): boolean {

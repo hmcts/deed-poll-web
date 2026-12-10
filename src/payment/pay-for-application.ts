@@ -68,7 +68,7 @@ export async function payForJourney(session: Session, config: ApiConfig = apiCon
     return { status: "failed", error: { kind: "invalid-response", message: "deed-poll-api returned a payment destination outside the approved origins" } };
   }
 
-  state.paymentHandedOverAt = Math.floor(Date.now() / 1000);
+  state.paymentHandedOver = { applicationId, at: Math.floor(Date.now() / 1000) };
   return { status: "redirect", nextUrl };
 }
 
