@@ -15,9 +15,11 @@
  *
  * Mounted before `requireCitizen`, so a timed-out request is ended rather than treated as signed in.
  */
+
+import { findJourney } from "@hmcts/deed-poll-journey";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { SessionData } from "express-session";
-import { PAYMENT_RETURN_PATH } from "../payment/payment-paths.js";
+import { paymentReturnPath } from "../payment/payment-paths.js";
 import { ABSOLUTE_TIMEOUT_HOURS, IDLE_TIMEOUT_MINUTES } from "../security/session.js";
 import { endSession, peekFlow, type SessionCitizen, signedInCitizen, touchLastSeen } from "./citizen-session.js";
 import { endSessionUrl } from "./idam.js";
@@ -44,6 +46,9 @@ const SIGN_IN_FLOW_STORE_TTL_SECONDS = 2 * 60 * 60;
 const PROBE_AND_ASSET_PATHS = new Set(["/health", "/favicon.ico"]);
 const PROBE_AND_ASSET_PREFIXES = ["/health/", "/assets/", "/@vite/", "/@fs/", "/src/", "/node_modules/"];
 
+/** How long GOV.UK Pay keeps a card page open. A return after it cannot be a slow payer. */
+const GOV_UK_PAY_WINDOW_SECONDS = 90 * 60;
+
 /** A little past the absolute limit, so a request arriving just after it still finds the record to end. */
 const SIGNED_IN_STORE_GRACE_SECONDS = 5 * 60;
 
@@ -69,9 +74,10 @@ export function sessionLifetime(): RequestHandler {
 
       // Back from GOV.UK Pay, which allows 90 minutes against our 24 (Steve, 2026-12-02; Birch's review, finding 3).
       // The session still ends here, but IDAM's is left alone and the citizen goes straight back through sign-in to
-      // their payment outcome. The draft id in the path restores it, and only if the api answers that it is this
-      // citizen's draft (plan `docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 6).
-      if (req.path.startsWith(`${PAYMENT_RETURN_PATH}/`)) {
+      // their payment outcome (plan `docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 6). Only for the
+      // draft this session itself had open, and only inside Pay's window: that is what the payment binding cookie used
+      // to prove, and without it any typed path would skip the IDAM logout (hand review 2, finding 1).
+      if (isSlowPayerReturn(req, citizen, now)) {
         await endSession(req);
         return res.redirect(303, `/login?returnTo=${encodeURIComponent(req.originalUrl)}`);
       }
@@ -109,6 +115,13 @@ function isBackgroundRequest(req: Request): boolean {
   if (req.method !== "GET" && req.method !== "HEAD") return false;
   const mode = req.get("sec-fetch-mode");
   return (mode !== undefined && mode !== "navigate") || req.get("sec-purpose") !== undefined;
+}
+
+function isSlowPayerReturn(req: Request, citizen: SessionCitizen, now: number): boolean {
+  const applicationId = findJourney(req.session)?.applicationId;
+  if (!applicationId || now - citizen.lastSeenAt >= GOV_UK_PAY_WINDOW_SECONDS) return false;
+
+  return req.path === paymentReturnPath(applicationId);
 }
 
 function hasEnded(citizen: SessionCitizen, now: number): boolean {

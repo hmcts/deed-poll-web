@@ -2,7 +2,7 @@ import { type ApiError, type PaymentState, paymentStatus, submitApplication } fr
 import { emptyJourney, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { settlePaymentReturn } from "./payment-return.js";
+import { type ReturnOutcome, settlePaymentReturn } from "./payment-return.js";
 
 vi.mock("@hmcts/deed-poll-api-client", () => ({
   paymentStatus: vi.fn(),
@@ -196,16 +196,38 @@ describe("settlePaymentReturn", () => {
       expect(getJourney(session).reference).toBe(REFERENCE);
     });
 
-    it.each<ApiError>([
-      { kind: "payment-required", status: 402, message: "unpaid" },
-      { kind: "unavailable", status: 503, message: "down" }
-    ] as ApiError[])("should set nothing when the replay after a 404 answers $kind", async (error) => {
+    it.each<[ApiError, ReturnOutcome]>([
+      [
+        { kind: "payment-required", status: 402, message: "unpaid" },
+        { kind: "redirect", path: "/" }
+      ],
+      [
+        { kind: "conflict", status: 409, code: "PAYMENT_ALREADY_USED", message: "used" },
+        { kind: "redirect", path: "/" }
+      ],
+      [
+        { kind: "unavailable", status: 503, message: "down" },
+        { kind: "redirect", path: "/payment-unavailable" }
+      ],
+      [
+        { kind: "timeout", message: "slow" },
+        { kind: "redirect", path: "/payment-unavailable" }
+      ],
+      [
+        { kind: "invalid-response", message: "garbled" },
+        { kind: "redirect", path: "/payment-unavailable" }
+      ],
+      [{ kind: "unauthorized", status: 401, message: "expired" }, { kind: "signed-out" }]
+    ] as [ApiError, ReturnOutcome][])("should set nothing when the replay after a 404 answers %o, and route by why", async (error, expected) => {
+      // Only a refusal says the draft is not this citizen's. An api that could not answer, or a sign-in it would not
+      // accept, may still be hiding this citizen's reference, so it must not send them to the start.
       vi.mocked(paymentStatus).mockResolvedValue({ ok: false, error: { kind: "not-found", status: 404, message: "no" } });
       vi.mocked(submitApplication).mockResolvedValue({ ok: false, error });
       const session = sessionWith(noDraft());
 
-      expect(await settlePaymentReturn(session, "app-9", CONFIG)).toEqual({ kind: "redirect", path: "/" });
+      expect(await settlePaymentReturn(session, "app-9", CONFIG)).toEqual(expected);
       expect(getJourney(session).applicationId).toBeUndefined();
+      expect(getJourney(session).reference).toBeUndefined();
     });
 
     it("should set nothing when the api cannot answer, and say payments are unavailable", async () => {

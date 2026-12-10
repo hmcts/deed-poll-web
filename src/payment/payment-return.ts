@@ -35,6 +35,7 @@ export async function settlePaymentReturn(session: Session, draftId: string, con
   const isRestoring = !state.applicationId;
   const outcome = isRestoring ? await restore(session, draftId, accessToken, config) : await paymentOutcome(state, accessToken, config);
   if (outcome === "replayed") return { kind: "submitted" };
+  if (outcome === "signed-out") return { kind: "signed-out" };
   if (outcome === "unknown-draft") return { kind: "redirect", path: START_PATH };
   if (outcome === "unanswered") return { kind: "redirect", path: PAYMENT_UNAVAILABLE_PATH };
 
@@ -57,7 +58,7 @@ async function restore(
   draftId: string,
   accessToken: string,
   config: ApiConfig
-): Promise<PaymentOutcome | "unknown-draft" | "unanswered" | "replayed"> {
+): Promise<PaymentOutcome | "unknown-draft" | "unanswered" | "replayed" | "signed-out"> {
   const result = await paymentStatus(draftId, accessToken, config);
   if (!result.ok) return result.error.kind === "not-found" ? replayed(session, draftId, accessToken, config) : "unanswered";
 
@@ -69,11 +70,29 @@ async function restore(
  * A 404 from the payment read is also what a draft already submitted answers, and a submit whose response was lost
  * leaves a session that later lost its id with no other way to its reference. The submit replay is owner-scoped like
  * every citizen route and creates nothing for a submitted draft, so only its answer for this citizen's own submitted
- * draft puts the id and reference on the session; anything else is a draft this citizen cannot see.
+ * draft puts the id and reference on the session. A refusal is a draft this citizen cannot see; an api that could not
+ * answer, or a sign-in it refused, sets nothing but is not told it has no draft (hand review 2, finding 2).
  */
-async function replayed(session: Session, draftId: string, accessToken: string, config: ApiConfig): Promise<"replayed" | "unknown-draft"> {
+async function replayed(
+  session: Session,
+  draftId: string,
+  accessToken: string,
+  config: ApiConfig
+): Promise<"replayed" | "unknown-draft" | "unanswered" | "signed-out"> {
   const replay = await submitApplication(draftId, accessToken, config);
-  if (!replay.ok) return "unknown-draft";
+  if (!replay.ok) {
+    switch (replay.error.kind) {
+      case "not-found":
+      case "payment-required":
+      case "conflict":
+      case "validation":
+        return "unknown-draft";
+      case "unauthorized":
+        return "signed-out";
+      default:
+        return "unanswered";
+    }
+  }
 
   const state = getJourney(session);
   state.applicationId = draftId;

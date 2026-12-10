@@ -141,7 +141,7 @@ describe("sessionLifetime", () => {
   });
 
   it("should send a slow payer back through sign-in to their payment return, leaving IDAM's session alone", async () => {
-    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/payment-return/x");
+    const { req, res, next } = context(payingFor("x", NOW - IDLE_SECONDS), "/payment-return/x");
     (req as unknown as { originalUrl: string }).originalUrl = "/payment-return/x";
 
     await sessionLifetime()(req, res, next);
@@ -149,6 +149,20 @@ describe("sessionLifetime", () => {
     expect(endSession).toHaveBeenCalledWith(req);
     expect(endSessionUrl).not.toHaveBeenCalled();
     expect(res.redirect).toHaveBeenCalledWith(303, `/login?returnTo=${encodeURIComponent("/payment-return/x")}`);
+  });
+
+  it.each([
+    ["holds no draft", citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/payment-return/x"],
+    ["had a different draft open", payingFor("y", NOW - IDLE_SECONDS), "/payment-return/x"],
+    ["was last seen longer ago than GOV.UK Pay keeps a card page", payingFor("x", NOW - 90 * 60), "/payment-return/x"]
+  ])("should end IDAM's session too on a payment return from a session that %s", async (_case, session, path) => {
+    // Otherwise anyone at an abandoned browser could type a return path and be signed straight back in.
+    const { req, res, next } = context(session, path);
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSessionUrl).toHaveBeenCalledWith(expect.anything(), "id-token", "/session-timed-out");
+    expect(res.redirect).toHaveBeenCalledWith(303, "https://idam.example/o/endSession?x");
   });
 
   it("should time out the bare /payment-return like any page, because it carries no draft to come back to", async () => {
@@ -198,6 +212,11 @@ function citizen(times: { authenticatedAt?: number; lastSeenAt: number; expiresA
       }
     }
   };
+}
+
+/** A signed-in session whose journey has `applicationId` open, as one that went to GOV.UK Pay for it does. */
+function payingFor(applicationId: string, lastSeenAt: number): Record<string, unknown> {
+  return { ...citizen({ lastSeenAt }), deedPollJourney: { answers: {}, visited: [], applicationId } };
 }
 
 function lastSeen(req: Request): number {
