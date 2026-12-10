@@ -278,6 +278,9 @@ describe("charts/deed-poll-web", () => {
     expect(chart.dependencies.find(({ name }) => name === "nodejs")?.version).toBe("3.3.2");
     // A `file://` dependency on a directory that no longer exists fails `helm dependency build`.
     expect(chart.dependencies.every(({ repository }) => !repository.startsWith("file://"))).toBe(true);
+    // Bitnami's HTTP index points at oci:// URLs, which Flux cannot follow from an HTTP repository: the HelmRelease
+    // fails with `unsupported protocol scheme "oci"` and no pod is created (ITHC, 2026-12-10).
+    expect(chart.dependencies.find(({ name }) => name === "redis")?.repository).toBe("oci://registry-1.docker.io/bitnamicharts");
   });
 
   it("should enable redis only for preview, where it is ephemeral and unauthenticated", () => {
