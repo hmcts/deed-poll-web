@@ -87,94 +87,201 @@ describe("POST /__mock/scenario", () => {
 });
 
 describe("POST /__mock/reset", () => {
-  it("should forget applications so one test's submission cannot be read by the next", async () => {
+  it("should forget applications so one test's draft cannot be read by the next", async () => {
     const id = await draftId();
 
     await fetch(`${mock.url}/__mock/reset`, { method: "POST" });
 
-    const response = await fetch(`${mock.url}/applications/${id}`);
+    const response = await fetch(`${mock.url}/citizen/applications/${id}`, { headers: AS_ADA });
     expect(response.status).toBe(404);
   });
 });
 
 describe("GET /__mock/pay/{reference}", () => {
-  it("should stand in for the card page with no amount or status in the page's links", async () => {
+  it("should send the browser to the return path with the draft's id, and nothing else, as GOV.UK Pay does", async () => {
     const id = await draftId();
-    await fetch(`${mock.url}/applications/${id}/submit`, { method: "POST" });
-    const payment = await fetch(`${mock.url}/applications/${id}/payment`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ return_url: "http://localhost:3000/payment-return" })
-    });
-    const { next_url } = (await payment.json()) as { next_url: string };
+    const { nextUrl } = (await (await startPayment(id)).json()) as { nextUrl: string };
 
-    const page = await fetch(next_url);
-    const html = await page.text();
+    const page = await fetch(nextUrl, { redirect: "manual" });
 
-    expect(page.status).toBe(200);
-    expect(html).toContain('href="http://localhost:3000/payment-return"');
-    expect(html).not.toMatch(/amount|paid|status=/);
+    expect(page.status).toBe(303);
+    expect(page.headers.get("location")).toBe(`http://localhost:3000/payment-return/${id}`);
+  });
+
+  it("should use the return URL it is configured with", async () => {
+    const configured = await startMockApi({ returnUrl: "https://web.test/payment-return/" });
+    try {
+      const id = await draftId(configured.url);
+      const { nextUrl } = (await (await startPayment(id, AS_ADA, configured.url)).json()) as { nextUrl: string };
+
+      const page = await fetch(nextUrl, { redirect: "manual" });
+
+      expect(page.headers.get("location")).toBe(`https://web.test/payment-return/${id}`);
+    } finally {
+      await configured.close();
+    }
   });
 
   it("should answer 404 for a payment reference it never issued", async () => {
-    const page = await fetch(`${mock.url}/__mock/pay/RC-MOCK-nonexistent`);
+    const page = await fetch(`${mock.url}/__mock/pay/mock-nonexistent`, { redirect: "manual" });
 
     expect(page.status).toBe(404);
   });
 });
 
-describe("POST /applications/{id}/payment", () => {
-  it("should refuse a second payment once one has succeeded, so an applicant cannot be charged twice", async () => {
+describe("POST /citizen/applications/{id}/payment", () => {
+  it("should answer 201 with a nextUrl to the stand-in card page", async () => {
+    const response = await startPayment(await draftId());
+    const body = (await response.json()) as { nextUrl: string; state: string; amountPence: number };
+
+    expect(response.status).toBe(201);
+    expect(body.state).toBe("created");
+    expect(body.nextUrl).toMatch(new RegExp(`^${mock.url}/__mock/pay/`));
+    expect(body.amountPence).toEqual(expect.any(Number));
+  });
+
+  it("should answer 200 with the same nextUrl and create nothing while the payment is unfinished", async () => {
+    mock.setScenario("payment-pending");
     const id = await draftId();
-    await fetch(`${mock.url}/applications/${id}/submit`, { method: "POST" });
-    const first = await startPayment(id);
-    // The happy-path scenario reports success on the first poll, which is what makes the application paid.
-    await fetch(`${mock.url}/applications/${id}/payment`);
+    const first = (await (await startPayment(id)).json()) as { nextUrl: string };
 
     const second = await startPayment(id);
 
-    expect(first.status).toBe(201);
-    expect(second.status).toBe(409);
+    expect(second.status).toBe(200);
+    await expect(second.json()).resolves.toMatchObject({ nextUrl: first.nextUrl, state: "started" });
   });
 
-  it("should refuse a payment for a draft that has not been submitted", async () => {
-    const response = await startPayment(await draftId());
+  it("should answer 200 success with no nextUrl once paid, so a refresh cannot charge twice", async () => {
+    const id = await draftId();
+    await startPayment(id);
+    await paymentStateOf(id);
 
-    expect(response.status).toBe(409);
+    const again = await startPayment(id);
+
+    expect(again.status).toBe(200);
+    await expect(again.json()).resolves.toMatchObject({ state: "success", nextUrl: null });
   });
 
-  it("should let a new attempt read the current scenario without rewriting the attempt that failed", async () => {
+  it("should replace a payment that ended unpaid, without rewriting the one that failed", async () => {
     mock.setScenario("payment-failure");
     const id = await draftId();
-    await fetch(`${mock.url}/applications/${id}/submit`, { method: "POST" });
     await startPayment(id);
-    const failed = await paymentStatusOf(id);
+    const failed = await paymentStateOf(id);
 
-    // What the retry test does. The settled attempt keeps its answer — a failed payment does not become
-    // successful because the scenario moved on — and only a NEW attempt reads the new one.
+    // What the e2e retry does. The finished payment keeps its answer, and only a NEW one reads the new scenario.
     mock.setScenario("happy-path");
-    const afterSwitch = await paymentStatusOf(id);
-    await startPayment(id);
-    const afterRetry = await paymentStatusOf(id);
+    const afterSwitch = await paymentStateOf(id);
+    const retry = await startPayment(id);
+    const afterRetry = await paymentStateOf(id);
 
     expect(failed).toBe("failed");
     expect(afterSwitch).toBe("failed");
+    expect(retry.status).toBe(201);
     expect(afterRetry).toBe("success");
   });
-});
 
-describe("references", () => {
-  it("should allocate a distinct serial per application in the KBDP{year}-{serial} format", async () => {
-    const first = await submitReference();
-    const second = await submitReference();
+  it("should answer another citizen's draft with 404", async () => {
+    const response = await startPayment(await draftId(), AS_GRACE);
 
-    expect(first).toMatch(new RegExp(`^KBDP${new Date().getFullYear()}-\\d{6}$`));
-    expect(second).not.toBe(first);
+    expect(response.status).toBe(404);
   });
 });
 
-async function draftId(): Promise<string> {
-  const response = await fetch(`${mock.url}/citizen/applications`, {
+describe("GET /citizen/applications/{id}/payment", () => {
+  it("should answer not_started, not 404, for a draft with no payment", async () => {
+    const response = await fetch(`${mock.url}/citizen/applications/${await draftId()}/payment`, { headers: AS_ADA });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ state: "not_started", nextUrl: null, amountPence: null });
+  });
+
+  it("should stay started under payment-pending until the scenario says otherwise", async () => {
+    mock.setScenario("payment-pending");
+    const id = await draftId();
+    await startPayment(id);
+    const first = await paymentStateOf(id);
+    const second = await paymentStateOf(id);
+
+    mock.setScenario("happy-path");
+    const told = await paymentStateOf(id);
+
+    expect([first, second]).toEqual(["started", "started"]);
+    expect(told).toBe("success");
+  });
+
+  it("should answer started twice and then success under payment-success", async () => {
+    mock.setScenario("payment-success");
+    const id = await draftId();
+    await startPayment(id);
+
+    const states = [await paymentStateOf(id), await paymentStateOf(id), await paymentStateOf(id)];
+
+    expect(states).toEqual(["started", "started", "success"]);
+  });
+});
+
+describe("POST /citizen/applications/{id}/submit", () => {
+  it("should answer 402 until the payment is success", async () => {
+    mock.setScenario("payment-pending");
+    const id = await draftId();
+    const unpaid = await submit(id);
+    await startPayment(id);
+    const started = await submit(id);
+
+    expect(unpaid.status).toBe(402);
+    expect(started.status).toBe(402);
+  });
+
+  it("should answer 201 with a KBDP reference once paid, then 200 with the same one on replay", async () => {
+    const id = await paidDraftId();
+
+    const first = await submit(id);
+    const replay = await submit(id);
+    const firstBody = (await first.json()) as { reference: string };
+
+    expect(first.status).toBe(201);
+    expect(firstBody.reference).toMatch(new RegExp(`^KBDP${new Date().getFullYear()}-\\d{6}$`));
+    expect(replay.status).toBe(200);
+    await expect(replay.json()).resolves.toEqual({ reference: firstBody.reference });
+  });
+
+  it("should allocate a distinct serial per application", async () => {
+    const first = (await (await submit(await paidDraftId())).json()) as { reference: string };
+    const second = (await (await submit(await paidDraftId())).json()) as { reference: string };
+
+    expect(second.reference).not.toBe(first.reference);
+  });
+
+  it("should answer 404 on both payment routes once submitted", async () => {
+    const id = await paidDraftId();
+    await submit(id);
+
+    const read = await fetch(`${mock.url}/citizen/applications/${id}/payment`, { headers: AS_ADA });
+    const start = await startPayment(id);
+
+    expect(read.status).toBe(404);
+    expect(start.status).toBe(404);
+  });
+
+  it("should answer 400 naming a journey field under validation-rejection", async () => {
+    mock.setScenario("validation-rejection");
+    const id = await paidDraftId();
+
+    const response = await submit(id);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ errors: [{ field: "ajnewname_text_1" }] });
+  });
+
+  it("should answer another citizen's draft with 404", async () => {
+    const response = await submit(await paidDraftId(), AS_GRACE);
+
+    expect(response.status).toBe(404);
+  });
+});
+
+async function draftId(baseUrl = mock.url): Promise<string> {
+  const response = await fetch(`${baseUrl}/citizen/applications`, {
     method: "POST",
     headers: { "content-type": "application/json", ...AS_ADA },
     body: JSON.stringify({ answers: { ajnewname_text_1: "Ada Lovelace" }, citizenship: null })
@@ -184,27 +291,28 @@ async function draftId(): Promise<string> {
   return id;
 }
 
-function startPayment(id: string): Promise<Response> {
-  return fetch(`${mock.url}/applications/${id}/payment`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ return_url: "http://localhost:3000/payment-return" })
-  });
-}
-
-async function paymentStatusOf(id: string): Promise<string> {
-  const response = await fetch(`${mock.url}/applications/${id}/payment`);
-  const { status } = (await response.json()) as { status: string };
-
-  return status;
-}
-
-async function submitReference(): Promise<string> {
+/** A draft whose payment the happy path has reported `success`. */
+async function paidDraftId(): Promise<string> {
   const id = await draftId();
-  const response = await fetch(`${mock.url}/applications/${id}/submit`, { method: "POST" });
-  const { reference } = (await response.json()) as { reference: string };
+  await startPayment(id);
+  await paymentStateOf(id);
 
-  return reference;
+  return id;
+}
+
+function startPayment(id: string, headers: Record<string, string> = AS_ADA, baseUrl = mock.url): Promise<Response> {
+  return fetch(`${baseUrl}/citizen/applications/${id}/payment`, { method: "POST", headers });
+}
+
+function submit(id: string, headers: Record<string, string> = AS_ADA): Promise<Response> {
+  return fetch(`${mock.url}/citizen/applications/${id}/submit`, { method: "POST", headers });
+}
+
+async function paymentStateOf(id: string): Promise<string> {
+  const response = await fetch(`${mock.url}/citizen/applications/${id}/payment`, { headers: AS_ADA });
+  const { state } = (await response.json()) as { state: string };
+
+  return state;
 }
 
 describe("the citizen operations", () => {
@@ -331,7 +439,11 @@ describe("the citizen operations", () => {
     ["draft-too-large", "POST", "/citizen/applications", 413],
     ["api-forbidden", "GET", "/citizen/applications", 403],
     ["api-throttled", "GET", "/citizen/applications", 429],
-    ["api-error", "GET", "/citizen/applications", 500]
+    ["api-error", "GET", "/citizen/applications", 500],
+    ["session-over", "POST", "/citizen/applications/x/payment", 401],
+    ["draft-gone", "GET", "/citizen/applications/x/payment", 404],
+    ["draft-gone", "POST", "/citizen/applications/x/submit", 404],
+    ["api-error", "POST", "/citizen/applications/x/submit", 500]
   ] as const)("should stage %s as a %s %s answering %i", async (scenario, method, path, status) => {
     mock.setScenario(scenario);
 

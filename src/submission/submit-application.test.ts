@@ -1,4 +1,4 @@
-import { createDraft, getApplication, getDraft, saveDraft, submitApplication } from "@hmcts/deed-poll-api-client";
+import { createDraft, getDraft, saveDraft, submitApplication } from "@hmcts/deed-poll-api-client";
 import { applyAnswers, emptyJourney, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +6,6 @@ import { submitJourney } from "./submit-application.js";
 
 vi.mock("@hmcts/deed-poll-api-client", () => ({
   createDraft: vi.fn(),
-  getApplication: vi.fn(),
   getDraft: vi.fn(),
   saveDraft: vi.fn(),
   submitApplication: vi.fn()
@@ -20,10 +19,7 @@ describe("submitJourney", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(createDraft).mockResolvedValue({ ok: true, data: application() });
-    vi.mocked(submitApplication).mockResolvedValue({
-      ok: true,
-      data: { id: "app-1", reference: REFERENCE, status: "submitted", submittedAt: "2026-09-04T09:00:00Z" }
-    });
+    vi.mocked(submitApplication).mockResolvedValue({ ok: true, data: { reference: REFERENCE } });
   });
 
   it("should create the draft, submit it, and keep the reference on the journey", async () => {
@@ -170,7 +166,7 @@ describe("submitJourney", () => {
     // One draft, submitted twice. Creating a second would leave the first an orphan in the API's store
     // that nothing will ever submit or reap.
     expect(createDraft).toHaveBeenCalledTimes(1);
-    expect(submitApplication).toHaveBeenNthCalledWith(2, "app-1", CONFIG);
+    expect(submitApplication).toHaveBeenNthCalledWith(2, "app-1", ACCESS_TOKEN, CONFIG);
   });
 
   it("should read the reference back when a retry is refused because the first submit had already committed", async () => {
@@ -178,21 +174,21 @@ describe("submitJourney", () => {
     // the application does have a reference; reporting a failure would strand the applicant on the
     // summary with an application filed and no way to pay for it, since the payment leg gates on the
     // reference.
-    vi.mocked(submitApplication).mockResolvedValue({ ok: false, error: { kind: "conflict", message: "already submitted" } });
-    vi.mocked(getApplication).mockResolvedValue({ ok: true, data: { ...application(), status: "submitted", reference: REFERENCE } });
+    vi.mocked(submitApplication).mockResolvedValueOnce({ ok: false, error: { kind: "conflict", message: "already submitted" } });
     const session = sessionWith({ ...completeJourney(), applicationId: "app-1" });
 
     const outcome = await submitJourney(session, CONFIG);
 
     expect(outcome).toEqual({ status: "already-submitted", reference: REFERENCE });
     expect(getJourney(session).reference).toBe(REFERENCE);
-    // Never a second submit: a reference is quoted in correspondence, so it cannot be reissued.
-    expect(submitApplication).toHaveBeenCalledTimes(1);
+    // The second call is the replay, which the api answers with the same reference and allocates nothing.
+    expect(submitApplication).toHaveBeenCalledTimes(2);
   });
 
   it("should report the conflict when the API has no reference to give, rather than inventing one", async () => {
-    vi.mocked(submitApplication).mockResolvedValue({ ok: false, error: { kind: "conflict", message: "already submitted" } });
-    vi.mocked(getApplication).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
+    vi.mocked(submitApplication)
+      .mockResolvedValueOnce({ ok: false, error: { kind: "conflict", message: "already submitted" } })
+      .mockResolvedValueOnce({ ok: false, error: { kind: "unavailable", message: "down" } });
     const session = sessionWith({ ...completeJourney(), applicationId: "app-1" });
 
     const outcome = await submitJourney(session, CONFIG);

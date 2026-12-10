@@ -23,7 +23,7 @@
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { type ApiConfig, getApplication } from "@hmcts/deed-poll-api-client";
+import { type ApiConfig, submitApplication } from "@hmcts/deed-poll-api-client";
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { apiConfig } from "../api/deed-poll-api.js";
@@ -113,11 +113,19 @@ export function clearPaymentBinding(res: Response): void {
  * application that was never successfully submitted has nothing to pay for, and inventing a binding for
  * it would route the applicant to a confirmation for an application that does not exist.
  */
-export async function restoreBoundApplication(state: JourneyState, applicationId: string, config: ApiConfig = apiConfig()): Promise<boolean> {
-  const result = await getApplication(applicationId, config);
-  if (!result.ok || result.data.reference === null) return false;
+export async function restoreBoundApplication(
+  state: JourneyState,
+  applicationId: string,
+  accessToken: string | undefined,
+  config: ApiConfig = apiConfig()
+): Promise<boolean> {
+  if (!accessToken) return false;
 
-  state.applicationId = result.data.id;
+  // The submit replay is the citizen's read of a reference, owner-scoped by the bearer.
+  const result = await submitApplication(applicationId, accessToken, config);
+  if (!result.ok) return false;
+
+  state.applicationId = applicationId;
   state.reference = result.data.reference;
 
   return true;

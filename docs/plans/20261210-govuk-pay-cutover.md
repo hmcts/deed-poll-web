@@ -163,10 +163,10 @@ command.
 ## Implementation Steps
 
 ### Task 1: The contract, adapter and mock
-- [ ] `openapi.yaml` per decision 2, from `docs/plans/20261210-govuk-pay-api-contract.json`. `wire.ts` schemas for the three operations, and `PAYMENT_ALREADY_USED` in `DraftConflict`.
-- [ ] `client.ts`: `startPayment(id, token)`, `paymentStatus(id, token)` and `submitApplication(id, token)` against `/citizen/applications/{id}/…`, and the `payment-required` kind for 402 (decisions 3 and 7). Delete `getApplication`, `getFee` and the token-less payment functions.
-- [ ] `src/mock/server.ts` per decision 11, with its tests. `contract.test.ts`'s `IMPLEMENTED_OPERATIONS` updated, green both ways.
-- [ ] If a deleted client function is still imported by a page, leave a failing call site only if this task's tests stay green. Otherwise adapt the call site minimally here and finish it in Task 2. Never keep a deleted function alive as a shim.
+- [x] `openapi.yaml` per decision 2, from `docs/plans/20261210-govuk-pay-api-contract.json`. `wire.ts` schemas for the three operations, and `PAYMENT_ALREADY_USED` in `DraftConflict`.
+- [x] `client.ts`: `startPayment(id, token)`, `paymentStatus(id, token)` and `submitApplication(id, token)` against `/citizen/applications/{id}/…`, and the `payment-required` kind for 402 (decisions 3 and 7). Delete `getApplication`, `getFee` and the token-less payment functions.
+- [x] `src/mock/server.ts` per decision 11, with its tests. `contract.test.ts`'s `IMPLEMENTED_OPERATIONS` updated, green both ways.
+- [x] If a deleted client function is still imported by a page, leave a failing call site only if this task's tests stay green. Otherwise adapt the call site minimally here and finish it in Task 2. Never keep a deleted function alive as a shim. (Adapted minimally: `paymentOutcome`, `startPayment`, `restoreBoundApplication` and `applicationReference` take the citizen's token; the last two read a reference through the submit replay; `feeToPay` is gone and `/pay` renders no amount. The old submit-then-pay order is still in place, so the mock refuses its submit with 402 until Task 2.)
 
 ### Task 2: Check your answers starts the payment, and the return submits
 - [ ] `check-answers.ts` and `src/submission/submit-application.ts`: the POST runs the completeness check, creates the draft if needed, and starts the payment (decision 4). It no longer submits.

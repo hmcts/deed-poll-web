@@ -29,7 +29,7 @@
  * an application was submitted and how long the holding page has been waiting; whether it is paid is
  * the API's to state.
  */
-import { type ApiConfig, getPaymentStatus } from "@hmcts/deed-poll-api-client";
+import { type ApiConfig, paymentStatus } from "@hmcts/deed-poll-api-client";
 import { isSubmitted, type JourneyState } from "@hmcts/deed-poll-journey";
 import { apiConfig } from "../api/deed-poll-api.js";
 
@@ -43,28 +43,35 @@ import { apiConfig } from "../api/deed-poll-api.js";
 export const MAX_PAYMENT_CHECKS = 10;
 
 /** Ask the API what happened to this application's payment. */
-export async function paymentOutcome(state: JourneyState, config: ApiConfig = apiConfig()): Promise<PaymentOutcome> {
+export async function paymentOutcome(state: JourneyState, accessToken: string | undefined, config: ApiConfig = apiConfig()): Promise<PaymentOutcome> {
   // `isSubmitted`, not merely a draft id: a submit the API refused leaves its draft behind, and the API
   // answers 404 for a payment on it — which reads as `not-paid` and routes to a page stating the
   // application has been sent.
   if (!isSubmitted(state)) return "no-application";
 
-  const result = await getPaymentStatus(state.applicationId, config);
+  // No bearer is no answer: the api cannot be asked, and that is never a terminal state.
+  if (!accessToken) return "checking";
+
+  const result = await paymentStatus(state.applicationId, accessToken, config);
   if (!result.ok) return result.error.kind === "not-found" ? "not-paid" : "checking";
 
-  switch (result.data.status) {
+  switch (result.data.state) {
     case "success":
       return "paid";
     case "failed":
     case "cancelled":
     case "error":
+    case "not_started":
       return "not-paid";
     case "created":
-    case "pending":
+    case "started":
+    case "submitted":
+    case "capturable":
+    case "unknown":
       // The payment exists and has not resolved.
       return "checking";
     default:
-      return unmappedPaymentStatus(result.data.status);
+      return unmappedPaymentStatus(result.data.state);
   }
 }
 

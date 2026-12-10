@@ -1,11 +1,11 @@
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { feeToPay, startPayment } from "../../payment/pay-for-application.js";
+import { startPayment } from "../../payment/pay-for-application.js";
 import { paymentOutcome } from "../../payment/payment-status.js";
 import { GET, POST } from "./pay.js";
 
-vi.mock("../../payment/pay-for-application.js", () => ({ feeToPay: vi.fn(), startPayment: vi.fn() }));
+vi.mock("../../payment/pay-for-application.js", () => ({ startPayment: vi.fn() }));
 // `resetPaymentChecks` is deliberately the real one — the test that asserts a fresh allowance reads the
 // state it writes.
 vi.mock("../../payment/payment-status.js", async (importOriginal) => ({
@@ -18,13 +18,12 @@ const NEXT_URL = "https://card.test/pay/RC-1";
 describe("pay page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(feeToPay).mockResolvedValue({ status: "resolved", amountPence: 4200 });
     vi.mocked(startPayment).mockResolvedValue({ status: "redirect", nextUrl: NEXT_URL });
     // No payment has succeeded, which is the only state this page serves.
     vi.mocked(paymentOutcome).mockResolvedValue("not-paid");
   });
 
-  it("should send an applicant whose payment already succeeded to their confirmation, not the fee", async () => {
+  it("should send an applicant whose payment already succeeded to their confirmation", async () => {
     vi.mocked(paymentOutcome).mockResolvedValue("paid");
     const { req, res, redirect, render } = context(submitted());
 
@@ -32,8 +31,6 @@ describe("pay page", () => {
 
     expect(redirect).toHaveBeenCalledWith(302, "/confirmation");
     expect(render).not.toHaveBeenCalled();
-    // The fee is not even asked for: quoting an amount for a paid application invites a second payment.
-    expect(feeToPay).not.toHaveBeenCalled();
   });
 
   it("should refuse to start a second payment when one has already succeeded", async () => {
@@ -56,26 +53,18 @@ describe("pay page", () => {
     expect(render).not.toHaveBeenCalled();
   });
 
-  it("should show the fee the API resolved, formatted as sterling", async () => {
+  it("should offer Continue to payment and no amount, because GOV.UK Pay shows the fee", async () => {
     const { req, res, render } = context(submitted());
 
     await GET(req, res, vi.fn());
 
-    expect(model(render).feeSentence).toBe("The fee for this application is £42.00.");
-  });
-
-  it("should display whatever amount the API returns, so no fee is fixed in this repo", async () => {
-    vi.mocked(feeToPay).mockResolvedValue({ status: "resolved", amountPence: 12_345 });
-    const { req, res, render } = context(submitted());
-
-    await GET(req, res, vi.fn());
-
-    expect(model(render).feeSentence).toBe("The fee for this application is £123.45.");
+    expect(model(render).errors).toEqual([]);
+    expect(model(render)).not.toHaveProperty("feeSentence");
+    expect(startPayment).not.toHaveBeenCalled();
   });
 
   it("should send an applicant with nothing submitted back to the summary", async () => {
     vi.mocked(paymentOutcome).mockResolvedValue("no-application");
-    vi.mocked(feeToPay).mockResolvedValue({ status: "not-submitted" });
     const { req, res, redirect, render } = context({ answers: {}, visited: [] });
 
     await GET(req, res, vi.fn());
@@ -84,13 +73,12 @@ describe("pay page", () => {
     expect(render).not.toHaveBeenCalled();
   });
 
-  it("should offer only a retry, with no payment button, when the fee could not be resolved", async () => {
-    vi.mocked(feeToPay).mockResolvedValue({ status: "failed", error: { kind: "unavailable", message: "down" } });
+  it("should offer only a retry, with no payment button, when the payment could not be started", async () => {
+    vi.mocked(startPayment).mockResolvedValue({ status: "failed", error: { kind: "unavailable", message: "down" } });
     const { req, res, render } = context(submitted());
 
-    await GET(req, res, vi.fn());
+    await POST(req, res, vi.fn());
 
-    expect(model(render).feeSentence).toBeNull();
     expect(model(render).errors).toEqual([
       {
         text: "We could not reach the payment service. Try again in a few minutes. Your application has been sent and is waiting for payment.",
@@ -107,12 +95,12 @@ describe("pay page", () => {
     expect(redirect).toHaveBeenCalledWith(303, NEXT_URL);
   });
 
-  it("should tell the API where to send the applicant back to, absolute and empty of payment detail", async () => {
+  it("should start the payment with the signed-in citizen's own bearer", async () => {
     const { req, res } = context(submitted());
 
     await POST(req, res, vi.fn());
 
-    expect(startPayment).toHaveBeenCalledWith(req.session.deedPollJourney, "https://deed-poll.test/payment-return");
+    expect(startPayment).toHaveBeenCalledWith(req.session.deedPollJourney, "citizen-token");
   });
 
   it("should bind the application to the browser as the applicant leaves for the card page", async () => {
@@ -169,7 +157,7 @@ describe("pay page", () => {
     await POST(req, res, vi.fn());
 
     expect(redirect).not.toHaveBeenCalled();
-    expect(model(render)).toMatchObject({ feeSentence: null, tryAgainHref: "/pay" });
+    expect(model(render)).toMatchObject({ tryAgainHref: "/pay" });
     expect(model(render).errors[0].text).toContain("did not respond in time");
   });
 
@@ -191,8 +179,6 @@ describe("pay page", () => {
     await GET(req, res, vi.fn());
 
     expect(model(render).title).toBe("Talu am eich cais");
-    // The amount reads the same in both languages, so a Welsh applicant and the card page agree.
-    expect(model(render).feeSentence).toBe("Y ffi ar gyfer y cais hwn yw £42.00.");
   });
 });
 
@@ -200,7 +186,7 @@ function context(state: JourneyState, locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
   const req = {
-    session: { deedPollJourney: state },
+    session: { deedPollJourney: state, citizenSignIn: { citizen: { accessToken: "citizen-token" } } },
     body: {},
     query: {},
     protocol: "https",
@@ -218,7 +204,6 @@ function model(render: ReturnType<typeof vi.fn>): ViewModel {
 
 interface ViewModel {
   title: string;
-  feeSentence: string | null;
   tryAgainHref: string;
   errors: { text: string; href: string }[];
 }

@@ -1,10 +1,7 @@
 {#
-  The fee, and the button that leaves for the card page.
+  The button that leaves for the card page. GOV.UK Pay shows the amount, so this page does not.
 
-  The amount is rendered as a sentence assembled in the page file, so the template never formats money
-  and the Welsh reads as Welsh rather than as an interpolated number.
-
-  When the fee could not be resolved there is no Continue: a button that hands the applicant to a
+  When the payment could not be started there is no Continue: a button that hands the applicant to a
   payment that cannot start is worse than a retry link. The error summary points at that link, which is
   where the retry is.
 #}
@@ -21,8 +18,7 @@
 {% block page_content %}
   <h1 class="govuk-heading-l">{{ title }}</h1>
 
-  {% if feeSentence %}
-    <p class="govuk-body-l">{{ feeSentence }}</p>
+  {% if not errors.length %}
     <p class="govuk-body">{{ cardIntro }}</p>
     <p class="govuk-body">{{ returnNote }}</p>
 

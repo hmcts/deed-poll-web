@@ -1,10 +1,10 @@
-import { getApplication } from "@hmcts/deed-poll-api-client";
+import { submitApplication } from "@hmcts/deed-poll-api-client";
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearPaymentBinding, readPaymentBinding, restoreBoundApplication, setPaymentBinding } from "./payment-binding.js";
 
-vi.mock("@hmcts/deed-poll-api-client", () => ({ getApplication: vi.fn() }));
+vi.mock("@hmcts/deed-poll-api-client", () => ({ submitApplication: vi.fn() }));
 
 const COOKIE = "deed_poll_payment_binding";
 const APPLICATION_ID = "a4f1c0de-7b2e-4c19-9a55-0f3d7c1e88b2";
@@ -127,23 +127,14 @@ describe("clearPaymentBinding", () => {
 
 describe("restoreBoundApplication", () => {
   beforeEach(() => {
-    vi.mocked(getApplication).mockResolvedValue({
-      ok: true,
-      data: {
-        id: APPLICATION_ID,
-        status: "submitted",
-        answers: { ajnewname_text_1: "Ada Lovelace", submittersemailaddress_email_1: "ada@example.test" },
-        citizenship: { section: "British Nationality Act 1981 s.1(1)", provenance: "derived" },
-        reference: "KBDP2026-000123",
-        createdAt: "2026-09-21T09:00:00Z"
-      }
-    });
+    vi.clearAllMocks();
+    vi.mocked(submitApplication).mockResolvedValue({ ok: true, data: { reference: "KBDP2026-000123" } });
   });
 
   it("should restore only the application id and the reference", async () => {
     const state = emptyState();
 
-    const restored = await restoreBoundApplication(state, APPLICATION_ID, CONFIG);
+    const restored = await restoreBoundApplication(state, APPLICATION_ID, TOKEN, CONFIG);
 
     expect(restored).toBe(true);
     expect(state.applicationId).toBe(APPLICATION_ID);
@@ -151,47 +142,54 @@ describe("restoreBoundApplication", () => {
   });
 
   it("should not restore the applicant's answers, which the idle timeout exists to expire", async () => {
-    // The API returns them; this must not put them back. A binding that rehydrated the journey would
-    // re-expose the name, address and date of birth in a browser that had already timed out — the exact
-    // thing the 24-minute session is for.
+    // A binding that rehydrated the journey would re-expose the name, address and date of birth in a
+    // browser that had already timed out — the exact thing the 24-minute session is for.
     const state = emptyState();
 
-    await restoreBoundApplication(state, APPLICATION_ID, CONFIG);
+    await restoreBoundApplication(state, APPLICATION_ID, TOKEN, CONFIG);
 
     expect(state.answers).toEqual({});
   });
 
+  it("should read the reference with the citizen's own bearer", async () => {
+    await restoreBoundApplication(emptyState(), APPLICATION_ID, TOKEN, CONFIG);
+
+    expect(submitApplication).toHaveBeenCalledWith(APPLICATION_ID, TOKEN, CONFIG);
+  });
+
+  it("should refuse without asking when there is no signed-in citizen", async () => {
+    expect(await restoreBoundApplication(emptyState(), APPLICATION_ID, undefined, CONFIG)).toBe(false);
+    expect(submitApplication).not.toHaveBeenCalled();
+  });
+
   it("should refuse an application the API cannot confirm", async () => {
-    vi.mocked(getApplication).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "no such application" } });
+    vi.mocked(submitApplication).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "no such application" } });
     const state = emptyState();
 
-    expect(await restoreBoundApplication(state, APPLICATION_ID, CONFIG)).toBe(false);
+    expect(await restoreBoundApplication(state, APPLICATION_ID, TOKEN, CONFIG)).toBe(false);
     expect(state.applicationId).toBeUndefined();
   });
 
-  it("should refuse an application with no reference, which was never successfully submitted", async () => {
-    // There is nothing to pay for, and binding to it would route the applicant to a confirmation for an
-    // application that does not exist.
-    vi.mocked(getApplication).mockResolvedValue({
-      ok: true,
-      data: { id: APPLICATION_ID, status: "draft", answers: {}, citizenship: null, reference: null, createdAt: "2026-09-21T09:00:00Z" }
-    });
+  it("should refuse an application the API will not submit, which has no reference", async () => {
+    // Binding to it would route the applicant to a confirmation for an application that does not exist.
+    vi.mocked(submitApplication).mockResolvedValue({ ok: false, error: { kind: "payment-required", status: 402, message: "unpaid" } });
     const state = emptyState();
 
-    expect(await restoreBoundApplication(state, APPLICATION_ID, CONFIG)).toBe(false);
+    expect(await restoreBoundApplication(state, APPLICATION_ID, TOKEN, CONFIG)).toBe(false);
     expect(state.reference).toBeUndefined();
   });
 
   it("should leave the journey untouched when the API is unreachable, so a later visit can try again", async () => {
-    vi.mocked(getApplication).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
+    vi.mocked(submitApplication).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
     const state = emptyState();
 
-    expect(await restoreBoundApplication(state, APPLICATION_ID, CONFIG)).toBe(false);
+    expect(await restoreBoundApplication(state, APPLICATION_ID, TOKEN, CONFIG)).toBe(false);
     expect(state).toEqual(emptyState());
   });
 });
 
 const CONFIG = { baseUrl: "http://deed-poll-api.test", timeoutMs: 500 };
+const TOKEN = "citizen-token";
 
 function emptyState(): JourneyState {
   return { answers: {}, visited: [] };

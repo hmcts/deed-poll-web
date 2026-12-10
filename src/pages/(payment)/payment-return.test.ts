@@ -75,7 +75,7 @@ describe("payment return", () => {
 
       await GET(req, res, vi.fn());
 
-      expect(restoreBoundApplication).toHaveBeenCalledWith(expect.objectContaining({ answers: {} }), "app-1");
+      expect(restoreBoundApplication).toHaveBeenCalledWith(expect.objectContaining({ answers: {} }), "app-1", undefined);
       expect(redirect).toHaveBeenCalledWith("/confirmation");
     });
 

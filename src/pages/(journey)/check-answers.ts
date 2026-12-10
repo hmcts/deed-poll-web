@@ -97,6 +97,7 @@ const en = {
     auth: "We could not send your application because of a technical problem. Try again in a few minutes. Your answers have been saved.",
     unauthorized: "We could not send your application because of a technical problem. Try again in a few minutes. Your answers have been saved.",
     "too-large": "We could not send your application because of a technical problem. Try again in a few minutes. Your answers have been saved.",
+    "payment-required": "We could not send your application because it has not been paid for. Your answers have been saved.",
     unknown: "We could not send your application. Try again in a few minutes. Your answers have been saved."
   }
 };
@@ -160,6 +161,7 @@ const cy: typeof en = {
     auth: "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
     unauthorized: "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
     "too-large": "Ni allem anfon eich cais oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw.",
+    "payment-required": "Ni allem anfon eich cais gan nad yw wedi'i dalu amdano. Mae eich atebion wedi'u cadw.",
     unknown: "Ni allem anfon eich cais. Ceisiwch eto mewn ychydig funudau. Mae eich atebion wedi'u cadw."
   }
 };

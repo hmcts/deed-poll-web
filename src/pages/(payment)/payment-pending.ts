@@ -21,6 +21,7 @@
  */
 import { CHECK_ANSWERS_PATH, getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
+import { signedInCitizen } from "../../auth/citizen-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
 import { PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
@@ -66,7 +67,7 @@ export const GET: RequestHandler = async (req, res) => {
     return;
   }
 
-  const outcome = await paymentOutcome(state);
+  const outcome = await paymentOutcome(state, signedInCitizen(req.session)?.accessToken);
 
   // Only an unresolved payment is worth waiting for. A check is spent below, so this has to come first:
   // an outcome that has already arrived must not consume part of the allowance for the next attempt.

@@ -4,9 +4,7 @@
  * Not a captured page: the spec ends at check-answers. Designed to the GOV.UK Pay integration pattern
  * instead — show what is owed, then leave for the payment service and come back.
  *
- * The amount comes from `GET /applications/{id}/fee` on every request. Nothing in this repo knows the
- * fee, its code or its version, and nothing caches the amount: the Fees Register is the API's business
- * and a stale amount displayed here would be a figure the applicant is not actually charged.
+ * No amount is shown: the api holds the fee and GOV.UK Pay shows it. Nothing in this repo knows the fee.
  *
  * ## It asks what the payment is doing before it offers to take one
  *
@@ -20,13 +18,13 @@
 import type { ApiErrorKind } from "@hmcts/deed-poll-api-client";
 import { CHECK_ANSWERS_PATH, getJourney, isSubmitted, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { RequestHandler, Response } from "express";
+import { signedInCitizen } from "../../auth/citizen-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
-import { type FeeOutcome, feeToPay, startPayment } from "../../payment/pay-for-application.js";
+import { type StartPaymentOutcome, startPayment } from "../../payment/pay-for-application.js";
 import { setPaymentBinding } from "../../payment/payment-binding.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
 import { FEE_PATH, PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
 import { paymentOutcome, resetPaymentChecks } from "../../payment/payment-status.js";
-import { paymentReturnUrl } from "../../payment/return-url.js";
 
 const ID = "pay";
 
@@ -35,7 +33,6 @@ const TRY_AGAIN_ID = "try-again";
 
 const en = {
   title: "Pay for your application",
-  fee: (amount: string) => `The fee for this application is ${amount}.`,
   cardIntro: "You will be taken to a secure payment page to pay by debit or credit card.",
   returnNote: "When you have paid, you will be brought back to this service.",
   payButton: "Continue to payment",
@@ -62,13 +59,14 @@ const en = {
       "We could not start your payment because of a technical problem. Try again in a few minutes. Your application has been sent and is waiting for payment.",
     "too-large":
       "We could not start your payment because of a technical problem. Try again in a few minutes. Your application has been sent and is waiting for payment.",
+    // Submit's answer, never starting a payment's. Listed because the copy covers every kind.
+    "payment-required": "We could not start your payment. Try again in a few minutes. Your application has been sent and is waiting for payment.",
     unknown: "We could not start your payment. Try again in a few minutes. Your application has been sent and is waiting for payment."
   } satisfies Record<ApiErrorKind, string>
 };
 
 const cy: typeof en = {
   title: "Talu am eich cais",
-  fee: (amount: string) => `Y ffi ar gyfer y cais hwn yw ${amount}.`,
   cardIntro: "Byddwch yn cael eich cyfeirio at dudalen dalu ddiogel i dalu â cherdyn debyd neu gredyd.",
   returnNote: "Ar ôl i chi dalu, byddwch yn cael eich dychwelyd i'r gwasanaeth hwn.",
   payButton: "Parhau i dalu",
@@ -85,6 +83,7 @@ const cy: typeof en = {
       "Ni allem ddechrau eich taliad oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
     "too-large":
       "Ni allem ddechrau eich taliad oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
+    "payment-required": "Ni allem ddechrau eich taliad. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
     unknown: "Ni allem ddechrau eich taliad. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad."
   } satisfies Record<ApiErrorKind, string>
 };
@@ -97,27 +96,27 @@ export const GET: RequestHandler = async (req, res) => {
   const copy = localeCopy(COPY, res);
   const state = getJourney(req.session);
 
-  if (await elsewhere(state, res, 302)) return;
-
-  const outcome = await feeToPay(state);
+  if (await elsewhere(state, signedInCitizen(req.session)?.accessToken, res, 302)) return;
 
   // Nothing has been submitted from this session, so there is nothing to charge for. The summary is
   // where such an applicant belongs: it either offers Submit or names the question still owed.
-  if (outcome.status === "not-submitted") {
+  if (!isSubmitted(state)) {
     res.redirect(CHECK_ANSWERS_PATH);
     return;
   }
 
-  res.render(ID, view(copy, outcome));
+  res.render(ID, view(copy, null));
 };
 
 export const POST: RequestHandler = async (req, res) => {
   const copy = localeCopy(COPY, res);
   const state = getJourney(req.session);
 
-  if (await elsewhere(state, res, 303)) return;
+  const accessToken = signedInCitizen(req.session)?.accessToken;
 
-  const outcome = await startPayment(state, paymentReturnUrl(req));
+  if (await elsewhere(state, accessToken, res, 303)) return;
+
+  const outcome = await startPayment(state, accessToken);
 
   switch (outcome.status) {
     case "not-submitted":
@@ -140,10 +139,8 @@ export const POST: RequestHandler = async (req, res) => {
       res.redirect(303, PAYMENT_RETURN_PATH);
       return;
     default:
-      // Re-rendered WITHOUT the amount: the fee was fetched a request ago and asking again would be a
-      // second call that can fail for the same reason. A page offering Continue to a payment that
-      // cannot start is worse than one offering only a retry.
-      res.render(ID, view(copy, { status: "failed", error: outcome.error }));
+      // A page offering Continue to a payment that cannot start is worse than one offering only a retry.
+      res.render(ID, view(copy, outcome));
   }
 };
 
@@ -156,8 +153,8 @@ export const POST: RequestHandler = async (req, res) => {
  * and the mapping is read from the shared table so this page cannot disagree with `/payment-return`
  * about it.
  */
-async function elsewhere(state: JourneyState, res: Response, status: 302 | 303): Promise<boolean> {
-  const outcome = await paymentOutcome(state);
+async function elsewhere(state: JourneyState, accessToken: string | undefined, res: Response, status: 302 | 303): Promise<boolean> {
+  const outcome = await paymentOutcome(state, accessToken);
   if (outcome === "not-paid") return false;
 
   // 303 on a POST so the browser follows with a GET and a reload cannot re-post Continue.
@@ -166,34 +163,19 @@ async function elsewhere(state: JourneyState, res: Response, status: 302 | 303):
 }
 
 /**
- * Everything the template reads.
+ * Everything the template reads. `failed` is the payment that could not be started, or null for none.
  *
- * Listed rather than spread from `copy`, so the `fee` and `failures` members never reach Nunjucks —
- * it renders a function as "function () { … }" without complaining.
+ * Listed rather than spread from `copy`, so the `failures` member never reaches Nunjucks.
  */
-function view(copy: typeof en, outcome: FeeOutcome): Record<string, unknown> {
-  const resolved = outcome.status === "resolved";
-
+function view(copy: typeof en, failed: Extract<StartPaymentOutcome, { status: "failed" }> | null): Record<string, unknown> {
   return {
     title: copy.title,
-    // The sentence, not the number: the template has no business deciding how money reads.
-    feeSentence: resolved ? copy.fee(formatAmount(outcome.amountPence)) : null,
     cardIntro: copy.cardIntro,
     returnNote: copy.returnNote,
     payButton: copy.payButton,
     tryAgain: copy.tryAgain,
     tryAgainId: TRY_AGAIN_ID,
     tryAgainHref: FEE_PATH,
-    errors: resolved ? [] : [{ text: copy.failures[outcome.status === "failed" ? outcome.error.kind : "unknown"], href: `#${TRY_AGAIN_ID}` }]
+    errors: failed ? [{ text: copy.failures[failed.error.kind], href: `#${TRY_AGAIN_ID}` }] : []
   };
-}
-
-/**
- * Pence to a sterling amount, always with the pence shown.
- *
- * `en-GB` in both locales: a Welsh applicant reads the same "£42.00", and hard-coding the locale keeps
- * the amount identical to the figure the card page will show.
- */
-function formatAmount(pence: number): string {
-  return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(pence / 100);
 }

@@ -15,12 +15,14 @@
  */
 import { getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
+import { signedInCitizen } from "../../auth/citizen-session.js";
 import { clearPaymentBinding, readPaymentBinding, restoreBoundApplication } from "../../payment/payment-binding.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
 import { paymentOutcome } from "../../payment/payment-status.js";
 
 export const GET: RequestHandler = async (req, res) => {
   const state = getJourney(req.session);
+  const accessToken = signedInCitizen(req.session)?.accessToken;
 
   // The session idles out at 24 minutes and a GOV.UK Pay session lasts 90, so an applicant can easily
   // return to a journey that has forgotten what they were paying for. The binding cookie outlives it and
@@ -28,10 +30,10 @@ export const GET: RequestHandler = async (req, res) => {
   // else.
   if (!isSubmitted(state)) {
     const boundApplicationId = readPaymentBinding(req);
-    if (boundApplicationId !== null) await restoreBoundApplication(state, boundApplicationId);
+    if (boundApplicationId !== null) await restoreBoundApplication(state, boundApplicationId, accessToken);
   }
 
-  const outcome = await paymentOutcome(state);
+  const outcome = await paymentOutcome(state, accessToken);
 
   // Spent once the API says the money is in: there is nothing left for a later visit to resolve, and a
   // binding that outlives its purpose is one more thing sitting in a shared browser. `not-paid` keeps it,

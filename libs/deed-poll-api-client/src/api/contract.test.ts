@@ -32,11 +32,9 @@ const IMPLEMENTED_OPERATIONS = [
   "GET /citizen/applications/{id}",
   "PATCH /citizen/applications/{id}",
   "DELETE /citizen/applications/{id}",
-  "GET /applications/{id}",
-  "POST /applications/{id}/submit",
-  "GET /applications/{id}/fee",
-  "POST /applications/{id}/payment",
-  "GET /applications/{id}/payment",
+  "POST /citizen/applications/{id}/payment",
+  "GET /citizen/applications/{id}/payment",
+  "POST /citizen/applications/{id}/submit",
   "POST /applications/{id}/documents"
 ];
 
@@ -95,8 +93,8 @@ describe("openapi.yaml and the wire schemas", () => {
   describe("the citizen operations", () => {
     const citizen = httpOperations().filter(({ name }) => name.includes(" /citizen/"));
 
-    it("should include all five", () => {
-      expect(citizen).toHaveLength(5);
+    it("should include the five draft operations, payment's two and submit", () => {
+      expect(citizen).toHaveLength(8);
     });
 
     for (const { name, operation } of citizen) {
@@ -111,6 +109,14 @@ describe("openapi.yaml and the wire schemas", () => {
       expect(codes("PATCH /citizen/applications/{id}")).toEqual(expect.arrayContaining(["400", "404", "409", "413"]));
       expect(codes("POST /citizen/applications")).toEqual(expect.arrayContaining(["400", "409", "413"]));
       expect(codes("GET /citizen/applications/{id}")).toContain("404");
+    });
+
+    it("should document the payment and submit answers the journey branches on", () => {
+      const codes = (operationName: string) => Object.keys(citizen.find(({ name }) => name === operationName)?.operation.responses ?? {});
+
+      expect(codes("POST /citizen/applications/{id}/payment")).toEqual(expect.arrayContaining(["200", "201", "404", "503"]));
+      expect(codes("GET /citizen/applications/{id}/payment")).toEqual(expect.arrayContaining(["200", "404", "503"]));
+      expect(codes("POST /citizen/applications/{id}/submit")).toEqual(expect.arrayContaining(["200", "201", "400", "402", "404", "409", "503"]));
     });
   });
 
@@ -161,17 +167,17 @@ describe("openapi.yaml and the wire schemas", () => {
   }
 
   it("should agree with the spec on the reference format", () => {
-    expect(spec.components.schemas.SubmittedApplication.properties?.reference.pattern).toBe(REFERENCE_PATTERN.source);
+    expect(spec.components.schemas.SubmitApplicationResponse.properties?.reference.pattern).toBe(REFERENCE_PATTERN.source);
   });
 
-  it("should not describe a fee amount or fee code as a constant", () => {
-    // Fee resolution belongs to the API. A default, example or enum here would be a fee amount
-    // living in this repo, which the plan forbids.
-    for (const [property, definition] of Object.entries(spec.components.schemas.Fee.properties ?? {})) {
-      expect(Object.keys(definition), property).not.toContain("default");
-      expect(Object.keys(definition), property).not.toContain("example");
-      expect(Object.keys(definition), property).not.toContain("enum");
-    }
+  it("should not describe a fee amount as a constant", () => {
+    // The fee belongs to the API. A default, example or enum here would be a fee amount living in this
+    // repo, which the plan forbids.
+    const amount = spec.components.schemas.PaymentResponse.properties?.amountPence ?? {};
+
+    expect(Object.keys(amount)).not.toContain("default");
+    expect(Object.keys(amount)).not.toContain("example");
+    expect(Object.keys(amount)).not.toContain("enum");
   });
 });
 

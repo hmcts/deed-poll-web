@@ -51,26 +51,27 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
   // raw set filed personal data that appeared on no page they confirmed.
   const onRoute = onRouteAnswers(state);
   const draft = { answers: onRoute, citizenship: state.citizenship ?? null };
+  const accessToken = signedInCitizen(session)?.accessToken;
 
   try {
     // The draft the citizen's page saves created is reused: the api already holds every answer, and a second draft
     // would leave the first orphaned. Only a journey with no saved page has no id, and then submission is blocked
     // unless the answers are complete, so creating here is the fallback rather than the path.
+    // Every call below is a citizen operation.
+    if (!accessToken) return { status: "failed", error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
     if (!state.applicationId) {
-      const accessToken = signedInCitizen(session)?.accessToken;
-      if (!accessToken) return { status: "failed", error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
       const created = await createDraft(draft, accessToken, config);
       if (!created.ok) return { status: "failed", error: created.error };
       state.applicationId = created.data.id;
     }
     const applicationId = state.applicationId;
 
-    const trimmed = await dropOffRouteAnswers(applicationId, state, onRoute, session, config);
+    const trimmed = await dropOffRouteAnswers(applicationId, state, onRoute, accessToken, config);
     // A conflict here is the citizen's own concurrent edit, not a filed application, so it must not read as "already submitted".
     if (!trimmed.ok)
       return { status: "failed", error: trimmed.error.kind === "conflict" ? { kind: "unknown", message: trimmed.error.message } : trimmed.error };
 
-    const submitted = await submitAtApi(applicationId, config);
+    const submitted = await submitAtApi(applicationId, accessToken, config);
     if (!submitted.ok) {
       // A conflict on a draft THIS session created means the API committed a submission whose response
       // was lost — a timeout after the write. The application exists and holds a reference, so the
@@ -78,7 +79,7 @@ export async function submitJourney(session: Session, config: ApiConfig = apiCon
       // and reporting a failure would strand an applicant on the summary with a filed application they
       // can never pay for, because the payment leg gates on the reference.
       if (submitted.error.kind === "conflict") {
-        const recovered = await applicationReference(state, config);
+        const recovered = await applicationReference(state, accessToken, config);
         if (recovered) {
           decision.claim.settle({ applicationId, reference: recovered });
           return { status: "already-submitted", reference: recovered };
@@ -106,14 +107,11 @@ async function dropOffRouteAnswers(
   applicationId: string,
   state: ReturnType<typeof getJourney>,
   onRoute: Record<string, unknown>,
-  session: Session,
+  accessToken: string,
   config: ApiConfig
 ): Promise<{ ok: true } | { ok: false; error: ApiError }> {
   const stale = Object.keys(state.answers).filter((name) => !(name in onRoute));
   if (stale.length === 0) return { ok: true };
-
-  const accessToken = signedInCitizen(session)?.accessToken;
-  if (!accessToken) return { ok: false, error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
 
   const current = await getDraft(applicationId, accessToken, config);
   if (!current.ok) return current;

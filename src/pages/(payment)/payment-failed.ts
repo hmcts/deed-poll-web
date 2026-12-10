@@ -23,6 +23,7 @@
  */
 import { CHECK_ANSWERS_PATH, getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
+import { signedInCitizen } from "../../auth/citizen-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
 import { FEE_PATH } from "../../payment/payment-paths.js";
@@ -62,7 +63,7 @@ export const GET: RequestHandler = async (req, res) => {
     return;
   }
 
-  const outcome = await paymentOutcome(state);
+  const outcome = await paymentOutcome(state, signedInCitizen(req.session)?.accessToken);
 
   // `checking` leaves for the holding page rather than asserting a payment failed that may yet succeed,
   // and `paid` for the confirmation.

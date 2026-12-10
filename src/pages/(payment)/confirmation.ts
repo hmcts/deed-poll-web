@@ -21,6 +21,7 @@
  */
 import { getAnswer, getJourney, START_AGAIN_PATH } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
+import { signedInCitizen } from "../../auth/citizen-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
 import { paymentOutcome } from "../../payment/payment-status.js";
@@ -71,7 +72,7 @@ assertMirroredCopy(ID, COPY);
 export const GET: RequestHandler = async (req, res) => {
   const copy = localeCopy(COPY, res);
   const state = getJourney(req.session);
-  const outcome = await paymentOutcome(state);
+  const outcome = await paymentOutcome(state, signedInCitizen(req.session)?.accessToken);
 
   // Only the API's word for it renders a confirmation. `checking` leaves for the holding page rather
   // than confirming a payment that may yet fail, and `not-paid` for the retry page.
@@ -80,7 +81,7 @@ export const GET: RequestHandler = async (req, res) => {
     return;
   }
 
-  const reference = await applicationReference(state);
+  const reference = await applicationReference(state, signedInCitizen(req.session)?.accessToken);
   const email = getAnswer(state, CORRESPONDENCE_EMAIL_FIELD);
 
   res.render(ID, {
