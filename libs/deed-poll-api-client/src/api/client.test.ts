@@ -183,7 +183,11 @@ describe("startPayment", () => {
 
     const again = await startPayment(id, CITIZEN, config);
 
-    expect(again).toEqual(first.ok ? { ok: true, data: { ...first.data, state: "started" } } : first);
+    expect(first.ok).toBe(true);
+    expect(again.ok).toBe(true);
+    if (!first.ok || !again.ok) return;
+    expect(first.data.nextUrl).toEqual(expect.any(String));
+    expect(again.data).toEqual({ ...first.data, state: "started" });
   });
 
   it("should answer success with no nextUrl once paid", async () => {

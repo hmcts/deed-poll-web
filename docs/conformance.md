@@ -205,8 +205,8 @@ Declared rather than hidden; `report.js` prints these on every run.
   pattern and **states no timescale**: §7's open question 1 asks what the page shows, including the
   expected wait, and it is unanswered, so a wait time here would be a promise the service has not made.
 - **The whole payment leg.** `journey-map.md` mentions no fee, no card page and no payment at all: the
-  capture stops at check-answers. `/pay`, `/payment-return`, `/payment-pending`, `/payment-failed` and
-  `/confirmation` are therefore designed against the GOV.UK Pay integration pattern rather than ported,
+  capture stops at check-answers. `/pay` (POST only), `/payment-return/{draftId}`, `/payment-pending`,
+  `/payment-failed`, `/payment-unavailable`, `/payment-problem` and `/confirmation` are therefore designed against the GOV.UK Pay integration pattern rather than ported,
   they earn no parity rows, and nothing in the conformance suites exercises them. They are measured by their own
   page tests and by the e2e specs (plan 01 task 10), which walk a payment that succeeds immediately, one
   still pending when the applicant returns, and one that fails and is retried — all against the mock API.

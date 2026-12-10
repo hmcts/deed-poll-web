@@ -18,12 +18,12 @@
  * time limit on the citizen's own input, and the manual link means the page works with the refresh ignored or
  * blocked.
  */
-import { CHECK_ANSWERS_PATH, getJourney } from "@hmcts/deed-poll-journey";
+import { CHECK_ANSWERS_PATH, getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { signedInCitizen } from "../../auth/citizen-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
-import { paymentReturnPath } from "../../payment/payment-paths.js";
+import { CONFIRMATION_PATH, paymentReturnPath } from "../../payment/payment-paths.js";
 import { paymentOutcome, recordPaymentCheck } from "../../payment/payment-status.js";
 
 const ID = "payment-pending";
@@ -61,6 +61,13 @@ export const GET: RequestHandler = async (req, res) => {
   // No draft on this session, so there is no payment to wait for.
   if (!state.applicationId) {
     res.redirect(CHECK_ANSWERS_PATH);
+    return;
+  }
+
+  // Already sent: the payment routes answer 404 once a draft is submitted, so asking them would hold a citizen who
+  // has a reference on "not sent yet" until the checks ran out.
+  if (isSubmitted(state)) {
+    res.redirect(CONFIRMATION_PATH);
     return;
   }
 

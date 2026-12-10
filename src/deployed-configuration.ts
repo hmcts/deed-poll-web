@@ -19,10 +19,10 @@
  * `NODE_ENV` is `production` in **every** deployed environment, including AAT and preview: `Dockerfile`
  * sets it. So "production" here means "deployed", and these checks apply to a preview pod too.
  *
- * What is deliberately NOT checked: `PAYMENT_REDIRECT_ORIGINS`. Plan decision 11 wants absent origins to
- * fail startup, and they cannot yet — the real GOV.UK Pay origins are item 12 of
- * `docs/external-dependencies.md`, owned by the Fees & Pay team, and are still owed. Refusing to boot
- * without them would take the service down to protect a payment leg that cannot work anyway.
+ * What is deliberately NOT checked: `PAYMENT_REDIRECT_ORIGINS`. Plan 01 decision 11 wants absent origins to
+ * fail startup, and they cannot yet: AAT and preview set GOV.UK Pay's origin, but production deliberately does not
+ * until a live Pay key exists ("The card page origin" in `docs/external-dependencies.md`). Refusing to boot
+ * without it would take the service down to protect a payment leg that cannot work anyway.
  * `payment-origins.ts` refuses every hand-over instead, and throws on a value that is set and unusable.
  */
 import { readServiceAuthConfig } from "./api/service-auth-token.js";

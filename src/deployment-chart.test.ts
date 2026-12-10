@@ -118,8 +118,8 @@ describe("charts/deed-poll-web", () => {
   });
 
   it("should hold no Fees & Pay or GOV.UK Pay credential, fee or account identifier", () => {
-    // `deed-poll-api` owns Fees & Pay (plan 01 decision 4): it creates the Service Request, holds the
-    // payment state and is the registered callback. None of its credentials belong in this repo, and a
+    // `deed-poll-api` owns GOV.UK Pay (plan `20261210-govuk-pay-cutover.md`): it holds the key, the fee and the
+    // payment state. None of its credentials belong in this repo (nor any Fees & Pay one, from before it), and a
     // chart is where one would first appear — `PAYMENT_REDIRECT_ORIGINS` is an origin list, not a secret.
     const forbidden = [
       /gov-?pay/i,

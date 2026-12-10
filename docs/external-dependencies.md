@@ -67,53 +67,22 @@ Afterwards the secret is copied into the product's own vault by Terraform, which
 a `data.azurerm_key_vault_secret` against `s2s-${var.env}` in resource group
 `rpe-service-auth-provider-${var.env}`.
 
-## Fees & Pay (Ways2Pay card payments)
+## GOV.UK Pay (direct from `deed-poll-api`)
 
-`deed-poll-api` is the integrating service, not this app, so most of these are requested in its name.
-Source for all of it: [`apps/payment/docs/how-to/integrate-from-a-service.md`](../../apps/payment/docs/how-to/integrate-from-a-service.md).
+**Since 2026-12-08 `deed-poll-api` calls GOV.UK Pay directly** (Steve; ADR-0015 in deed-poll-documentation; plan
+`docs/plans/completed/20261210-govuk-pay-cutover.md` here). There is no CFT Fees & Pay or Ways2Pay integration, so
+the old onboarding list is gone. That covered `ccpay-payment-app` trust lists, `ccpay-*` key vaults, Reference Data
+`hmcts_org_id`, the Fees Register and a synthetic 16-digit `ccd_case_number`. It is in this file's git history before
+2026-12-10. This app holds no Pay key, fee or account identifier; it starts and reads payments through the api's
+`/citizen/applications/{id}/payment` and submits through `…/submit`.
 
-| # | Item | Owner | Notes |
-|---|---|---|---|
-| 1 | S2S microservice name registered with `service-auth-provider-api` | **Us**, by PR — not the IDAM team | **Raised 2026-09-21 as `service-auth-provider-app#1140`**, which registers `deed_poll_api` *and* `deed_poll_web`. Draft until the production secrets exist. Needed before any payment call authenticates. See "How S2S registration actually works" above — the owner column said IDAM for weeks and that was the reason this sat unstarted |
-| 2 | S2S name added to `trusted.s2s.service.names` in `ccpay-payment-app` | PR to `hmcts/ccpay-payment-app` | Also `TRUSTED_S2S_SERVICE_NAMES` in `charts/payment-api/values.yaml`, and bump `Chart.yaml` |
-| 3 | S2S name added to **each environment's** Flux config | PR to `hmcts/cnp-flux-config` | The Flux value **replaces** the application default rather than extending it, and the per-environment lists are already out of step with each other. A caller trusted in AAT can be rejected in demo. Check every environment you deploy to, not the application default |
-| 4 | GOV.UK Pay service account created | F&P Service Manager / PO | Name format `"HMCTS <Service Name>"`; WorldPay provider; Apple/Google Pay on |
-| 5 | GOV.UK Pay test API key stored in the `ccpay-*` key vaults | F&P team | One test key covers demo, ITHC, perftest and AAT |
-| 6 | Key mapped in `ccpay-payment-app`'s Helm chart and `application.properties` | PR to `hmcts/ccpay-payment-app` | `gov-pay-keys-<alias>` → `gov.pay.auth.key.<s2s_name>` |
-| 7 | `ServiceToTokenMap` entry, if the Reference Data service name differs from the S2S name | PR to `hmcts/ccpay-payment-app` | Missing entry throws `PaymentServiceNotFoundException` |
-| 8 | `hmcts_org_id` (Org/Service ID) configured in Reference Data | F&P team | Mandatory field on `POST /service-request` |
-| 9 | Fee code and version approved and present in the Fees Register | Service management | Mandatory on the service request. **Do not hardcode a fee amount in either repo** |
-| 10 | Barclaycard merchant ID configured | F&P team | Live only, not needed for lower environments |
-| 11 | Finance Service Management engaged on income and accounting returns | Service team | Process, not config |
-| 12 | ~~The card page's **origin**, per environment, set as `PAYMENT_REDIRECT_ORIGINS` on this app~~ | Deed-poll team | ✅ **Resolved 2026-12-10, to be confirmed against the first real `nextUrl` in AAT** (plan `20261210-govuk-pay-cutover.md` decision 10). Payments now go to GOV.UK Pay directly from `deed-poll-api`, whose card pages are on `https://card.payments.service.gov.uk` for sandbox and live alike, so the value is known rather than owed by the F&P team. `values.aat.template.yaml` and `values.preview.template.yaml` set it, and `src/deployment-chart.test.ts` pins both. **Production stays unset**, so it refuses every redirect until a live key exists. The list still has two consumers — the CSP's `form-action` and the server-side check `approvePaymentRedirect` makes on the api's `nextUrl` before writing the `303`. Outside production an absent value falls back to the api's own origin, which is where the mock serves its stand-in card page, so `yarn dev` and the e2e suite need nothing |
-
-### `ccd_case_number` — stubbed for now, still needs an answer
-
-`POST /service-request` requires `ccd_case_number` and validates it as `^[0-9]{16}` — sixteen digits,
-mandatory. **Deed-poll's persistence decision is relational, not CCD**, so there is no such number.
-
-**Interim decision (2026-09-04): `deed-poll-api` generates a synthetic 16-digit reference** and uses it
-for the service-request call. Two consequences that matter:
-
-- **The synthetic reference is internal to `deed-poll-api` and never reaches this app.** It is not in
-  the `openapi.yaml` contract and no page displays it. The citizen-facing reference is the
-  `KBDP{year}-{serial}` number. Do not plumb the 16-digit value through the web tier "in case it is
-  needed" — if Fees & Pay later dictate a different derivation, only the API changes.
-- **It must be stable per application, not per payment attempt.** A retry after a failed card payment
-  reuses the same service request, so a freshly generated number on each attempt would create orphaned
-  service requests and break reconciliation.
-
-Still to confirm with the Fees & Pay team, because a synthetic value may not survive their
-reconciliation process even if it passes validation:
-
-1. Whether a non-CCD service can be onboarded to Ways2Pay with a synthetic 16-digit reference, and
-   whether they want any particular structure in it.
-2. Whether deed-poll should hold a CCD case after all — the sister repo is separately exploring a
-   decentralised CCD path, which may answer this for us.
-3. The legacy `POST /card-payments` endpoint, which the docs steer new services away from and which
-   carries the same field anyway.
-
-None of this blocks this app, which only consumes `deed-poll-api`'s own contract.
+| Item | Owner | State |
+|---|---|---|
+| S2S names `deed_poll_web` and `deed_poll_api` | Us, by PR | `service-auth-provider-app#1140`. See "How S2S registration actually works" above |
+| GOV.UK Pay service and API keys | Steve, in `deed-poll-api`'s vaults | Sandbox keys are in `deed-poll-aat`, `-demo`, `-ithc` and `-perftest` (2026-12-09). The **live account and key for prod are outstanding** (GOV.UK Pay's go-live process) |
+| The fee | Delivery Manager, in admin | `deed-poll-api`'s `feeAmountPence` process setting. Never in this repo |
+| The return URL | `deed-poll-api`'s chart | `CITIZEN_PAYMENT_RETURN_URL` is `https://deed-poll-web.{env}.platform.hmcts.net/payment-return` outside prod (deed-poll-api#306), and the api appends `/{draftId}`. **Empty in prod** until this app has a prod host |
+| **The card page origin**, set as `PAYMENT_REDIRECT_ORIGINS` on this app | Deed-poll team | ✅ **Resolved 2026-12-10, to be confirmed against the first real `nextUrl` in AAT** (plan decision 10). GOV.UK Pay's card pages are on `https://card.payments.service.gov.uk` for sandbox and live alike. `values.aat.template.yaml` and `values.preview.template.yaml` set it, and `src/deployment-chart.test.ts` pins both. **Production stays unset**, so it refuses every redirect until a live key exists. The list has two consumers: the CSP's `form-action`, and the server-side check `approvePaymentRedirect` makes on the api's `nextUrl` before writing the `303`. Outside production an absent value falls back to the api's own origin, which is where the mock serves its stand-in card page, so `yarn dev` and the e2e suite need nothing |
 
 ## deed-poll-api
 

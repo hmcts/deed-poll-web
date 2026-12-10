@@ -135,9 +135,12 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
 
     const now = Date.now();
     const mine = [...applications.values()].filter((application) => application.owner === owner && application.expiresAt > now);
+    // A submitted draft is a case now: the api's draft queries all read `submitted_at IS NULL`, so it is not listed,
+    // read, saved, deleted or counted, and only the submit replay still finds it.
+    const open = mine.filter((application) => application.status !== "submitted");
 
     if (operation === "list") {
-      const newest = [...mine].sort((a, b) => b.updatedAt - a.updatedAt);
+      const newest = [...open].sort((a, b) => b.updatedAt - a.updatedAt);
       return send(
         res,
         200,
@@ -148,7 +151,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     if (operation === "create") {
       const content = checkContent(await readJsonBody(req), "create");
       if (!content.ok) return send(res, content.status, content.body);
-      if (mine.length >= MAX_DRAFTS_PER_CITIZEN) return send(res, 409, { error: "Too many saved applications", code: "TOO_MANY_DRAFTS" });
+      if (open.length >= MAX_DRAFTS_PER_CITIZEN) return send(res, 409, { error: "Too many saved applications", code: "TOO_MANY_DRAFTS" });
 
       const application: MockApplication = {
         id: randomUUID(),
@@ -169,13 +172,11 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
       return send(res, 201, toDraftWire(application));
     }
 
-    const draft = mine.find((application) => application.id === id);
+    const draft = (operation === "submit" ? mine : open).find((application) => application.id === id);
     if (!draft) return send(res, 404, { error: "Application not found" });
 
     if (operation === "submit") return sendAnswer(res, submit(draft));
-    // A submitted draft has no payment to start or read: it is a case now, as the api answers.
     if (operation === "start-payment" || operation === "read-payment") {
-      if (draft.status === "submitted") return send(res, 404, { error: "Application not found" });
       return sendAnswer(res, operation === "start-payment" ? startPayment(draft) : { status: 200, body: paymentWire(draft) });
     }
 

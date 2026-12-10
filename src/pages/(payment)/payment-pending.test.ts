@@ -58,6 +58,16 @@ describe("payment pending page", () => {
     expect(render).not.toHaveBeenCalled();
   });
 
+  it("should send a citizen whose application is already sent to its confirmation, asking the api nothing", async () => {
+    const { req, res, redirect, render } = context({ ...unpaid(), reference: "KBDP2026-000123" });
+
+    await GET(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/confirmation");
+    expect(render).not.toHaveBeenCalled();
+    expect(paymentOutcome).not.toHaveBeenCalled();
+  });
+
   it("should hold rather than redirect when the payment succeeded but the submit could not settle", async () => {
     vi.mocked(paymentOutcome).mockResolvedValue("paid");
     const { req, res, redirect, render } = context(unpaid());

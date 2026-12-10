@@ -172,15 +172,40 @@ describe("settlePaymentReturn", () => {
       expect(submitApplication).toHaveBeenCalledWith("app-9", TOKEN, CONFIG);
     });
 
-    it("should send a 404 to the start page with nothing set, because the draft is not this citizen's", async () => {
+    it("should send a 404 to the start page with nothing set, when the replay is refused too, because the draft is not this citizen's", async () => {
       vi.mocked(paymentStatus).mockResolvedValue({ ok: false, error: { kind: "not-found", status: 404, message: "no" } });
+      vi.mocked(submitApplication).mockResolvedValue({ ok: false, error: { kind: "not-found", status: 404, message: "no" } });
       const session = sessionWith(noDraft());
 
       const outcome = await settlePaymentReturn(session, "someone-elses", CONFIG);
 
       expect(outcome).toEqual({ kind: "redirect", path: "/" });
       expect(getJourney(session).applicationId).toBeUndefined();
-      expect(submitApplication).not.toHaveBeenCalled();
+      expect(getJourney(session).reference).toBeUndefined();
+    });
+
+    it("should recover the reference of this citizen's already-submitted draft through the submit replay", async () => {
+      vi.mocked(paymentStatus).mockResolvedValue({ ok: false, error: { kind: "not-found", status: 404, message: "no" } });
+      const session = sessionWith(noDraft());
+
+      const outcome = await settlePaymentReturn(session, "app-9", CONFIG);
+
+      expect(submitApplication).toHaveBeenCalledWith("app-9", TOKEN, CONFIG);
+      expect(outcome).toEqual({ kind: "submitted" });
+      expect(getJourney(session).applicationId).toBe("app-9");
+      expect(getJourney(session).reference).toBe(REFERENCE);
+    });
+
+    it.each<ApiError>([
+      { kind: "payment-required", status: 402, message: "unpaid" },
+      { kind: "unavailable", status: 503, message: "down" }
+    ] as ApiError[])("should set nothing when the replay after a 404 answers $kind", async (error) => {
+      vi.mocked(paymentStatus).mockResolvedValue({ ok: false, error: { kind: "not-found", status: 404, message: "no" } });
+      vi.mocked(submitApplication).mockResolvedValue({ ok: false, error });
+      const session = sessionWith(noDraft());
+
+      expect(await settlePaymentReturn(session, "app-9", CONFIG)).toEqual({ kind: "redirect", path: "/" });
+      expect(getJourney(session).applicationId).toBeUndefined();
     });
 
     it("should set nothing when the api cannot answer, and say payments are unavailable", async () => {

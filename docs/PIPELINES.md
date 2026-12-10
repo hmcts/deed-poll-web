@@ -212,7 +212,7 @@ Outside this repo:
    until then leasing fails and every API call answers `auth`.
 8. **`PAYMENT_REDIRECT_ORIGINS` is set in AAT and preview only**, to GOV.UK Pay's
    `https://card.payments.service.gov.uk` (2026-12-10), so a production pod permits no payment hand-over at
-   all. See item 12 of `docs/external-dependencies.md`, and its note on why this is a payment-only failure
+   all. See "The card page origin" in `docs/external-dependencies.md`, and its note on why this is a payment-only failure
    rather than a startup one.
 
 ## No `Jenkinsfile_nightly`

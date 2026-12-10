@@ -10,7 +10,7 @@
  *
  * Nothing about the outcome is carried in the URL, so there is nothing in it to tamper with.
  */
-import { type ApiConfig, paymentStatus } from "@hmcts/deed-poll-api-client";
+import { type ApiConfig, paymentStatus, submitApplication } from "@hmcts/deed-poll-api-client";
 import { CHECK_ANSWERS_PATH, getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
@@ -34,6 +34,7 @@ export async function settlePaymentReturn(session: Session, draftId: string, con
 
   const isRestoring = !state.applicationId;
   const outcome = isRestoring ? await restore(session, draftId, accessToken, config) : await paymentOutcome(state, accessToken, config);
+  if (outcome === "replayed") return { kind: "submitted" };
   if (outcome === "unknown-draft") return { kind: "redirect", path: START_PATH };
   if (outcome === "unanswered") return { kind: "redirect", path: PAYMENT_UNAVAILABLE_PATH };
 
@@ -51,12 +52,33 @@ export async function settlePaymentReturn(session: Session, draftId: string, con
  * `unanswered` rather than `checking` for a failed read: the holding page works from the session's draft id, and
  * there is none to put there without the api's word that it is this citizen's.
  */
-async function restore(session: Session, draftId: string, accessToken: string, config: ApiConfig): Promise<PaymentOutcome | "unknown-draft" | "unanswered"> {
+async function restore(
+  session: Session,
+  draftId: string,
+  accessToken: string,
+  config: ApiConfig
+): Promise<PaymentOutcome | "unknown-draft" | "unanswered" | "replayed"> {
   const result = await paymentStatus(draftId, accessToken, config);
-  if (!result.ok) return result.error.kind === "not-found" ? "unknown-draft" : "unanswered";
+  if (!result.ok) return result.error.kind === "not-found" ? replayed(session, draftId, accessToken, config) : "unanswered";
 
   getJourney(session).applicationId = draftId;
   return outcomeForState(result.data.state);
+}
+
+/**
+ * A 404 from the payment read is also what a draft already submitted answers, and a submit whose response was lost
+ * leaves a session that later lost its id with no other way to its reference. The submit replay is owner-scoped like
+ * every citizen route and creates nothing for a submitted draft, so only its answer for this citizen's own submitted
+ * draft puts the id and reference on the session; anything else is a draft this citizen cannot see.
+ */
+async function replayed(session: Session, draftId: string, accessToken: string, config: ApiConfig): Promise<"replayed" | "unknown-draft"> {
+  const replay = await submitApplication(draftId, accessToken, config);
+  if (!replay.ok) return "unknown-draft";
+
+  const state = getJourney(session);
+  state.applicationId = draftId;
+  state.reference = replay.data.reference;
+  return "replayed";
 }
 
 async function submit(session: Session, draftId: string, outcome: "paid" | "no-application", config: ApiConfig): Promise<ReturnOutcome> {

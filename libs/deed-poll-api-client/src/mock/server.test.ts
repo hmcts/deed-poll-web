@@ -263,6 +263,19 @@ describe("POST /citizen/applications/{id}/submit", () => {
     expect(start.status).toBe(404);
   });
 
+  it("should hide a submitted draft from the draft routes, as the api does, while its replay still answers", async () => {
+    const id = await paidDraftId();
+    await submit(id);
+
+    const read = await fetch(`${mock.url}/citizen/applications/${id}`, { headers: AS_ADA });
+    const list = (await (await fetch(`${mock.url}/citizen/applications`, { headers: AS_ADA })).json()) as { id: string }[];
+    const replay = await submit(id);
+
+    expect(read.status).toBe(404);
+    expect(list.map((listed) => listed.id)).not.toContain(id);
+    expect(replay.status).toBe(200);
+  });
+
   it("should answer 400 naming a journey field under validation-rejection", async () => {
     mock.setScenario("validation-rejection");
     const id = await paidDraftId();
