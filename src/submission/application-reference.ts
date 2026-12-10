@@ -1,7 +1,7 @@
 /**
  * The reference to print on the confirmation, taken from the session or, failing that, from the API.
  *
- * `submitJourney` stores the reference on the journey as it submits, so the session normally has it and
+ * `submitPaidApplication` stores the reference on the journey as it submits, so the session normally has it and
  * no call is made. The gap it does not cover is a submit whose RESPONSE was lost — a timeout after the
  * API had already committed. That leaves an application id on the session with no reference, and the
  * applicant can still be sent to the card page and pay, arriving at a confirmation with nothing to show.

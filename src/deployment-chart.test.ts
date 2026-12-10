@@ -254,11 +254,7 @@ describe("charts/deed-poll-web", () => {
     }
   });
 
-  it("should fix the payment return origin rather than let a request header decide it", () => {
-    // `paymentReturnUrl` falls back to `${req.protocol}://${req.get("host")}` when `WEB_PUBLIC_URL` is
-    // unset, and `trust proxy` is on — so without this a caller-supplied `X-Forwarded-Host` decides the
-    // absolute URL handed to the card page as the applicant's return destination. It fails nowhere: the
-    // happy path works, because a victim's own browser sends the right host.
+  it("should set the service's public origin, which the deployed-configuration check requires", () => {
     for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
       const environment = readValues(template).nodejs.environment;
 
@@ -266,7 +262,7 @@ describe("charts/deed-poll-web", () => {
       // substitute. The `${template}` in the failure message on the same line is a real interpolation,
       // which is why the rule cannot tell the two apart and has to be suppressed rather than satisfied.
       // biome-ignore lint/suspicious/noTemplateCurlyInString: literal pipeline placeholder, see above
-      expect(environment?.WEB_PUBLIC_URL, `${template} lets the request decide the payment return origin`).toBe("https://${SERVICE_FQDN}");
+      expect(environment?.WEB_PUBLIC_URL, `${template} has lost the public origin`).toBe("https://${SERVICE_FQDN}");
     }
   });
 

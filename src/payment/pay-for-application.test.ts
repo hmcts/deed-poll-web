@@ -1,123 +1,189 @@
-import { startPayment as startPaymentAtApi } from "@hmcts/deed-poll-api-client";
-import type { JourneyState } from "@hmcts/deed-poll-journey";
+import { createDraft, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
+import { emptyJourney, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
+import type { Session } from "express-session";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startPayment } from "./pay-for-application.js";
+import { payForJourney } from "./pay-for-application.js";
 
-vi.mock("@hmcts/deed-poll-api-client", () => ({ startPayment: vi.fn() }));
+vi.mock("@hmcts/deed-poll-api-client", () => ({
+  createDraft: vi.fn(),
+  getDraft: vi.fn(),
+  saveDraft: vi.fn(),
+  startPayment: vi.fn()
+}));
 
 const CONFIG = { baseUrl: "http://deed-poll-api.test", timeoutMs: 500 };
 const TOKEN = "citizen-token";
+const NEXT_URL = "https://card.test/pay/RC-1";
 const ENV = { ...process.env };
 
-describe("startPayment", () => {
+describe("payForJourney", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Stated rather than defaulted: the destination is now checked against the approved origins, so a
-    // test that did not configure one would be testing the refusal path by accident.
+    // Stated rather than defaulted: the destination is checked against the approved origins.
     process.env.PAYMENT_REDIRECT_ORIGINS = "https://card.test";
-    vi.mocked(startPaymentAtApi).mockResolvedValue({
-      ok: true,
-      data: { nextUrl: "https://card.test/pay/RC-1", state: "created", amountPence: 4200 }
-    });
+    vi.mocked(createDraft).mockResolvedValue({ ok: true, data: draft() });
+    vi.mocked(startPayment).mockResolvedValue({ ok: true, data: { nextUrl: NEXT_URL, state: "created", amountPence: 4200 } });
   });
 
   afterEach(() => {
     process.env = { ...ENV };
   });
 
-  it("should hand back the URL the API said to send the browser to", async () => {
-    const outcome = await startPayment(submitted(), TOKEN, CONFIG);
+  it("should start the payment for the session's draft with the citizen's bearer, and hand back where to send the browser", async () => {
+    const session = sessionWith({ ...completeJourney(), applicationId: "app-1" });
 
-    expect(outcome).toEqual({ status: "redirect", nextUrl: "https://card.test/pay/RC-1" });
-    expect(startPaymentAtApi).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
+    const outcome = await payForJourney(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+    expect(startPayment).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
+    expect(createDraft).not.toHaveBeenCalled();
   });
 
-  it("should refuse a destination outside the approved origins instead of redirecting to it", async () => {
-    // The API owns the choice of card page; it does not own the power to send an applicant anywhere.
-    vi.mocked(startPaymentAtApi).mockResolvedValue({
-      ok: true,
-      data: { nextUrl: "https://card.test.evil.example/pay/RC-1", state: "created", amountPence: 4200 }
-    });
+  it("should create the draft first when the journey has none, and keep its id on the session", async () => {
+    const state = completeJourney();
+    const session = sessionWith(state);
 
-    const outcome = await startPayment(submitted(), TOKEN, CONFIG, silentLogger());
+    await payForJourney(session, CONFIG);
 
-    // `invalid-response` lands on the existing technical-failure copy, which offers a retry and says
-    // the application was sent — both true here.
-    expect(outcome).toEqual({ status: "failed", error: { kind: "invalid-response", message: expect.stringContaining("approved origins") } });
+    expect(createDraft).toHaveBeenCalledWith({ answers: state.answers, citizenship: state.citizenship }, TOKEN, CONFIG);
+    expect(getJourney(session).applicationId).toBe("app-1");
+    expect(startPayment).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
   });
 
-  it("should refuse a relative destination, which res.redirect would treat as a path on this app", async () => {
-    vi.mocked(startPaymentAtApi).mockResolvedValue({
-      ok: true,
-      data: { nextUrl: "/pay/RC-1", state: "created", amountPence: 4200 }
-    });
+  it("should never submit: the return route submits once the payment has succeeded", async () => {
+    const session = sessionWith({ ...completeJourney(), applicationId: "app-1" });
 
-    const outcome = await startPayment(submitted(), TOKEN, CONFIG, silentLogger());
+    await payForJourney(session, CONFIG);
 
-    expect(outcome.status).toBe("failed");
+    expect(getJourney(session).reference).toBeUndefined();
   });
 
-  it("should log the refused origin and never the URL, because the path carries the payment id", async () => {
-    const logger = { error: vi.fn() };
-    vi.mocked(startPaymentAtApi).mockResolvedValue({
-      ok: true,
-      data: { nextUrl: "https://card.test.evil.example/pay/RC-1", state: "created", amountPence: 4200 }
-    });
+  it("should clear answers from an abandoned branch out of the draft before starting the payment", async () => {
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: { ...draft(), revision: 4 } });
+    vi.mocked(saveDraft).mockResolvedValue({ ok: true, data: draft() });
+    const state = completeJourney();
+    state.answers.legalrepresentative_email_1 = "abandoned@example.com";
 
-    await startPayment(submitted(), TOKEN, CONFIG, logger);
+    await payForJourney(sessionWith({ ...state, applicationId: "app-1" }), CONFIG);
 
-    const logged = String(logger.error.mock.calls[0]?.[0]);
-    expect(logged).toContain("https://card.test.evil.example");
-    expect(logged).not.toContain("RC-1");
+    const saved = vi.mocked(saveDraft).mock.calls[0][1];
+    expect(saved).toMatchObject({ revision: 4, answers: { legalrepresentative_email_1: null } });
+    expect(vi.mocked(saveDraft).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(startPayment).mock.invocationCallOrder[0]);
   });
 
-  it("should not log or refuse anything when the destination is approved", async () => {
-    const logger = { error: vi.fn() };
+  it("should refuse an incomplete journey without calling the api", async () => {
+    const outcome = await payForJourney(sessionWith({ ...emptyJourney(), answers: {}, visited: [] }), CONFIG);
 
-    const outcome = await startPayment(submitted(), TOKEN, CONFIG, logger);
-
-    expect(outcome.status).toBe("redirect");
-    expect(logger.error).not.toHaveBeenCalled();
+    expect(outcome.status).toBe("blocked");
+    expect(startPayment).not.toHaveBeenCalled();
   });
 
-  it("should resolve the payment's status rather than redirecting when the API says it is already paid", async () => {
-    // No nextUrl is a payment that already succeeded. Showing a failure there would invite a second payment.
-    vi.mocked(startPaymentAtApi).mockResolvedValue({ ok: true, data: { nextUrl: null, state: "success", amountPence: 4200 } });
+  it("should report a journey already submitted rather than start another payment", async () => {
+    const outcome = await payForJourney(sessionWith({ ...completeJourney(), applicationId: "app-1", reference: "KBDP2026-000123" }), CONFIG);
 
-    const outcome = await startPayment(submitted(), TOKEN, CONFIG);
+    expect(outcome).toEqual({ status: "submitted" });
+    expect(startPayment).not.toHaveBeenCalled();
+  });
 
-    expect(outcome).toEqual({ status: "resolve-status" });
+  it("should send an already-paid draft to its return route, which submits it", async () => {
+    vi.mocked(startPayment).mockResolvedValue({ ok: true, data: { nextUrl: null, state: "success", amountPence: 4200 } });
+
+    const outcome = await payForJourney(sessionWith({ ...completeJourney(), applicationId: "app-1" }), CONFIG);
+
+    expect(outcome).toEqual({ status: "already-paid", applicationId: "app-1" });
+  });
+
+  it("should report the api being unable to take a payment as unavailable", async () => {
+    vi.mocked(startPayment).mockResolvedValue({ ok: false, error: { kind: "unavailable", status: 503, message: "pay is down" } });
+
+    const outcome = await payForJourney(sessionWith({ ...completeJourney(), applicationId: "app-1" }), CONFIG);
+
+    expect(outcome).toEqual({ status: "unavailable" });
+  });
+
+  it("should report a draft the api does not find as not-found, so the citizen goes back to check their answers", async () => {
+    vi.mocked(startPayment).mockResolvedValue({ ok: false, error: { kind: "not-found", status: 404, message: "no draft" } });
+
+    const outcome = await payForJourney(sessionWith({ ...completeJourney(), applicationId: "app-1" }), CONFIG);
+
+    expect(outcome).toEqual({ status: "not-found" });
   });
 
   it("should report any other failure as the kind of failure it was", async () => {
-    vi.mocked(startPaymentAtApi).mockResolvedValue({ ok: false, error: { kind: "timeout", message: "no answer" } });
+    vi.mocked(startPayment).mockResolvedValue({ ok: false, error: { kind: "timeout", message: "slow" } });
 
-    const outcome = await startPayment(submitted(), TOKEN, CONFIG);
+    const outcome = await payForJourney(sessionWith({ ...completeJourney(), applicationId: "app-1" }), CONFIG);
 
-    expect(outcome).toEqual({ status: "failed", error: { kind: "timeout", message: "no answer" } });
+    expect(outcome).toEqual({ status: "failed", error: { kind: "timeout", message: "slow" } });
   });
 
-  it("should not start a payment before an application has been submitted", async () => {
-    const outcome = await startPayment({ answers: {}, visited: [] }, TOKEN, CONFIG);
+  it("should not call the api without a signed-in citizen", async () => {
+    const session = { deedPollJourney: { ...completeJourney(), applicationId: "app-1" } } as unknown as Session;
 
-    expect(outcome).toEqual({ status: "not-submitted" });
-    expect(startPaymentAtApi).not.toHaveBeenCalled();
-  });
-
-  it("should not call the API without a signed-in citizen", async () => {
-    const outcome = await startPayment(submitted(), undefined, CONFIG);
+    const outcome = await payForJourney(session, CONFIG);
 
     expect(outcome).toMatchObject({ status: "failed", error: { kind: "unauthorized" } });
-    expect(startPaymentAtApi).not.toHaveBeenCalled();
+    expect(startPayment).not.toHaveBeenCalled();
+  });
+
+  it("should refuse a destination outside the approved origins, logging the origin and never the URL", async () => {
+    vi.mocked(startPayment).mockResolvedValue({ ok: true, data: { nextUrl: "https://card.test.evil.example/pay/RC-1", state: "created", amountPence: 4200 } });
+    const logger = { error: vi.fn() };
+
+    const outcome = await payForJourney(sessionWith({ ...completeJourney(), applicationId: "app-1" }), CONFIG, logger);
+
+    expect(outcome).toMatchObject({ status: "failed", error: { kind: "invalid-response" } });
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("https://card.test.evil.example"));
+    expect(logger.error).not.toHaveBeenCalledWith(expect.stringContaining("RC-1"));
+  });
+
+  it("should refuse a relative destination, which res.redirect would treat as a path on this app", async () => {
+    vi.mocked(startPayment).mockResolvedValue({ ok: true, data: { nextUrl: "/confirmation", state: "created", amountPence: 4200 } });
+
+    const outcome = await payForJourney(sessionWith({ ...completeJourney(), applicationId: "app-1" }), CONFIG, { error: vi.fn() });
+
+    expect(outcome.status).toBe("failed");
   });
 });
 
-/** For the refusals whose log line is not itself what is under test. */
-function silentLogger() {
-  return { error: () => {} };
+function draft() {
+  return {
+    id: "app-1",
+    answers: {},
+    progress: [],
+    citizenship: null,
+    revision: 1,
+    createdAt: "2026-09-04T09:00:00Z",
+    updatedAt: "2026-09-04T09:00:00Z",
+    expiresAt: "2026-10-04T09:00:00Z"
+  };
 }
 
-/** A journey whose application has been created and submitted at the API. */
-function submitted(): JourneyState {
-  return { answers: {}, visited: [], applicationId: "app-1", reference: "KBDP2026-000123" };
+function sessionWith(state: JourneyState): Session {
+  return { deedPollJourney: state, citizenSignIn: { citizen: { accessToken: TOKEN } } } as unknown as Session;
+}
+
+/** The shortest complete adult own-name journey: an applicant holding a naturalisation certificate. */
+function completeJourney(): JourneyState {
+  return {
+    ...emptyJourney(),
+    answers: {
+      journeytype_radios_1: "Adult",
+      ajyourself_radios_1: "Yes, I am changing my own name",
+      ajnewname_text_1: "Alex",
+      ajnewname_text_3: "Sample",
+      ajoldname_text_1: "Alexis",
+      ajoldname_text_3: "Older",
+      applicantsaddress_address_1: { address_line_one: "1 Example Street", city: "Exampleton", postcode: "AA1 1AA", country: "United Kingdom" },
+      ajcurrentstatus_radios_1: "Widowed",
+      ajnationality_radios_1: "British citizen",
+      naturalisation_radios_1: "Yes",
+      ajconsent_checkboxes_1: ["By ticking this box, I declare that all the information provided is true and documents provided are genuine"],
+      submittersemailaddress_email_1: "applicant@example.com",
+      contacttelephonenumber_number_1: "01632 960001"
+    },
+    visited: [],
+    uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 }] },
+    citizenship: { section: "Section 6 (1)", provenance: "derived" }
+  };
 }

@@ -19,7 +19,7 @@
  * engaged, because nothing here is a time limit on the applicant's own input, and the manual link means
  * the page works with the refresh ignored or blocked.
  */
-import { CHECK_ANSWERS_PATH, getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
+import { CHECK_ANSWERS_PATH, getJourney } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { signedInCitizen } from "../../auth/citizen-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
@@ -61,8 +61,8 @@ export const GET: RequestHandler = async (req, res) => {
   const copy = localeCopy(COPY, res);
   const state = getJourney(req.session);
 
-  // A reference, not a draft id: there is nothing to wait for on an application the API never accepted.
-  if (!isSubmitted(state)) {
+  // No draft on this session, so there is no payment to wait for.
+  if (!state.applicationId) {
     res.redirect(CHECK_ANSWERS_PATH);
     return;
   }

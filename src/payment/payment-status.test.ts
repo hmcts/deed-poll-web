@@ -21,7 +21,7 @@ describe("paymentOutcome", () => {
     expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("paid");
   });
 
-  it.each<PaymentState>(["failed", "cancelled", "error", "not_started"])("should report not-paid when the payment ended as %s", async (status) => {
+  it.each<PaymentState>(["failed", "cancelled", "error"])("should report not-paid when the payment ended as %s", async (status) => {
     givenStatus(status);
 
     expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("not-paid");
@@ -48,10 +48,23 @@ describe("paymentOutcome", () => {
     consoleError.mockRestore();
   });
 
-  it("should treat a draft the API does not find as not paid", async () => {
+  it("should report a draft with no payment yet as no-payment, so the citizen goes back to check their answers", async () => {
+    givenStatus("not_started");
+
+    expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("no-payment");
+  });
+
+  it("should treat a draft the API does not show this citizen as no application, never as not paid", async () => {
     vi.mocked(paymentStatus).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "no draft" } });
 
-    expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("not-paid");
+    expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("no-application");
+  });
+
+  it("should ask about the draft's payment before anything is submitted, because payment comes first", async () => {
+    givenStatus("success");
+
+    expect(await paymentOutcome({ answers: {}, visited: [], applicationId: "app-1" }, TOKEN, CONFIG)).toBe("paid");
+    expect(paymentStatus).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
   });
 
   it.each<ApiErrorKind>(["unavailable", "timeout", "invalid-response", "unknown", "validation", "conflict"])(
@@ -70,7 +83,7 @@ describe("paymentOutcome", () => {
     expect(paymentStatus).not.toHaveBeenCalled();
   });
 
-  it("should not ask about a payment when nothing has been submitted from this session", async () => {
+  it("should not ask about a payment when the session holds no draft", async () => {
     expect(await paymentOutcome({ answers: {}, visited: [] }, TOKEN, CONFIG)).toBe("no-application");
     expect(paymentStatus).not.toHaveBeenCalled();
   });
@@ -120,7 +133,7 @@ function givenStatus(state: PaymentState): void {
   vi.mocked(paymentStatus).mockResolvedValue({ ok: true, data: { state, nextUrl: null, amountPence: 4200 } });
 }
 
-/** A journey whose application has been created and submitted at the API. */
+/** A journey holding a draft id. */
 function submitted(): JourneyState {
-  return { answers: {}, visited: [], applicationId: "app-1", reference: "KBDP2026-000123" };
+  return { answers: {}, visited: [], applicationId: "app-1" };
 }

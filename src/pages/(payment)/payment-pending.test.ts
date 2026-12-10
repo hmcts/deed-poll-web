@@ -62,13 +62,13 @@ describe("payment pending page", () => {
     expect(render).not.toHaveBeenCalled();
   });
 
-  it("should leave for the confirmation once the payment has resolved, rather than still saying it is being checked", async () => {
+  it("should leave for the return route, which submits, once the payment has resolved", async () => {
     vi.mocked(paymentOutcome).mockResolvedValue("paid");
     const { req, res, redirect, render } = context(submitted());
 
     await GET(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith("/confirmation");
+    expect(redirect).toHaveBeenCalledWith("/payment-return");
     expect(render).not.toHaveBeenCalled();
   });
 

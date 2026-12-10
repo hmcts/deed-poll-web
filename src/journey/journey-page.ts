@@ -137,7 +137,7 @@ export function localiseFor<C extends PageCopy>(id: string, copy: JourneyPageCop
  * and followed a change link could correct a surname, see the corrected summary, press Submit and be
  * redirected onward with no message, while `deed-poll-api` still held the name that was actually filed.
  * Nothing anywhere told them, or a caseworker, that the deed poll enrolled did not match the answers on
- * the screen. `submitJourney` refusing a second submission is not enough on its own, because the refusal
+ * the screen. `payForJourney` refusing a submitted journey is not enough on its own, because the refusal
  * happens after the edit has already been stored and rendered.
  *
  * `/payment-return` rather than a page of its own: it is the one place the outcome table is read, so a

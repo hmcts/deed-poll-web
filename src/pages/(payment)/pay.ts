@@ -16,14 +16,13 @@
  * payment.
  */
 import type { ApiErrorKind } from "@hmcts/deed-poll-api-client";
-import { CHECK_ANSWERS_PATH, getJourney, isSubmitted, type JourneyState } from "@hmcts/deed-poll-journey";
+import { CHECK_ANSWERS_PATH, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { RequestHandler, Response } from "express";
 import { signedInCitizen } from "../../auth/citizen-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
-import { type StartPaymentOutcome, startPayment } from "../../payment/pay-for-application.js";
-import { setPaymentBinding } from "../../payment/payment-binding.js";
+import { type PayOutcome, payForJourney } from "../../payment/pay-for-application.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
-import { FEE_PATH, PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
+import { CONFIRMATION_PATH, FEE_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "../../payment/payment-paths.js";
 import { paymentOutcome, resetPaymentChecks } from "../../payment/payment-status.js";
 
 const ID = "pay";
@@ -96,14 +95,13 @@ export const GET: RequestHandler = async (req, res) => {
   const copy = localeCopy(COPY, res);
   const state = getJourney(req.session);
 
-  if (await elsewhere(state, signedInCitizen(req.session)?.accessToken, res, 302)) return;
-
-  // Nothing has been submitted from this session, so there is nothing to charge for. The summary is
-  // where such an applicant belongs: it either offers Submit or names the question still owed.
-  if (!isSubmitted(state)) {
+  // No draft on this session, so there is nothing to charge for. The summary is where such a citizen belongs.
+  if (!state.applicationId) {
     res.redirect(CHECK_ANSWERS_PATH);
     return;
   }
+
+  if (await elsewhere(state, signedInCitizen(req.session)?.accessToken, res, 302)) return;
 
   res.render(ID, view(copy, null));
 };
@@ -116,27 +114,27 @@ export const POST: RequestHandler = async (req, res) => {
 
   if (await elsewhere(state, accessToken, res, 303)) return;
 
-  const outcome = await startPayment(state, accessToken);
+  const outcome = await payForJourney(req.session);
 
   switch (outcome.status) {
-    case "not-submitted":
-      res.redirect(303, CHECK_ANSWERS_PATH);
-      return;
     case "redirect":
       // A new attempt gets the holding page's full allowance of checks back.
       resetPaymentChecks(state);
-      // Set as the applicant leaves, because this is the last request before the session's 24 minutes
-      // start running out against GOV.UK Pay's 90. `isSubmitted` holds here — `startPayment` answers
-      // `not-submitted` otherwise — and narrowing it is what gives us the id.
-      if (isSubmitted(state)) setPaymentBinding(res, state.applicationId);
-      // 303 so the browser leaves with a GET, and so a reload of this page cannot start a second
-      // payment against an application that is already at the card page.
+      // 303 so the browser leaves with a GET, and a reload of this page cannot re-post.
       res.redirect(303, outcome.nextUrl);
       return;
-    case "resolve-status":
-      // The API will not start a payment in this application's state, which usually means one has
-      // already succeeded. Ask what the status is rather than guessing — see `payment-status.ts`.
-      res.redirect(303, PAYMENT_RETURN_PATH);
+    case "already-paid":
+      res.redirect(303, paymentReturnPath(outcome.applicationId));
+      return;
+    case "submitted":
+      res.redirect(303, CONFIRMATION_PATH);
+      return;
+    case "blocked":
+    case "not-found":
+      res.redirect(303, CHECK_ANSWERS_PATH);
+      return;
+    case "unavailable":
+      res.redirect(303, PAYMENT_UNAVAILABLE_PATH);
       return;
     default:
       // A page offering Continue to a payment that cannot start is worse than one offering only a retry.
@@ -167,7 +165,7 @@ async function elsewhere(state: JourneyState, accessToken: string | undefined, r
  *
  * Listed rather than spread from `copy`, so the `failures` member never reaches Nunjucks.
  */
-function view(copy: typeof en, failed: Extract<StartPaymentOutcome, { status: "failed" }> | null): Record<string, unknown> {
+function view(copy: typeof en, failed: Extract<PayOutcome, { status: "failed" }> | null): Record<string, unknown> {
   return {
     title: copy.title,
     cardIntro: copy.cardIntro,

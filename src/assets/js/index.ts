@@ -36,11 +36,7 @@ const config = {
       categoryName: "essential",
       optional: false,
       matchBy: "exact",
-      // `deed_poll_payment_binding` is essential and not optional: it is the only thing that remembers
-      // which application an anonymous applicant is paying for once the session has idled out, and the
-      // cookie manager deletes cookies it has not been told about — so omitting it here would break the
-      // payment return rather than merely under-declare it. It carries one opaque id and nothing else.
-      cookies: ["connect.sid", "__Host-connect.sid", "_csrf", "cookie_policy", "cookies_preferences_set", "locale", "deed_poll_payment_binding"]
+      cookies: ["connect.sid", "__Host-connect.sid", "_csrf", "cookie_policy", "cookies_preferences_set", "locale"]
     },
     {
       categoryName: "analytics",

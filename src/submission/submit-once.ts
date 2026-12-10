@@ -78,7 +78,7 @@ export function claimSubmission(journeyId: string): SubmitDecision {
     })
   );
 
-  // `settle` and `fail` are both called on a success — `submitJourney` releases in a `finally` — so
+  // `settle` and `fail` are both called on a success — `submitPaidApplication` releases in a `finally` — so
   // whichever runs first decides, and the second is a no-op. Without this, the `finally` would drop the
   // held record and publish a null over the reference the winner just produced.
   let done = false;

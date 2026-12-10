@@ -1,11 +1,11 @@
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { startPayment } from "../../payment/pay-for-application.js";
+import { payForJourney } from "../../payment/pay-for-application.js";
 import { paymentOutcome } from "../../payment/payment-status.js";
 import { GET, POST } from "./pay.js";
 
-vi.mock("../../payment/pay-for-application.js", () => ({ startPayment: vi.fn() }));
+vi.mock("../../payment/pay-for-application.js", () => ({ payForJourney: vi.fn() }));
 // `resetPaymentChecks` is deliberately the real one — the test that asserts a fresh allowance reads the
 // state it writes.
 vi.mock("../../payment/payment-status.js", async (importOriginal) => ({
@@ -18,18 +18,18 @@ const NEXT_URL = "https://card.test/pay/RC-1";
 describe("pay page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(startPayment).mockResolvedValue({ status: "redirect", nextUrl: NEXT_URL });
+    vi.mocked(payForJourney).mockResolvedValue({ status: "redirect", nextUrl: NEXT_URL });
     // No payment has succeeded, which is the only state this page serves.
     vi.mocked(paymentOutcome).mockResolvedValue("not-paid");
   });
 
-  it("should send an applicant whose payment already succeeded to their confirmation", async () => {
+  it("should send a citizen whose payment already succeeded to the return route, which submits", async () => {
     vi.mocked(paymentOutcome).mockResolvedValue("paid");
     const { req, res, redirect, render } = context(submitted());
 
     await GET(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith(302, "/confirmation");
+    expect(redirect).toHaveBeenCalledWith(302, "/payment-return");
     expect(render).not.toHaveBeenCalled();
   });
 
@@ -39,8 +39,8 @@ describe("pay page", () => {
 
     await POST(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith(303, "/confirmation");
-    expect(startPayment).not.toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalledWith(303, "/payment-return");
+    expect(payForJourney).not.toHaveBeenCalled();
   });
 
   it("should send an applicant whose payment is still being checked to the holding page", async () => {
@@ -60,28 +60,28 @@ describe("pay page", () => {
 
     expect(model(render).errors).toEqual([]);
     expect(model(render)).not.toHaveProperty("feeSentence");
-    expect(startPayment).not.toHaveBeenCalled();
+    expect(payForJourney).not.toHaveBeenCalled();
   });
 
-  it("should send an applicant with nothing submitted back to the summary", async () => {
-    vi.mocked(paymentOutcome).mockResolvedValue("no-application");
+  it("should send a session with no draft back to the summary", async () => {
     const { req, res, redirect, render } = context({ answers: {}, visited: [] });
 
     await GET(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith(302, "/check-answers");
+    expect(redirect).toHaveBeenCalledWith("/check-answers");
+    expect(paymentOutcome).not.toHaveBeenCalled();
     expect(render).not.toHaveBeenCalled();
   });
 
   it("should offer only a retry, with no payment button, when the payment could not be started", async () => {
-    vi.mocked(startPayment).mockResolvedValue({ status: "failed", error: { kind: "unavailable", message: "down" } });
+    vi.mocked(payForJourney).mockResolvedValue({ status: "failed", error: { kind: "unknown", message: "teapot" } });
     const { req, res, render } = context(submitted());
 
     await POST(req, res, vi.fn());
 
     expect(model(render).errors).toEqual([
       {
-        text: "We could not reach the payment service. Try again in a few minutes. Your application has been sent and is waiting for payment.",
+        text: "We could not start your payment. Try again in a few minutes. Your application has been sent and is waiting for payment.",
         href: "#try-again"
       }
     ]);
@@ -95,41 +95,12 @@ describe("pay page", () => {
     expect(redirect).toHaveBeenCalledWith(303, NEXT_URL);
   });
 
-  it("should start the payment with the signed-in citizen's own bearer", async () => {
+  it("should start the payment for the session's draft", async () => {
     const { req, res } = context(submitted());
 
     await POST(req, res, vi.fn());
 
-    expect(startPayment).toHaveBeenCalledWith(req.session.deedPollJourney, "citizen-token");
-  });
-
-  it("should bind the application to the browser as the applicant leaves for the card page", async () => {
-    // Set here because this is the last request before the session's 24 minutes start running down
-    // against GOV.UK Pay's 90. Without it an applicant who pauses comes back to an empty journey.
-    const { req, res, cookie } = context(submitted());
-
-    await POST(req, res, vi.fn());
-
-    expect(cookie).toHaveBeenCalledWith("deed_poll_payment_binding", expect.any(String), expect.objectContaining({ httpOnly: true, path: "/payment-return" }));
-  });
-
-  it("should carry only the application id in that binding, not the applicant's answers", async () => {
-    const { req, res, cookie } = context(submitted());
-
-    await POST(req, res, vi.fn());
-
-    const [, value] = cookie.mock.calls[0];
-    const [payload] = (value as string).split(".");
-    expect(JSON.parse(Buffer.from(payload as string, "base64url").toString("utf8"))).toEqual({ id: "app-1", exp: expect.any(Number) });
-  });
-
-  it("should not bind anything when the payment could not be started", async () => {
-    vi.mocked(startPayment).mockResolvedValue({ status: "failed", error: { kind: "unavailable", message: "down" } });
-    const { req, res, cookie } = context(submitted());
-
-    await POST(req, res, vi.fn());
-
-    expect(cookie).not.toHaveBeenCalled();
+    expect(payForJourney).toHaveBeenCalledWith(req.session);
   });
 
   it("should give the holding page a fresh allowance of checks for each attempt", async () => {
@@ -141,17 +112,17 @@ describe("pay page", () => {
     expect(state.paymentChecks).toBeUndefined();
   });
 
-  it("should ask what the payment's status is when the API refuses to start another one", async () => {
-    vi.mocked(startPayment).mockResolvedValue({ status: "resolve-status" });
+  it("should send an already-paid draft to its return route, which submits it", async () => {
+    vi.mocked(payForJourney).mockResolvedValue({ status: "already-paid", applicationId: "app-1" });
     const { req, res, redirect } = context(submitted());
 
     await POST(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith(303, "/payment-return");
+    expect(redirect).toHaveBeenCalledWith(303, "/payment-return/app-1");
   });
 
   it("should keep the applicant on the page with a retry when the payment could not be started", async () => {
-    vi.mocked(startPayment).mockResolvedValue({ status: "failed", error: { kind: "timeout", message: "no answer" } });
+    vi.mocked(payForJourney).mockResolvedValue({ status: "failed", error: { kind: "timeout", message: "no answer" } });
     const { req, res, render, redirect } = context(submitted());
 
     await POST(req, res, vi.fn());
@@ -162,7 +133,7 @@ describe("pay page", () => {
   });
 
   it("should never render what the API said, only its own copy", async () => {
-    vi.mocked(startPayment).mockResolvedValue({
+    vi.mocked(payForJourney).mockResolvedValue({
       status: "failed",
       error: { kind: "validation", message: "return_url: must be absolute", fieldErrors: [] }
     });
@@ -188,13 +159,10 @@ function context(state: JourneyState, locals: Record<string, unknown> = {}) {
   const req = {
     session: { deedPollJourney: state, citizenSignIn: { citizen: { accessToken: "citizen-token" } } },
     body: {},
-    query: {},
-    protocol: "https",
-    get: (header: string) => (header === "host" ? "deed-poll.test" : undefined)
+    query: {}
   } as unknown as Request;
-  const cookie = vi.fn();
-  const res = { render, redirect, cookie, locals } as unknown as Response;
-  return { req, res, render, redirect, cookie };
+  const res = { render, redirect, locals } as unknown as Response;
+  return { req, res, render, redirect };
 }
 
 /** The view model handed to Nunjucks by the most recent render. */
@@ -208,7 +176,7 @@ interface ViewModel {
   errors: { text: string; href: string }[];
 }
 
-/** A journey whose application has been created and submitted at the API. */
+/** A journey holding a draft whose payment has not succeeded. */
 function submitted(): JourneyState {
-  return { answers: {}, visited: [], applicationId: "app-1", reference: "KBDP2026-000123" };
+  return { answers: {}, visited: [], applicationId: "app-1" };
 }

@@ -21,7 +21,7 @@
  * payment succeeded that it did not, which is the same defect as a confirmation page for an unpaid
  * application, in the other direction.
  */
-import { CHECK_ANSWERS_PATH, getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
+import { CHECK_ANSWERS_PATH, getJourney } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { signedInCitizen } from "../../auth/citizen-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
@@ -55,10 +55,8 @@ export const GET: RequestHandler = async (req, res) => {
   const copy = localeCopy(COPY, res);
   const state = getJourney(req.session);
 
-  // A reference, not a draft id. Every sentence on this page asserts the application has been sent, so
-  // an unsubmitted or refused draft must never reach it. Checked before the API is asked, both because
-  // it narrows `state` to one carrying a reference and because there is no payment to ask about.
-  if (!isSubmitted(state)) {
+  // No draft on this session, so there is no payment to ask about.
+  if (!state.applicationId) {
     res.redirect(CHECK_ANSWERS_PATH);
     return;
   }
@@ -76,7 +74,8 @@ export const GET: RequestHandler = async (req, res) => {
     title: copy.title,
     body: copy.body,
     sent: copy.sent,
-    referenceSentence: copy.reference(state.reference),
+    // Pay comes before submit, so there is no reference yet on an unpaid draft.
+    referenceSentence: state.reference ? copy.reference(state.reference) : null,
     tryAgain: copy.tryAgain,
     tryAgainHref: FEE_PATH
   });

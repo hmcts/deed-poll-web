@@ -34,16 +34,15 @@ describe("payment failed page", () => {
     expect(model(render).referenceSentence).toBe("Your application reference is KBDP2026-000123.");
   });
 
-  it("should send an applicant holding only a draft back to the summary, since every sentence here says the application was sent", async () => {
-    const { req, res, redirect, render } = context({ answers: {}, visited: [], applicationId: "app-1" });
+  it("should serve an unpaid draft, which pay-then-submit leaves without a reference", async () => {
+    const { req, res, render } = context({ answers: {}, visited: [], applicationId: "app-1" });
 
     await GET(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith("/check-answers");
-    expect(render).not.toHaveBeenCalled();
+    expect(model(render).referenceSentence).toBeNull();
   });
 
-  it("should send an applicant with nothing submitted back to the summary", async () => {
+  it("should send a session with no draft back to the summary", async () => {
     const { req, res, redirect, render } = context({ answers: {}, visited: [] });
 
     await GET(req, res, vi.fn());
@@ -58,7 +57,8 @@ describe("payment failed page", () => {
 
     await GET(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith("/confirmation");
+    // The return route, which submits: only it may.
+    expect(redirect).toHaveBeenCalledWith("/payment-return");
     expect(render).not.toHaveBeenCalled();
   });
 

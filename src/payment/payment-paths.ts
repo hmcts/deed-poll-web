@@ -1,27 +1,38 @@
 /**
- * The paths of the payment leg, which four routes have to agree on.
+ * The paths of the payment leg, which several routes have to agree on.
  *
- * The captured service ends at check-answers — `journey-map.md` records no fee page, no card page and
- * no confirmation — so none of these slugs is a spec slug and none earns a parity row. They are
- * designed here, following the GOV.UK Pay integration pattern: show the fee, hand over to the card
- * page, then come back and ask what happened.
+ * The captured service ends at check-answers — `journey-map.md` records no card page and no confirmation —
+ * so none of these slugs is a spec slug and none earns a parity row. They follow the GOV.UK Pay pattern
+ * through `deed-poll-api`: start a payment, hand over to the card page, come back, ask what happened, and
+ * submit only once the api says the payment succeeded (`docs/plans/20261210-govuk-pay-cutover.md`).
  *
- * `FEE_PATH` is the one the journey engine already knows, because `/check-answers` routes to it on a
- * successful submission; it is re-exported here so the payment leg reads as one set.
+ * `FEE_PATH` is the one the journey engine already knows; it is re-exported here so the payment leg reads
+ * as one set. It is the "Try again" target that starts a new payment.
  */
 export { FEE_PATH } from "@hmcts/deed-poll-journey";
 
 /**
- * Where the card page sends the applicant back to. A dispatcher, not a page: it asks the API what
- * happened and routes accordingly, so nothing about the outcome is carried in the URL.
+ * Where the card page sends the citizen back to, with the draft's id appended by the api's own configuration.
+ * The bare path is a dispatcher to the session's own return path.
  */
 export const PAYMENT_RETURN_PATH = "/payment-return";
 
 /** The holding page for a payment whose outcome nobody knows yet. */
 export const PAYMENT_PENDING_PATH = "/payment-pending";
 
-/** The retry page: no payment was taken, and another attempt can be made on the same application. */
+/** The retry page: no payment was taken, and another attempt can be made on the same draft. */
 export const PAYMENT_FAILED_PATH = "/payment-failed";
 
-/** Reached only once the API reports the payment succeeded, and it re-asks before rendering. */
+/** The api cannot take a payment, or submit one, at the moment. */
+export const PAYMENT_UNAVAILABLE_PATH = "/payment-unavailable";
+
+/** A paid draft the api will not submit. None of its causes should be reachable through the pages. */
+export const PAYMENT_PROBLEM_PATH = "/payment-problem";
+
+/** Reached only once the api has submitted the application and allocated its reference. */
 export const CONFIRMATION_PATH = "/confirmation";
+
+/** The return path for one draft. The id is a lookup key only: the api scopes every read to the citizen. */
+export function paymentReturnPath(draftId: string): string {
+  return `${PAYMENT_RETURN_PATH}/${encodeURIComponent(draftId)}`;
+}

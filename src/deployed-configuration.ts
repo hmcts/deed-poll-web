@@ -61,10 +61,9 @@ export function assertDeployedConfiguration(env: NodeJS.ProcessEnv = process.env
 
   const publicUrl = env.WEB_PUBLIC_URL?.trim() ?? "";
   if (publicUrl === "") {
-    // Not fatal on its own — `return-url.ts` derives an origin from `X-Forwarded-*` — but a
-    // caller-supplied `Host` then decides where a paying applicant comes back to, and both values
-    // templates set it, so an unset value means the chart has been changed by mistake.
-    problems.push("WEB_PUBLIC_URL is not set, so the payment return origin would come from a request header");
+    // The payment return URL is now the api's own configuration, but both values templates set this as the
+    // service's public origin, so an unset value means the chart has been changed by mistake.
+    problems.push("WEB_PUBLIC_URL is not set, so the chart has lost the service's public origin");
   } else if (!publicUrl.startsWith("https://")) {
     problems.push(`WEB_PUBLIC_URL must be https in a deployed environment, not ${schemeOf(publicUrl)}`);
   }

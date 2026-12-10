@@ -11,21 +11,17 @@
  * promise the service has not made, so this page says what is true — the application and the payment
  * have been received — and nothing about when.
  *
- * ## Paid-ness is asked, never remembered
+ * ## Submitted-ness is the api's word, held as the reference
  *
- * The API is asked on every visit whether the payment succeeded, and only `paid` renders this page.
- * Anything else is redirected to the page that outcome belongs on, from the same table `/payment-return`
- * routes with, so a bookmarked or shared confirmation URL cannot show a confirmation for an application
- * that was never paid for. Nothing about paid-ness is written to the session, so there is no local state
- * for a second visit to trust — see `../../payment/payment-status.ts`.
+ * Only the return route submits, and only once the api reports the payment `success`
+ * (`docs/plans/20261210-govuk-pay-cutover.md`, decisions 7 and 8). The reference the api allocated is what this page
+ * needs; once submitted, the api's payment routes answer 404, so there is nothing left to ask about the payment. A
+ * session without a reference is sent to the return route, which settles where it belongs.
  */
-import { getAnswer, getJourney, START_AGAIN_PATH } from "@hmcts/deed-poll-journey";
+import { getAnswer, getJourney, isSubmitted, START_AGAIN_PATH } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
-import { signedInCitizen } from "../../auth/citizen-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
-import { pageForOutcome } from "../../payment/payment-destination.js";
-import { paymentOutcome } from "../../payment/payment-status.js";
-import { applicationReference } from "../../submission/application-reference.js";
+import { PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
 
 const ID = "confirmation";
 
@@ -72,16 +68,13 @@ assertMirroredCopy(ID, COPY);
 export const GET: RequestHandler = async (req, res) => {
   const copy = localeCopy(COPY, res);
   const state = getJourney(req.session);
-  const outcome = await paymentOutcome(state, signedInCitizen(req.session)?.accessToken);
 
-  // Only the API's word for it renders a confirmation. `checking` leaves for the holding page rather
-  // than confirming a payment that may yet fail, and `not-paid` for the retry page.
-  if (outcome !== "paid") {
-    res.redirect(pageForOutcome(outcome));
+  if (!isSubmitted(state)) {
+    res.redirect(PAYMENT_RETURN_PATH);
     return;
   }
 
-  const reference = await applicationReference(state, signedInCitizen(req.session)?.accessToken);
+  const { reference } = state;
   const email = getAnswer(state, CORRESPONDENCE_EMAIL_FIELD);
 
   res.render(ID, {

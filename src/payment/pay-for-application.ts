@@ -1,62 +1,127 @@
 /**
- * Asking `deed-poll-api` to start a card payment.
+ * Starting the payment for the session's draft: what check your answers' Submit and the "Try again" button do
+ * (plan `docs/plans/20261210-govuk-pay-cutover.md`, decision 4).
  *
- * `deed-poll-api` owns payment: it holds the fee and the GOV.UK Pay key, and GOV.UK Pay shows the amount.
- * This app knows one thing only, the URL to send the browser to, so **no fee code or amount appears
- * anywhere in this repo**, and neither do GOV.UK Pay keys.
+ * `deed-poll-api` owns payment: it holds the fee, the GOV.UK Pay key and the return URL, and GOV.UK Pay shows the
+ * amount. This app knows one thing only, the URL to send the browser to, so **no fee code or amount appears anywhere
+ * in this repo**. Nothing is submitted here: the return route submits once the api reports the payment `success`.
+ *
+ * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call.
  */
-import { type ApiConfig, type ApiError, startPayment as startPaymentAtApi } from "@hmcts/deed-poll-api-client";
-import { isSubmitted, type JourneyState } from "@hmcts/deed-poll-journey";
+import { type ApiConfig, type ApiError, createDraft, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
+import { getJourney, isSubmitted, type JourneyState, onRouteAnswers, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
+import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
+import { signedInCitizen } from "../auth/citizen-session.js";
 import { approvePaymentRedirect } from "./payment-origins.js";
 
 /**
- * Start a card payment and get the URL to hand the browser to.
+ * Check the answers are complete, create the draft if there is none, and start (or resume) its payment.
  *
- * The return URL is the api's own configuration. An answer with no `nextUrl` is a payment that has
- * already succeeded, so the answer is to go and ask what the payment's status actually is.
+ * The session is MUTATED when a draft is created here: its id is what the return route works from.
  *
- * The destination is checked against the approved origins before it is offered to the browser. The API
- * is trusted to *choose* where a card payment happens — it owns payment — but "trusted to choose"
- * and "trusted to send an applicant anywhere" are different grants, and only the first one is given.
+ * The destination is checked against the approved origins before it is offered to the browser. The api is trusted
+ * to *choose* where a card payment happens, but "trusted to choose" and "trusted to send a citizen anywhere" are
+ * different grants, and only the first one is given.
  */
-export async function startPayment(
-  state: JourneyState,
-  accessToken: string | undefined,
-  config: ApiConfig = apiConfig(),
-  logger: Pick<Console, "error"> = console
-): Promise<StartPaymentOutcome> {
-  if (!isSubmitted(state)) return { status: "not-submitted" };
+export async function payForJourney(session: Session, config: ApiConfig = apiConfig(), logger: Pick<Console, "error"> = console): Promise<PayOutcome> {
+  const state = getJourney(session);
+
+  // Already sent: a page left open in another tab. There is nothing left to pay for.
+  if (isSubmitted(state)) return { status: "submitted" };
+
+  const blocker = submissionBlocker(state);
+  if (blocker) return { status: "blocked", blocker };
+
+  const accessToken = signedInCitizen(session)?.accessToken;
   if (!accessToken) return { status: "failed", error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
 
-  const result = await startPaymentAtApi(state.applicationId, accessToken, config);
+  // `onRouteAnswers`, not `state.answers`: the summary the citizen confirmed shows the route their answers imply,
+  // and an abandoned branch's answers are kept in the session on purpose.
+  const onRoute = onRouteAnswers(state);
 
-  if (result.ok) {
-    const { nextUrl } = result.data;
-    if (nextUrl === null) return { status: "resolve-status" };
+  // The draft the citizen's page saves created is reused. Only a journey with no saved page has no id, so creating
+  // here is the fallback rather than the path.
+  if (!state.applicationId) {
+    const created = await createDraft({ answers: onRoute, citizenship: state.citizenship ?? null }, accessToken, config);
+    if (!created.ok) return failure(created.error);
+    state.applicationId = created.data.id;
+  }
+  const applicationId = state.applicationId;
 
-    const approval = approvePaymentRedirect(nextUrl);
+  const trimmed = await dropOffRouteAnswers(applicationId, state, onRoute, accessToken, config);
+  // A conflict here is the citizen's own concurrent edit, not a payment, so it must not read as anything else.
+  if (!trimmed.ok) return failure(trimmed.error.kind === "conflict" ? { kind: "unknown", message: trimmed.error.message } : trimmed.error);
 
-    if (!approval.ok) {
-      // The origin alone, never the URL: the path of a `nextUrl` carries the payment id, and the plan's
-      // constraints put payment redirect URLs in the same class as tokens for logging purposes.
-      logger.error(`Refusing a payment destination outside the approved origins: ${approval.origin ?? "not an absolute URL"}`);
+  const result = await startPayment(applicationId, accessToken, config);
+  if (!result.ok) return failure(result.error);
 
-      // `invalid-response` rather than a kind of its own. It is literally what happened — a 2xx whose
-      // body this app will not act on — and it lands on the existing technical-failure copy, which
-      // already offers a retry and confirms the application was sent.
-      return { status: "failed", error: { kind: "invalid-response", message: "deed-poll-api returned a payment destination outside the approved origins" } };
-    }
+  const { nextUrl } = result.data;
+  // No `nextUrl` is a payment that has already succeeded: the return route reads it again and submits.
+  if (nextUrl === null) return { status: "already-paid", applicationId };
 
-    return { status: "redirect", nextUrl };
+  const approval = approvePaymentRedirect(nextUrl);
+  if (!approval.ok) {
+    // The origin alone, never the URL: the path of a `nextUrl` carries the payment id.
+    logger.error(`Refusing a payment destination outside the approved origins: ${approval.origin ?? "not an absolute URL"}`);
+    return { status: "failed", error: { kind: "invalid-response", message: "deed-poll-api returned a payment destination outside the approved origins" } };
   }
 
-  return { status: "failed", error: result.error };
+  return { status: "redirect", nextUrl };
 }
 
-/** What to do with the applicant who pressed Continue on the fee page. */
-export type StartPaymentOutcome =
-  | { status: "not-submitted" }
+/**
+ * Page saves write answers to the draft and never remove any, so an abandoned branch's answers are still there.
+ * The draft is what gets paid for and then submitted, so they are cleared first (`null` removes a field).
+ */
+async function dropOffRouteAnswers(
+  applicationId: string,
+  state: JourneyState,
+  onRoute: Record<string, unknown>,
+  accessToken: string,
+  config: ApiConfig
+): Promise<{ ok: true } | { ok: false; error: ApiError }> {
+  const stale = Object.keys(state.answers).filter((name) => !(name in onRoute));
+  if (stale.length === 0) return { ok: true };
+
+  const current = await getDraft(applicationId, accessToken, config);
+  if (!current.ok) return current;
+
+  const cleared = await saveDraft(
+    applicationId,
+    {
+      revision: current.data.revision,
+      answers: Object.fromEntries(stale.map((name) => [name, null])),
+      progress: state.visited,
+      citizenship: state.citizenship ?? null
+    },
+    accessToken,
+    config
+  );
+  return cleared.ok ? { ok: true } : cleared;
+}
+
+function failure(error: ApiError): PayOutcome {
+  if (error.kind === "not-found") return { status: "not-found" };
+  // 503, and an api that cannot be reached: the payments-unavailable page.
+  if (error.kind === "unavailable") return { status: "unavailable" };
+  return { status: "failed", error };
+}
+
+/**
+ * - `redirect` — send the browser to the card page
+ * - `already-paid` — the draft's payment succeeded; its return route submits
+ * - `submitted` — the session's application was already sent
+ * - `blocked` — the answers are incomplete
+ * - `not-found` — the api has no such draft for this citizen; back to check your answers
+ * - `unavailable` — the api cannot take a payment at the moment
+ * - `failed` — anything else, rendered as copy on the page that was pressed
+ */
+export type PayOutcome =
   | { status: "redirect"; nextUrl: string }
-  | { status: "resolve-status" }
+  | { status: "already-paid"; applicationId: string }
+  | { status: "submitted" }
+  | { status: "blocked"; blocker: SubmissionBlocker }
+  | { status: "not-found" }
+  | { status: "unavailable" }
   | { status: "failed"; error: ApiError };

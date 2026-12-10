@@ -1,9 +1,10 @@
-import { answerGroups, CITIZENSHIP_SECTION_ROW, getJourney, getPageData, type JourneyState, journeyStatus } from "@hmcts/deed-poll-journey";
+import { answerGroups, CHECK_ANSWERS_PATH, CITIZENSHIP_SECTION_ROW, getJourney, getPageData, type JourneyState, journeyStatus } from "@hmcts/deed-poll-journey";
 import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
 import { isPostedRevisionStale } from "../../journey/draft-session.js";
 import { createJourneyPage, renderJourneyPage } from "../../journey/journey-page.js";
-import { regenerateSession } from "../../security/regenerate-session.js";
-import { submitJourney } from "../../submission/submit-application.js";
+import { payForJourney } from "../../payment/pay-for-application.js";
+import { CONFIRMATION_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "../../payment/payment-paths.js";
+import { resetPaymentChecks } from "../../payment/payment-status.js";
 
 const ID = "check-answers";
 
@@ -191,17 +192,29 @@ export const { GET, POST } = createJourneyPage(
         return true;
       }
 
-      const outcome = await submitJourney(req.session);
+      // Pay, then submit (plan `docs/plans/20261210-govuk-pay-cutover.md`, decision 1): this starts the payment, and
+      // the return route submits once the api reports it `success`. Every redirect is a 303, so a reload cannot
+      // re-post Submit.
+      const outcome = await payForJourney(req.session);
 
-      if (outcome.status === "submitted" || outcome.status === "already-submitted") {
-        // A new session id now the session holds a filed application, and awaited so the record is in
-        // Redis before the redirect — see `security/regenerate-session.ts`.
-        await regenerateSession(req);
-
-        // 303 so the browser follows with a GET: a submitted application must not be re-POSTed by a
-        // reload, and the double-submit latch is a second line of defence, not the first.
-        res.redirect(303, page.next(getJourney(req.session).answers));
-        return true;
+      switch (outcome.status) {
+        case "redirect":
+          // A new attempt gets the holding page's full allowance of checks back.
+          resetPaymentChecks(getJourney(req.session));
+          res.redirect(303, outcome.nextUrl);
+          return true;
+        case "already-paid":
+          res.redirect(303, paymentReturnPath(outcome.applicationId));
+          return true;
+        case "submitted":
+          res.redirect(303, CONFIRMATION_PATH);
+          return true;
+        case "not-found":
+          res.redirect(303, CHECK_ANSWERS_PATH);
+          return true;
+        case "unavailable":
+          res.redirect(303, PAYMENT_UNAVAILABLE_PATH);
+          return true;
       }
 
       // A 401 means the citizen's sign-in is over, which a page-save treats the same way (decision 4 of the save-and-return plan).
