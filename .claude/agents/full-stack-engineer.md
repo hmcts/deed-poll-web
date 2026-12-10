@@ -510,14 +510,16 @@ second application. Test the second post, not just the first.
 This app holds **no** Fees & Pay or GOV.UK Pay credentials, does not know the fee code or amount, and must
 not gain any of them — `deed-poll-api` owns all of it. The flow is:
 
-1. Ask the API to create a payment, passing the return URL (`src/payment/return-url.ts`).
-2. Redirect the applicant to the `next_url` the API returns.
-3. On return, ask the API for the status. Never infer it from the redirect.
+1. Check your answers asks the API to start a payment (`src/payment/pay-for-application.ts`). The return URL
+   is the API's own configuration: `/payment-return/{draftId}`.
+2. Redirect the applicant to the `nextUrl` the API returns, once `approvePaymentRedirect` approves its origin.
+3. On return, ask the API for the status — never infer it from the redirect — and submit only when it is
+   `success` (`src/payment/payment-return.ts`). See `docs/ARCHITECTURE.md`, "The payment flow".
 
 Two things bite here:
 
 - **The card page's origin must appear in the CSP's `form-action`**, or the browser silently refuses the
-  hand-over from `POST /pay` — no error, just a page that appears to do nothing.
+  hand-over from check your answers' `POST` — no error, just a page that appears to do nothing.
   `PAYMENT_REDIRECT_ORIGINS` feeds it.
 - **`pending` is a normal outcome**, not an error. There is a page for it.
 

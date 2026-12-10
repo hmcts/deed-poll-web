@@ -166,7 +166,8 @@ Everything the app reads, and where each comes from, is tabulated in
 `APPLICATION_INSIGHTS_CONNECTION_STRING`, `SESSION_SECRET` and `S2S_SECRET` arrive from the vault;
 `WEB_PUBLIC_URL` is set by both values templates to `https://${SERVICE_FQDN}`; `DEED_POLL_API_URL`, `S2S_URL`
 and `S2S_MICROSERVICE` are set by `values.yaml`, with preview overriding the two URLs to **AAT's** services
-rather than preview ones. Only `PAYMENT_REDIRECT_ORIGINS` and `GTM_CONTAINER_ID` remain unset in the chart.
+rather than preview ones. `PAYMENT_REDIRECT_ORIGINS` is set by the AAT and preview templates to GOV.UK Pay's card origin (since
+2026-12-10) and by nothing production reads; `GTM_CONTAINER_ID` remains unset in the chart.
 
 ### Two boot-time guards, and why they differ
 
@@ -183,9 +184,9 @@ immediately — readiness never passes and the release fails — whereas one tha
 application looks healthy on every dashboard. Note `NODE_ENV=production` in **every** deployed environment
 including preview, because the `Dockerfile` sets it, so "production" here means "deployed".
 
-**`PAYMENT_REDIRECT_ORIGINS` is deliberately not one of those conditions**, even though the Fees & Pay plan's
-task 5 asks for it. The origins are owed by the Fees & Pay team and have never been supplied; refusing to
-boot without them would take every page down to protect a payment leg that cannot work yet. Payment fails
+**`PAYMENT_REDIRECT_ORIGINS` is deliberately not one of those conditions**, even though the old Fees & Pay
+plan's task 5 asked for it. Production does not set it, because there is no live GOV.UK Pay key yet; refusing
+to boot without it would take every page down to protect a payment leg that cannot work there. Payment fails
 closed instead. `external-dependencies.md` has the full reasoning and the trigger for reversing it.
 
 ## Health probes

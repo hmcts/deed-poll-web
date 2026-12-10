@@ -21,9 +21,9 @@ of the open draft. See [`../CLAUDE.md`](../CLAUDE.md) for the architecture decis
 │                                                                   │
 │  src/pages/          simple-router file routes                    │
 │  src/journey/        Express glue: createJourneyPage, page copy    │
-│  src/payment/        hand-over to the card page, and the return    │
+│  src/payment/        start a payment, hand-over, and the return    │
 │  src/security/       CSRF, session, rate limit, multipart          │
-│  src/submission/     create + submit, double-submit latch          │
+│  src/submission/     submit the paid draft, double-submit latch    │
 │                                                                   │
 │  libs/deed-poll-journey     the journey as data: fields,          │
 │                             validation, branching, summary         │
@@ -36,7 +36,7 @@ of the open draft. See [`../CLAUDE.md`](../CLAUDE.md) for the architecture decis
 │  dependency          │          │  in on :3200)                    │
 └──────────────────────┘          │                                  │
                                   │  owns: persistence, references,  │
-                                  │  fee resolution, Fees & Pay,     │
+                                  │  fee resolution, GOV.UK Pay,     │
                                   │  documents to CDAM               │
                                   └──────────────────────────────────┘
 ```
@@ -56,10 +56,10 @@ deed-poll-web/
 │   ├── server.ts               # listen
 │   ├── api/                    # deed-poll-api configuration (base URL, timeout)
 │   ├── journey/                # Express glue for journey pages
-│   ├── payment/                # fee, hand-over, status, destination
+│   ├── payment/                # payment start, hand-over, return, status, destination
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
 │   ├── security/               # CSRF, session, rate limit, multipart parsing
-│   ├── submission/             # create + submit, double-submit latch
+│   ├── submission/             # submit the paid draft, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles
 │   └── pages/                  # routes: (journey)/ (payment)/ (errors)/ (components)/ __conformance/
 ├── config/                     # `config` layers: default, production, custom-environment-variables
@@ -146,10 +146,43 @@ deletes the draft. The session is an Express session backed by Redis (the guarde
 - **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks.
 - **The session is serialised on every request.** It holds the sign-in and the draft id, not the answers.
 - **Nothing applicant-specific is cached anywhere else**, and nothing is written to disk.
-- Payment is a redirect out and back. `src/payment/return-url.ts` derives the return origin from
-  `X-Forwarded-*` when `WEB_PUBLIC_URL` is unset, which is tolerable and not preferred — the file says so.
-  That fallback is the local path only: both values templates set `WEB_PUBLIC_URL` to `https://${SERVICE_FQDN}`,
-  so in a deployed environment a caller-supplied header cannot decide where a paying applicant returns to.
+- Payment is a redirect out and back, and the citizen pays **before** the application is submitted (plan
+  [`plans/20261210-govuk-pay-cutover.md`](plans/20261210-govuk-pay-cutover.md)). The flow is in "The payment
+  flow" below.
+
+## The payment flow
+
+`deed-poll-api` holds the GOV.UK Pay key and the fee, and refuses to submit an unpaid draft. This app never sees
+a fee, a key or a card.
+
+1. **Check your answers** (`POST`) runs the completeness check, creates the draft if there is none, and starts a
+   payment with `POST /citizen/applications/{id}/payment` under the citizen's bearer
+   (`src/payment/pay-for-application.ts`). It does not submit.
+2. A `nextUrl` in the answer is checked by `approvePaymentRedirect` against `PAYMENT_REDIRECT_ORIGINS`
+   (`src/payment/payment-origins.ts`) and answered with a `303` to it. An answer of `success` with no `nextUrl`
+   means already paid and goes straight to the return route. `nextUrl` is never logged or stored.
+3. **GOV.UK Pay** shows the amount and takes the card, then returns the citizen to `/payment-return/{draftId}`.
+   The return URL is the api's configuration, not this app's, which is why `WEB_PUBLIC_URL` no longer builds it.
+4. **The return route** (`src/pages/(payment)/payment-return/[draftId].ts`, logic in
+   `src/payment/payment-return.ts`) reads `GET /citizen/applications/{id}/payment` and maps its state
+   (`src/payment/payment-status.ts`): `success` submits, `failed`/`cancelled`/`error` go to `/payment-failed`,
+   the in-progress states to `/payment-pending` (re-checked up to `MAX_PAYMENT_CHECKS`, and a 503 or other failed
+   read counts as still checking), and `not_started` back to check your answers.
+5. **Submit** (`POST /citizen/applications/{id}/submit`, `src/submission/submit-application.ts`), behind
+   `src/submission/submit-once.ts`'s latch, stores
+   the reference, regenerates the session and redirects to `/confirmation`. The api answers a replay with 200 and
+   the same reference, so a refreshed return page never makes a second case. A 402 re-reads the payment; a
+   `STALE_REVISION` is retried once; a 503 goes to `/payment-unavailable`; anything else unexpected goes to
+   `/payment-problem`.
+
+**The id in the return path is only a lookup key.** If the session holds a draft id, it wins over the path's. If
+it holds none (the session expired and the citizen signed in again — `src/auth/session-lifetime.ts` sends an
+expired `/payment-return/…` to sign in with that `returnTo`), only a 200 from the api's owner-scoped payment read
+may put the path's id into the session; the api answers 404 for anyone else's draft. There is no payment
+binding cookie, and answers are never rehydrated from anything but the draft read.
+
+`/pay` is `POST`-only: the "Try again" button on `/payment-failed`, which starts a new payment on the same draft.
+The api replaces only a payment that ended unpaid.
 
 ## Shared libraries
 
@@ -189,10 +222,12 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   deed-poll-admin's guarded one, so a request in flight cannot write a session back after it ended. The
   deployed cookie is `__Host-connect.sid`. Drafts are owned by the IDAM `uid`, which the api takes from the
   bearer and this repo never sends. Application ids from the API must
-  be unguessable — the contract says so — because `GET /applications/{id}` returns personal data.
+  be unguessable — the contract says so — because `GET /citizen/applications/{id}` returns personal data.
 - **CSRF**: a session-backed synchroniser token, `src/security/csrf.ts`.
 - **CSP**: Helmet with nonces, and `form-action` naming the card page's origin — without which the browser
-  silently refuses the hand-over from `POST /pay`. The strict policy applies in `dev:nowatch` too, so the
+  silently refuses the hand-over from check your answers' `POST` (and `POST /pay`). AAT and preview set
+  `PAYMENT_REDIRECT_ORIGINS` to `https://card.payments.service.gov.uk`; production sets nothing, so it refuses
+  every hand-over. The strict policy applies in `dev:nowatch` too, so the
   e2e suite runs under it.
 - **Rate limiting**: `src/security/rate-limit.ts`.
 - **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return.

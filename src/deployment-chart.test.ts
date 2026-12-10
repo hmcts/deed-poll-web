@@ -266,6 +266,17 @@ describe("charts/deed-poll-web", () => {
     }
   });
 
+  it("should permit GOV.UK Pay's card origin in AAT and preview, and no payment origin in values.yaml", () => {
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
+      const environment = readValues(template).nodejs.environment;
+
+      expect(environment?.PAYMENT_REDIRECT_ORIGINS, `${template} has lost the card origin`).toBe("https://card.payments.service.gov.uk");
+    }
+
+    // Production inherits values.yaml alone, and unset there refuses every payment redirect.
+    expect(readValues("values.yaml").nodejs.environment?.PAYMENT_REDIRECT_ORIGINS).toBeUndefined();
+  });
+
   it("should depend on nodejs and redis, and on none of the deleted template applications", () => {
     const chart = yamlLoad(readFileSync(path.join(CHART_DIR, "Chart.yaml"), "utf8")) as Chart;
 

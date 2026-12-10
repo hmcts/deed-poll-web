@@ -180,9 +180,9 @@ command.
 - [x] `src/payment/payment-destination.ts` and `payment-paths.ts` updated for the new pages and the `[draftId]` return path. (`pageForOutcome(outcome, draftId)` sends `paid` and `no-application` to `/payment-return/{draftId}`.)
 
 ### Task 4: Origins, chart and docs
-- [ ] Decision 10's chart values, and `docs/external-dependencies.md` items 12 and the Welsh review list.
-- [ ] `CLAUDE.md` (decision 2's casing sentence; the payment section describes pay-then-submit), `docs/ARCHITECTURE.md` (the payment flow and the return route) and `README.md` wherever they describe the old order, the binding cookie or the fee page.
-- [ ] Add a line to the top of `docs/plans/fees-and-pay-2-web-cutover.md` saying it is superseded by this plan, and move it to `docs/plans/completed/`.
+- [x] Decision 10's chart values, and `docs/external-dependencies.md` items 12 and the Welsh review list. (`src/deployment-chart.test.ts` pins the origin in both templates and its absence from `values.yaml`. The Welsh strings are a table under "Welsh strings awaiting review". The api rows for fee resolution, state on submit and the contract are updated too, and `WEB_PUBLIC_URL` is described as what it now is: a boot check, not the return URL.)
+- [x] `CLAUDE.md` (decision 2's casing sentence; the payment section describes pay-then-submit), `docs/ARCHITECTURE.md` (the payment flow and the return route) and `README.md` wherever they describe the old order, the binding cookie or the fee page. (`docs/ARCHITECTURE.md` gains "The payment flow". `docs/PIPELINES.md`, `docs/DEPLOYMENT.md` and `.claude/agents/full-stack-engineer.md` said the origin was set nowhere or named `return-url.ts`, and are corrected too.)
+- [x] Add a line to the top of `docs/plans/fees-and-pay-2-web-cutover.md` saying it is superseded by this plan, and move it to `docs/plans/completed/`.
 
 ### Task 5: e2e
 - [ ] `walk-journey.ts`'s `payAndReturn` and `adult-own-name.spec.ts`: paid → confirmation with a reference; failed → "Your payment was not taken" → Try again → paid; pending → "We are still checking your payment" → Check again → paid. Remove the fee-page assertion ("The fee for this application is").
