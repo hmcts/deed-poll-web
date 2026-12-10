@@ -430,6 +430,16 @@ describe("the citizen operations", () => {
     expect(list).toHaveLength(1);
   });
 
+  it("should keep serving drafts under payments-unavailable, failing only a payment start", async () => {
+    mock.setScenario("payments-unavailable");
+
+    const list = await fetch(`${mock.url}/citizen/applications`, { headers: { ...JSON_HEADERS, ...AS_ADA } });
+    const read = await fetch(`${mock.url}/citizen/applications/x/payment`, { headers: { ...JSON_HEADERS, ...AS_ADA } });
+
+    expect(list.status).toBe(200);
+    expect(read.status).toBe(404);
+  });
+
   it.each([
     ["session-over", "GET", "/citizen/applications", 401],
     ["draft-gone", "GET", "/citizen/applications/x", 404],
@@ -443,7 +453,8 @@ describe("the citizen operations", () => {
     ["session-over", "POST", "/citizen/applications/x/payment", 401],
     ["draft-gone", "GET", "/citizen/applications/x/payment", 404],
     ["draft-gone", "POST", "/citizen/applications/x/submit", 404],
-    ["api-error", "POST", "/citizen/applications/x/submit", 500]
+    ["api-error", "POST", "/citizen/applications/x/submit", 500],
+    ["payments-unavailable", "POST", "/citizen/applications/x/payment", 503]
   ] as const)("should stage %s as a %s %s answering %i", async (scenario, method, path, status) => {
     mock.setScenario(scenario);
 

@@ -1,11 +1,15 @@
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { respondToDraftFailure } from "../../journey/draft-failure.js";
+import { openDraft } from "../../journey/draft-session.js";
 import { payForJourney } from "../../payment/pay-for-application.js";
 import { paymentOutcome } from "../../payment/payment-status.js";
 import { GET, POST } from "./pay.js";
 
 vi.mock("../../payment/pay-for-application.js", () => ({ payForJourney: vi.fn() }));
+vi.mock("../../journey/draft-session.js", () => ({ openDraft: vi.fn() }));
+vi.mock("../../journey/draft-failure.js", () => ({ respondToDraftFailure: vi.fn() }));
 // `resetPaymentChecks` is deliberately the real one — the test that asserts a fresh allowance reads the
 // state it writes.
 vi.mock("../../payment/payment-status.js", async (importOriginal) => ({
@@ -21,6 +25,7 @@ describe("pay", () => {
     vi.mocked(payForJourney).mockResolvedValue({ status: "redirect", nextUrl: NEXT_URL });
     // The payment ended unpaid, which is the only state another attempt may start from.
     vi.mocked(paymentOutcome).mockResolvedValue("not-paid");
+    vi.mocked(openDraft).mockResolvedValue({ ok: true });
   });
 
   describe("GET", () => {
@@ -45,6 +50,29 @@ describe("pay", () => {
       expect(redirect).toHaveBeenCalledWith(303, NEXT_URL);
     });
 
+    it("should read the draft's answers before starting, because the completeness check reads them", async () => {
+      const { req, res } = context(unpaid());
+      vi.mocked(payForJourney).mockImplementation(async () => {
+        expect(openDraft).toHaveBeenCalledWith(req);
+        return { status: "redirect", nextUrl: NEXT_URL };
+      });
+
+      await POST(req, res, vi.fn());
+
+      expect(payForJourney).toHaveBeenCalledTimes(1);
+    });
+
+    it("should start no payment when the draft cannot be read, and show the draft failure", async () => {
+      vi.mocked(openDraft).mockResolvedValue({ ok: false, failure: "unavailable" });
+      const { req, res, redirect } = context(unpaid());
+
+      await POST(req, res, vi.fn());
+
+      expect(respondToDraftFailure).toHaveBeenCalledWith("unavailable", req, res);
+      expect(payForJourney).not.toHaveBeenCalled();
+      expect(redirect).not.toHaveBeenCalled();
+    });
+
     it("should give the holding page a fresh allowance of checks for each attempt", async () => {
       const state = { ...unpaid(), paymentChecks: 9 };
       const { req, res } = context(state);
@@ -61,6 +89,7 @@ describe("pay", () => {
 
       expect(redirect).toHaveBeenCalledWith(303, "/check-answers");
       expect(paymentOutcome).not.toHaveBeenCalled();
+      expect(openDraft).not.toHaveBeenCalled();
       expect(payForJourney).not.toHaveBeenCalled();
     });
 
@@ -76,6 +105,7 @@ describe("pay", () => {
       await POST(req, res, vi.fn());
 
       expect(redirect).toHaveBeenCalledWith(303, destination);
+      expect(openDraft).not.toHaveBeenCalled();
       expect(payForJourney).not.toHaveBeenCalled();
     });
 

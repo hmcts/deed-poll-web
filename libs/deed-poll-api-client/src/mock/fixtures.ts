@@ -42,7 +42,8 @@ export const MOCK_SCENARIOS = {
   "draft-too-large": { submit: "accept", paymentStates: ["success"], reachable: true, citizen: "draft-too-large" },
   "api-forbidden": { submit: "accept", paymentStates: ["success"], reachable: true, citizen: "api-forbidden" },
   "api-throttled": { submit: "accept", paymentStates: ["success"], reachable: true, citizen: "api-throttled" },
-  "api-error": { submit: "accept", paymentStates: ["success"], reachable: true, citizen: "api-error" }
+  "api-error": { submit: "accept", paymentStates: ["success"], reachable: true, citizen: "api-error" },
+  "payments-unavailable": { submit: "accept", paymentStates: ["success"], reachable: true, citizen: "payments-unavailable" }
 } as const satisfies Record<string, MockFixture>;
 
 /**
@@ -78,7 +79,9 @@ export const MOCK_CITIZEN_FAILURES = {
     status: 500,
     body: { error: "Internal error" },
     operations: ["list", "create", "read", "save", "delete", "start-payment", "read-payment", "submit"]
-  }
+  },
+  // GOV.UK Pay down while the api still serves drafts: the api answers a start 503, and nothing else fails.
+  "payments-unavailable": { status: 503, body: { error: "Payments are unavailable" }, operations: ["start-payment"] }
 } as const satisfies Record<string, CitizenFailure>;
 
 export const DEFAULT_SCENARIO: MockScenario = "happy-path";

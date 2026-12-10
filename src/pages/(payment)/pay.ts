@@ -12,6 +12,8 @@
 import { CHECK_ANSWERS_PATH, getJourney } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { signedInCitizen } from "../../auth/citizen-session.js";
+import { respondToDraftFailure } from "../../journey/draft-failure.js";
+import { openDraft } from "../../journey/draft-session.js";
 import { payForJourney } from "../../payment/pay-for-application.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
 import { CONFIRMATION_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "../../payment/payment-paths.js";
@@ -35,6 +37,11 @@ export const POST: RequestHandler = async (req, res) => {
     res.redirect(303, pageForOutcome(outcome, state.applicationId));
     return;
   }
+
+  // The answers live in the draft, not the session, and the completeness check that guards a payment reads them.
+  // Journey pages open the draft through `createJourneyPage`; this page is not one, so it opens it itself.
+  const opened = await openDraft(req);
+  if (!opened.ok) return respondToDraftFailure(opened.failure, req, res);
 
   const started = await payForJourney(req.session);
 
