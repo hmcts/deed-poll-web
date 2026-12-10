@@ -118,8 +118,8 @@ describe("charts/deed-poll-web", () => {
   });
 
   it("should hold no Fees & Pay or GOV.UK Pay credential, fee or account identifier", () => {
-    // `deed-poll-api` owns Fees & Pay (plan 01 decision 4): it creates the Service Request, holds the
-    // payment state and is the registered callback. None of its credentials belong in this repo, and a
+    // `deed-poll-api` owns GOV.UK Pay (plan `20261210-govuk-pay-cutover.md`): it holds the key, the fee and the
+    // payment state. None of its credentials belong in this repo (nor any Fees & Pay one, from before it), and a
     // chart is where one would first appear — `PAYMENT_REDIRECT_ORIGINS` is an origin list, not a secret.
     const forbidden = [
       /gov-?pay/i,
@@ -254,11 +254,7 @@ describe("charts/deed-poll-web", () => {
     }
   });
 
-  it("should fix the payment return origin rather than let a request header decide it", () => {
-    // `paymentReturnUrl` falls back to `${req.protocol}://${req.get("host")}` when `WEB_PUBLIC_URL` is
-    // unset, and `trust proxy` is on — so without this a caller-supplied `X-Forwarded-Host` decides the
-    // absolute URL handed to the card page as the applicant's return destination. It fails nowhere: the
-    // happy path works, because a victim's own browser sends the right host.
+  it("should set the service's public origin, which the deployed-configuration check requires", () => {
     for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
       const environment = readValues(template).nodejs.environment;
 
@@ -266,8 +262,19 @@ describe("charts/deed-poll-web", () => {
       // substitute. The `${template}` in the failure message on the same line is a real interpolation,
       // which is why the rule cannot tell the two apart and has to be suppressed rather than satisfied.
       // biome-ignore lint/suspicious/noTemplateCurlyInString: literal pipeline placeholder, see above
-      expect(environment?.WEB_PUBLIC_URL, `${template} lets the request decide the payment return origin`).toBe("https://${SERVICE_FQDN}");
+      expect(environment?.WEB_PUBLIC_URL, `${template} has lost the public origin`).toBe("https://${SERVICE_FQDN}");
     }
+  });
+
+  it("should permit GOV.UK Pay's card origin in AAT and preview, and no payment origin in values.yaml", () => {
+    for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
+      const environment = readValues(template).nodejs.environment;
+
+      expect(environment?.PAYMENT_REDIRECT_ORIGINS, `${template} has lost the card origin`).toBe("https://card.payments.service.gov.uk");
+    }
+
+    // Production inherits values.yaml alone, and unset there refuses every payment redirect.
+    expect(readValues("values.yaml").nodejs.environment?.PAYMENT_REDIRECT_ORIGINS).toBeUndefined();
   });
 
   it("should depend on nodejs and redis, and on none of the deleted template applications", () => {

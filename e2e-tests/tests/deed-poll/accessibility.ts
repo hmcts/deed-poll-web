@@ -4,7 +4,7 @@
  * WCAG 2.2 AA, which is the standard the captured service states in its own system spec. Asserted on
  * every page the journey specs visit rather than in a test of its own, per `.claude/rules/e2e-testing.md`:
  * a separate accessibility test can only ever reach the pages it can navigate to unaided, which excludes
- * every page that needs answers in the session — the summary, the fee page and the confirmation among
+ * every page that needs answers in the session — the summary, the payment pages and the confirmation among
  * them.
  */
 import { AxeBuilder } from "@axe-core/playwright";

@@ -3,10 +3,10 @@ import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
 import { isPostedRevisionStale } from "../../journey/draft-session.js";
-import { submitJourney } from "../../submission/submit-application.js";
+import { payForJourney } from "../../payment/pay-for-application.js";
 import { GET, POST } from "./check-answers.js";
 
-vi.mock("../../submission/submit-application.js", () => ({ submitJourney: vi.fn() }));
+vi.mock("../../payment/pay-for-application.js", () => ({ payForJourney: vi.fn() }));
 
 vi.mock("../../journey/draft-session.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../journey/draft-session.js")>()),
@@ -15,12 +15,12 @@ vi.mock("../../journey/draft-session.js", async (importOriginal) => ({
 
 vi.mock("../../auth/session-lifetime.js", () => ({ endAndLandOnTimedOut: vi.fn() }));
 
-const REFERENCE = "KBDP2026-000123";
+const NEXT_URL = "https://card.payments.service.gov.uk/secure/abc";
 
 describe("check-answers page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(submitJourney).mockResolvedValue({ status: "submitted", reference: REFERENCE });
+    vi.mocked(payForJourney).mockResolvedValue({ status: "redirect", nextUrl: NEXT_URL });
   });
 
   it("should list every answer of the adult own-name journey, in the order it was asked", async () => {
@@ -116,43 +116,53 @@ describe("check-answers page", () => {
 
     await POST(req, res, vi.fn());
 
-    expect(submitJourney).not.toHaveBeenCalled();
+    expect(payForJourney).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
     expect(model(render).errors[0]?.text).toContain("changed in another window");
   });
 
-  it("should send the application and continue to payment, with a 303 so a reload cannot re-POST it", async () => {
+  it("should start the payment and send the browser to the card page, with a 303 so a reload cannot re-POST it", async () => {
     const { req, res, redirect } = context(completeJourney());
 
     await POST(req, res, vi.fn());
 
-    expect(submitJourney).toHaveBeenCalledWith(req.session);
-    expect(redirect).toHaveBeenCalledWith(303, "/pay");
+    expect(payForJourney).toHaveBeenCalledWith(req.session);
+    expect(redirect).toHaveBeenCalledWith(303, NEXT_URL);
   });
 
-  it("should give the applicant a new session id once the application has been filed", async () => {
-    const { req, res, regenerate, redirect } = context(completeJourney());
+  it("should not submit or rotate the session before payment: the return route does both", async () => {
+    const { req, res, regenerate } = context(completeJourney());
 
     await POST(req, res, vi.fn());
 
-    // Rotated BEFORE the redirect: the session that goes on to hold the reference must not be reachable
-    // by an id that was known while the form was being filled in.
-    expect(regenerate).toHaveBeenCalled();
-    expect(redirect).toHaveBeenCalledWith(303, "/pay");
+    expect(regenerate).not.toHaveBeenCalled();
   });
 
-  it("should continue to payment when the application has already been sent, not report an error", async () => {
-    vi.mocked(submitJourney).mockResolvedValue({ status: "already-submitted", reference: REFERENCE });
+  it("should give the holding page a fresh allowance of checks for each payment attempt", async () => {
+    const { req, res, state } = context({ ...completeJourney(), paymentChecks: 7 });
+
+    await POST(req, res, vi.fn());
+
+    expect(state.paymentChecks).toBeUndefined();
+  });
+
+  it.each([
+    { outcome: { status: "already-paid", applicationId: "app-1" } as const, destination: "/payment-return/app-1" },
+    { outcome: { status: "submitted" } as const, destination: "/confirmation" },
+    { outcome: { status: "not-found" } as const, destination: "/check-answers" },
+    { outcome: { status: "unavailable" } as const, destination: "/payment-unavailable" }
+  ])("should send $outcome.status to $destination", async ({ outcome, destination }) => {
+    vi.mocked(payForJourney).mockResolvedValue(outcome);
     const { req, res, redirect, render } = context(completeJourney());
 
     await POST(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith(303, "/pay");
+    expect(redirect).toHaveBeenCalledWith(303, destination);
     expect(render).not.toHaveBeenCalled();
   });
 
   it("should refuse an incomplete application with an error summary linking to the question owed", async () => {
-    vi.mocked(submitJourney).mockResolvedValue({ status: "blocked", blocker: { kind: "incomplete", page: "/ajconsent" } });
+    vi.mocked(payForJourney).mockResolvedValue({ status: "blocked", blocker: { kind: "incomplete", page: "/ajconsent" } });
     const { req, res, redirect, render } = context(completeJourney());
 
     await POST(req, res, vi.fn());
@@ -164,7 +174,7 @@ describe("check-answers page", () => {
   });
 
   it("should refuse an application with no citizenship section, linking to the citizenship pages (I-1)", async () => {
-    vi.mocked(submitJourney).mockResolvedValue({ status: "blocked", blocker: { kind: "no-citizenship-section", page: "/citizenshipsection" } });
+    vi.mocked(payForJourney).mockResolvedValue({ status: "blocked", blocker: { kind: "no-citizenship-section", page: "/citizenshipsection" } });
     const { req, res, render } = context(completeJourney());
 
     await POST(req, res, vi.fn());
@@ -174,7 +184,7 @@ describe("check-answers page", () => {
   });
 
   it("should end the session rather than show a failure when the API refuses the citizen's token", async () => {
-    vi.mocked(submitJourney).mockResolvedValue({ status: "failed", error: { kind: "unauthorized", message: "expired" } });
+    vi.mocked(payForJourney).mockResolvedValue({ status: "failed", error: { kind: "unauthorized", message: "expired" } });
     const { req, res, render } = context(completeJourney());
 
     await POST(req, res, vi.fn());
@@ -183,8 +193,8 @@ describe("check-answers page", () => {
     expect(render).not.toHaveBeenCalled();
   });
 
-  it("should tell the applicant their answers are safe when the API is unavailable", async () => {
-    vi.mocked(submitJourney).mockResolvedValue({ status: "failed", error: { kind: "unavailable", message: "down" } });
+  it("should tell the applicant their answers are safe when the payment could not be started in time", async () => {
+    vi.mocked(payForJourney).mockResolvedValue({ status: "failed", error: { kind: "timeout", message: "slow" } });
     const { req, res, render, redirect } = context(completeJourney());
 
     await POST(req, res, vi.fn());
@@ -193,15 +203,12 @@ describe("check-answers page", () => {
     // Focus returns to the button that was pressed: nothing on this page caused the failure, and that
     // is also where the retry is.
     expect(model(render).errors).toEqual([
-      {
-        text: "We could not send your application because the service is unavailable. Try again in a few minutes. Your answers have been saved.",
-        href: "#submit"
-      }
+      { text: "We could not send your application in time. Try again in a few minutes. Your answers have been saved.", href: "#submit" }
     ]);
   });
 
   it("should never render what the API said, only its own copy", async () => {
-    vi.mocked(submitJourney).mockResolvedValue({
+    vi.mocked(payForJourney).mockResolvedValue({
       status: "failed",
       error: { kind: "validation", message: "answers.ajnewname_text_1: must not be blank", fieldErrors: [{ field: "x", message: "y" }] }
     });
@@ -213,7 +220,7 @@ describe("check-answers page", () => {
   });
 
   it("should still show the answers when a submission is refused, so the page is not left empty", async () => {
-    vi.mocked(submitJourney).mockResolvedValue({ status: "failed", error: { kind: "timeout", message: "no answer" } });
+    vi.mocked(payForJourney).mockResolvedValue({ status: "failed", error: { kind: "timeout", message: "no answer" } });
     const { req, res, render } = context(completeJourney());
 
     await POST(req, res, vi.fn());
@@ -253,7 +260,7 @@ function context(state: JourneyState, locals: Record<string, unknown> = {}) {
   const save = vi.fn((callback: (error?: unknown) => void) => callback());
   const req = { session: { deedPollJourney: state, regenerate, save }, body: {}, query: {} } as unknown as Request;
   const res = { render, redirect, locals } as unknown as Response;
-  return { req, res, render, redirect, regenerate };
+  return { req, res, render, redirect, regenerate, state };
 }
 
 /** The view model handed to Nunjucks by the most recent render. */

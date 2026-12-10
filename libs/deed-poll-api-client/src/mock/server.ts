@@ -1,10 +1,9 @@
 /**
  * A mock `deed-poll-api`, implementing `openapi.yaml` in memory.
  *
- * It exists because the real API is an empty repository, so without it neither `yarn dev` nor the
- * e2e suite can reach the end of the journey. It is a stand-in for the contract, not a prototype of
- * the API: there is no database, no Fees & Pay call and no queue, and it forgets everything when it
- * stops.
+ * It exists because no deployed api is reachable from local work or the e2e suite. It is a stand-in for the
+ * contract, not a prototype of the API: there is no database, no GOV.UK Pay call and no queue, and it forgets
+ * everything when it stops.
  *
  * Three routes are OUTSIDE the contract and exist only here, all under `/__mock` so no route in this
  * file could ever be mistaken for one the real API serves:
@@ -13,24 +12,24 @@
  *   POST /__mock/reset      forget every application
  *   GET  /__mock/pay/{ref}  a stand-in for the GOV.UK Pay card page
  *
- * The pay page carries no amount and no status in its URL, and its Continue link goes to the
- * `return_url` the API was given. That is not cosmetic: it means the e2e suite cannot accidentally
- * prove that a tampered return URL is trusted, because there is nothing in the URL to tamper with.
+ * The pay page carries no amount and no state in its URL, and it sends the browser straight on to the
+ * return path the api is configured with, plus `/{draftId}`, as GOV.UK Pay does. There is nothing in the URL
+ * to tamper with, so the e2e suite cannot accidentally prove that a tampered return URL is trusted.
  *
  * `GET /health` is also outside the contract, so `yarn dev` and Playwright's `webServer` have
  * something to wait for.
  */
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { WireApplication, WireCitizenship, WireDocument, WireDraft, WirePaymentStatusValue } from "../api/wire.js";
+import type { WireCitizenship, WireDocument, WireDraft, WirePaymentResponse, WirePaymentState } from "../api/wire.js";
 import { WIRE_SCHEMAS } from "../api/wire.js";
 import {
   type CitizenFailure,
   type CitizenOperation,
   DEFAULT_SCENARIO,
   isMockScenario,
+  MOCK_AMOUNT_PENCE,
   MOCK_CITIZEN_FAILURES,
-  MOCK_FEE,
   MOCK_SCENARIOS,
   MOCK_VALIDATION_ERRORS,
   type MockScenario
@@ -47,8 +46,17 @@ const FIELD_NAME_PATTERN = /^[a-z0-9_]{1,64}$/;
 /** `{year}` is the year the reference was ALLOCATED, so the counter restarts with the calendar. */
 const REFERENCE_SERIAL_DIGITS = 6;
 
-/** The statuses an attempt does not move on from. `created` and `pending` are still in flight. */
-const SETTLED_PAYMENT_STATUSES: readonly WirePaymentStatusValue[] = ["success", "failed", "cancelled", "error"];
+/** Where GOV.UK Pay sends the citizen back to, before `/{draftId}`: the api's configuration, not the caller's. */
+const DEFAULT_RETURN_URL = "http://localhost:3000/payment-return";
+
+/** The states a payment does not move on from. */
+const FINISHED_PAYMENT_STATES: readonly WirePaymentState[] = ["success", "failed", "cancelled", "error"];
+
+/** The states a payment that ended unpaid is in, and so the ones a new start replaces. */
+const UNPAID_PAYMENT_STATES: readonly WirePaymentState[] = ["failed", "cancelled", "error"];
+
+/** The states in which the card page can still be used, so the only ones that carry a `nextUrl`. */
+const PAYABLE_PAYMENT_STATES: readonly WirePaymentState[] = ["created", "started"];
 
 /**
  * Build the mock. Nothing is listening until `listen` is called — `startMockApi` does that.
@@ -93,45 +101,30 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     }
 
     const payPage = pathname.match(/^\/__mock\/pay\/([^/]+)$/);
-    if (method === "GET" && payPage) return sendPayPage(res, payments.get(decodeURIComponent(payPage[1])));
+    if (method === "GET" && payPage) return sendPayPage(res, payments.get(decodeURIComponent(payPage[1])), options.returnUrl ?? DEFAULT_RETURN_URL);
 
     // Everything below is the contract, so everything below is unreachable when the fixture says the
     // API is down — including reads, which is what makes `api-unavailable` a realistic outage.
     if (!MOCK_SCENARIOS[scenario].reachable) return send(res, 503, { message: "deed-poll-api is unavailable" });
 
-    const citizen = pathname.match(/^\/citizen\/applications(?:\/([^/]+))?$/);
-    if (citizen) return citizenRoute(req, res, method, citizen[1] === undefined ? undefined : decodeURIComponent(citizen[1]));
+    const citizen = pathname.match(/^\/citizen\/applications(?:\/([^/]+)(\/payment|\/submit)?)?$/);
+    if (citizen) return citizenRoute(req, res, method, citizen[1] === undefined ? undefined : decodeURIComponent(citizen[1]), citizen[2]);
 
-    const scoped = pathname.match(/^\/applications\/([^/]+)(\/submit|\/fee|\/payment|\/documents)?$/);
-    if (!scoped) return send(res, 404, { message: `no such route: ${method} ${pathname}` });
+    const documents = pathname.match(/^\/applications\/([^/]+)\/documents$/);
+    if (method !== "POST" || !documents) return send(res, 404, { message: `no such route: ${method} ${pathname}` });
 
-    const application = applications.get(decodeURIComponent(scoped[1]));
+    const application = applications.get(decodeURIComponent(documents[1]));
     if (!application) return send(res, 404, { message: "no such application" });
 
-    switch (`${method} ${scoped[2] ?? ""}`) {
-      case "GET ":
-        return send(res, 200, toWire(application));
-      case "POST /submit":
-        return submit(res, application);
-      case "GET /fee":
-        return send(res, 200, MOCK_FEE);
-      case "POST /payment":
-        return startPayment(req, res, application);
-      case "GET /payment":
-        return paymentStatus(res, application);
-      case "POST /documents":
-        return addDocument(req, res, application);
-      default:
-        return send(res, 404, { message: `no such route: ${method} ${pathname}` });
-    }
+    return addDocument(req, res, application);
   }
 
   /**
    * The citizen operations. Owner-scoped by the bearer, as the api scopes by its `uid`: another citizen's
    * draft is the same 404 as an unknown one, so a test cannot pass by reading someone else's.
    */
-  async function citizenRoute(req: IncomingMessage, res: ServerResponse, method: string, id: string | undefined): Promise<void> {
-    const operation = citizenOperation(method, id);
+  async function citizenRoute(req: IncomingMessage, res: ServerResponse, method: string, id: string | undefined, sub: string | undefined): Promise<void> {
+    const operation = citizenOperation(method, id, sub);
     if (!operation) return send(res, 404, { message: `no such route: ${method} ${req.url}` });
 
     const staged = stagedFailure(operation);
@@ -142,9 +135,12 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
 
     const now = Date.now();
     const mine = [...applications.values()].filter((application) => application.owner === owner && application.expiresAt > now);
+    // A submitted draft is a case now: the api's draft queries all read `submitted_at IS NULL`, so it is not listed,
+    // read, saved, deleted or counted, and only the submit replay still finds it.
+    const open = mine.filter((application) => application.status !== "submitted");
 
     if (operation === "list") {
-      const newest = [...mine].sort((a, b) => b.updatedAt - a.updatedAt);
+      const newest = [...open].sort((a, b) => b.updatedAt - a.updatedAt);
       return send(
         res,
         200,
@@ -155,7 +151,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     if (operation === "create") {
       const content = checkContent(await readJsonBody(req), "create");
       if (!content.ok) return send(res, content.status, content.body);
-      if (mine.length >= MAX_DRAFTS_PER_CITIZEN) return send(res, 409, { error: "Too many saved applications", code: "TOO_MANY_DRAFTS" });
+      if (open.length >= MAX_DRAFTS_PER_CITIZEN) return send(res, 409, { error: "Too many saved applications", code: "TOO_MANY_DRAFTS" });
 
       const application: MockApplication = {
         id: randomUUID(),
@@ -176,8 +172,13 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
       return send(res, 201, toDraftWire(application));
     }
 
-    const draft = mine.find((application) => application.id === id);
+    const draft = (operation === "submit" ? mine : open).find((application) => application.id === id);
     if (!draft) return send(res, 404, { error: "Application not found" });
+
+    if (operation === "submit") return sendAnswer(res, submit(draft));
+    if (operation === "start-payment" || operation === "read-payment") {
+      return sendAnswer(res, operation === "start-payment" ? startPayment(draft) : { status: 200, body: paymentWire(draft) });
+    }
 
     if (operation === "read") return send(res, 200, toDraftWire(draft));
 
@@ -216,93 +217,71 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     return staged.operations.includes(operation) ? staged : null;
   }
 
-  function submit(res: ServerResponse, application: MockApplication): void {
-    if (MOCK_SCENARIOS[scenario].submit === "reject") {
-      send(res, 422, MOCK_VALIDATION_ERRORS);
-      return;
-    }
+  /**
+   * Submit, only once the payment is `success`. A replay answers 200 with the same reference and creates
+   * nothing, as the api's does: a reference is quoted in correspondence, so it cannot be reissued.
+   */
+  function submit(draft: MockApplication): MockAnswer {
+    if (draft.reference) return { status: 200, body: { reference: draft.reference } };
+    // The api checks the journey's fields before it asks about a payment.
+    if (MOCK_SCENARIOS[scenario].submit === "reject") return { status: 400, body: MOCK_VALIDATION_ERRORS };
+    // The body never says why, as the api's does not.
+    if (!draft.payment || readState(draft.payment) !== "success") return { status: 402, body: { error: "We could not find a payment for this application." } };
 
-    // A second submit is a conflict and the first reference stands. The real API must behave this way
-    // for the same reason: a reference is quoted in correspondence, so it cannot be reissued.
-    if (application.reference) {
-      send(res, 409, { message: "application has already been submitted" });
-      return;
-    }
+    draft.reference = nextReference();
+    draft.status = "submitted";
 
-    application.reference = nextReference();
-    application.status = "submitted";
-    application.submittedAt = new Date().toISOString();
-
-    send(res, 200, {
-      id: application.id,
-      reference: application.reference,
-      status: "submitted",
-      submitted_at: application.submittedAt
-    });
-  }
-
-  async function startPayment(req: IncomingMessage, res: ServerResponse, application: MockApplication): Promise<void> {
-    if (!application.reference) return send(res, 409, { message: "application has not been submitted" });
-
-    // A paid application cannot be paid again. The real API must refuse this too — `openapi.yaml` makes
-    // it an obligation rather than an assumption, because it is the last line of defence against a
-    // double charge and a mock that answers 201 here lets a caller ship without ever meeting the
-    // conflict this refusal produces.
-    if (application.status === "paid") return send(res, 409, { message: "application has already been paid for" });
-
-    const parsed = WIRE_SCHEMAS.PaymentRequest.safeParse(await readJsonBody(req));
-    if (!parsed.success) return send(res, 422, { errors: [{ field: "return_url", message: "return_url is required" }] });
-
-    // A retry reuses the payment reference, mirroring the API's obligation to reuse the service
-    // request: a fresh one per attempt would leave orphaned service requests behind.
-    const existing = application.paymentReference ? payments.get(application.paymentReference) : undefined;
-    const payment: MockPayment = existing ?? { reference: `RC-MOCK-${randomUUID().slice(0, 8)}`, returnUrl: parsed.data.return_url, polls: 0 };
-    payment.returnUrl = parsed.data.return_url;
-    // A new ATTEMPT on the reused service request: it reads the scenario from the start again and is not
-    // bound by the last attempt's outcome. Reusing the service request is not reusing its result.
-    payment.polls = 0;
-    delete payment.outcome;
-    payments.set(payment.reference, payment);
-    application.paymentReference = payment.reference;
-
-    return send(res, 201, {
-      payment_reference: payment.reference,
-      next_url: `${options.publicUrl ?? baseUrl(server)}/__mock/pay/${encodeURIComponent(payment.reference)}`,
-      status: "created" satisfies WirePaymentStatusValue
-    });
-  }
-
-  function paymentStatus(res: ServerResponse, application: MockApplication): void {
-    const payment = application.paymentReference ? payments.get(application.paymentReference) : undefined;
-    // Not an error: this is what an applicant who abandoned the card page and came back to looks like.
-    if (!payment) {
-      send(res, 404, { message: "no payment has been started for this application" });
-      return;
-    }
-
-    const status = payment.outcome ?? nextStatus(payment);
-    if (status === "success") application.status = "paid";
-
-    send(res, 200, {
-      payment_reference: payment.reference,
-      status,
-      amount_pence: MOCK_FEE.amount_pence,
-      paid_at: status === "success" ? new Date().toISOString() : null
-    });
+    return { status: 201, body: { reference: draft.reference } };
   }
 
   /**
-   * The next status this attempt reports, from the scenario's list, remembering it once it settles.
-   *
-   * `created` and `pending` are not settled — the point of `payment-success`' leading `pending`s is that
-   * a later poll moves on.
+   * Start a payment, or answer the one there is. Idempotent while a payment is unfinished: 200 with the same
+   * `nextUrl`, nothing created. Only a payment that ended unpaid is replaced, so a refresh cannot charge twice.
    */
-  function nextStatus(payment: MockPayment): WirePaymentStatusValue {
-    const statuses = MOCK_SCENARIOS[scenario].paymentStatuses;
-    const status = statuses[Math.min(payment.polls++, statuses.length - 1)];
-    if (SETTLED_PAYMENT_STATUSES.includes(status)) payment.outcome = status;
+  function startPayment(draft: MockApplication): MockAnswer {
+    if (draft.payment && !UNPAID_PAYMENT_STATES.includes(peekState(draft.payment))) return { status: 200, body: paymentWire(draft, false) };
 
-    return status;
+    if (draft.payment) payments.delete(draft.payment.reference);
+    const payment: MockPayment = { reference: `mock-${randomUUID()}`, applicationId: draft.id, reads: 0 };
+    payments.set(payment.reference, payment);
+    draft.payment = payment;
+
+    return { status: 201, body: { amountPence: MOCK_AMOUNT_PENCE, nextUrl: payUrl(payment), state: "created" } satisfies WirePaymentResponse };
+  }
+
+  /** The payment's answer. `isRead` false for a start, which must not move a scenario's list on. */
+  function paymentWire(draft: MockApplication, isRead = true): WirePaymentResponse {
+    if (!draft.payment) return { amountPence: null, nextUrl: null, state: "not_started" };
+
+    const state = isRead ? readState(draft.payment) : peekState(draft.payment);
+    return { amountPence: MOCK_AMOUNT_PENCE, nextUrl: PAYABLE_PAYMENT_STATES.includes(state) ? payUrl(draft.payment) : null, state };
+  }
+
+  function payUrl(payment: MockPayment): string {
+    return `${options.publicUrl ?? baseUrl(server)}/__mock/pay/${encodeURIComponent(payment.reference)}`;
+  }
+
+  /**
+   * The state this read of the payment answers, from the scenario's list, remembered once it finishes.
+   *
+   * An unfinished payment reads the scenario every time, which is how switching scenario tells a
+   * `payment-pending` payment that it went through.
+   */
+  function readState(payment: MockPayment): WirePaymentState {
+    if (payment.finished) return payment.finished;
+
+    const state = peekState(payment);
+    payment.reads++;
+    if (FINISHED_PAYMENT_STATES.includes(state)) payment.finished = state;
+
+    return state;
+  }
+
+  function peekState(payment: MockPayment): WirePaymentState {
+    if (payment.finished) return payment.finished;
+
+    const states = MOCK_SCENARIOS[scenario].paymentStates;
+    return states[Math.min(payment.reads, states.length - 1)];
   }
 
   async function addDocument(req: IncomingMessage, res: ServerResponse, application: MockApplication): Promise<void> {
@@ -368,42 +347,22 @@ function baseUrl(server: Server): string {
 /**
  * A stand-in for the GOV.UK Pay card page.
  *
- * No card form: what the journey needs to exercise is leaving for a third party and coming back, and
- * the scenario decides what happened while away. Both links go to the same place because the
- * outcome is not the browser's to decide — `GET /payment` is.
+ * No card form, and no page at all: what the journey needs to exercise is leaving for a third party and
+ * coming back, and the scenario decides what happened while away. So it sends the browser straight back to
+ * the return path with the draft's id, as GOV.UK Pay does when the citizen finishes.
  */
-function sendPayPage(res: ServerResponse, payment: MockPayment | undefined): void {
+function sendPayPage(res: ServerResponse, payment: MockPayment | undefined, returnUrl: string): void {
   if (!payment) {
     send(res, 404, { message: "no such payment" });
     return;
   }
 
-  res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-  res.end(
-    [
-      '<!DOCTYPE html><html lang="en"><head><title>Mock card payment</title></head><body>',
-      "<h1>Mock card payment</h1>",
-      "<p>Standing in for GOV.UK Pay. What happens next is decided by the mock's scenario, not by this page.</p>",
-      `<p><a href="${escapeHtml(payment.returnUrl)}">Continue</a></p>`,
-      `<p><a href="${escapeHtml(payment.returnUrl)}">Cancel payment</a></p>`,
-      "</body></html>"
-    ].join("")
-  );
+  res.writeHead(303, { location: `${withoutTrailingSlash(returnUrl)}/${encodeURIComponent(payment.applicationId)}` });
+  res.end();
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-function toWire(application: MockApplication): WireApplication {
-  return {
-    id: application.id,
-    status: application.status,
-    answers: application.answers,
-    citizenship: application.citizenship,
-    reference: application.reference,
-    created_at: iso(application.createdAt)
-  };
+function withoutTrailingSlash(value: string): string {
+  return value.endsWith("/") ? value.slice(0, -1) : value;
 }
 
 function toDraftWire(application: MockApplication): WireDraft {
@@ -423,8 +382,10 @@ function iso(epochMs: number): string {
   return new Date(epochMs).toISOString();
 }
 
-function citizenOperation(method: string, id: string | undefined): CitizenOperation | null {
+function citizenOperation(method: string, id: string | undefined, sub: string | undefined): CitizenOperation | null {
   if (id === undefined) return ({ GET: "list", POST: "create" } as const)[method as "GET" | "POST"] ?? null;
+  if (sub === "/payment") return ({ GET: "read-payment", POST: "start-payment" } as const)[method as "GET" | "POST"] ?? null;
+  if (sub === "/submit") return method === "POST" ? "submit" : null;
 
   return ({ GET: "read", PATCH: "save", DELETE: "delete" } as const)[method as "GET" | "PATCH" | "DELETE"] ?? null;
 }
@@ -506,6 +467,10 @@ function isAnswerValue(value: unknown): value is MockAnswers[string] {
   return typeof value === "object" && value !== null && Object.values(value).every(clean);
 }
 
+function sendAnswer(res: ServerResponse, answer: MockAnswer): void {
+  send(res, answer.status, answer.body);
+}
+
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   res.writeHead(status, { "content-type": "application/json", ...headers });
   res.end(JSON.stringify(body));
@@ -562,10 +527,12 @@ function parseMultipartFile(body: Buffer, contentType: string): ParsedFile | nul
 export interface MockApiOptions {
   scenario?: MockScenario;
   /**
-   * Base URL to build `next_url` from. Needed when the mock is behind a different hostname from the
+   * Base URL to build `nextUrl` from. Needed when the mock is behind a different hostname from the
    * one it bound to; in-process tests can leave it unset.
    */
   publicUrl?: string;
+  /** Where the stand-in card page sends the browser, before `/{draftId}`. `http://localhost:3000/payment-return` by default. */
+  returnUrl?: string;
 }
 
 export interface MockApi {
@@ -589,7 +556,7 @@ interface MockApplication {
   id: string;
   /** The bearer's identity. Absent never: every application is made through a citizen operation. */
   owner: string;
-  status: "draft" | "submitted" | "paid";
+  status: "draft" | "submitted";
   answers: MockAnswers;
   progress: string[];
   revision: number;
@@ -599,24 +566,27 @@ interface MockApplication {
   createdAt: number;
   updatedAt: number;
   expiresAt: number;
-  submittedAt?: string;
-  paymentReference?: string;
+  /** The current payment; a new start replaces one that ended unpaid. */
+  payment?: MockPayment;
   documents: WireDocument[];
+}
+
+interface MockAnswer {
+  status: number;
+  body: unknown;
 }
 
 interface MockPayment {
   reference: string;
-  returnUrl: string;
-  /** How many times status has been asked for, which is how `payment-success` becomes pending-then-paid. */
-  polls: number;
+  applicationId: string;
+  /** How many times its state has been read, which is how `payment-success` becomes started-then-paid. */
+  reads: number;
   /**
-   * The status this attempt SETTLED on, once it reached one.
-   *
-   * Recorded rather than re-derived from the scenario on every poll, because a settled payment does not
-   * change its answer: a real provider's failed payment does not become successful, and re-deriving let
-   * a scenario switch retroactively rewrite an attempt that had already failed.
+   * The state it FINISHED in, once it reached one. Recorded rather than re-derived from the scenario,
+   * because a finished payment does not change its answer: GOV.UK Pay's failed payment does not become
+   * successful, and re-deriving would let a scenario switch rewrite an attempt that had already failed.
    */
-  outcome?: WirePaymentStatusValue;
+  finished?: WirePaymentState;
 }
 
 interface ParsedFile {

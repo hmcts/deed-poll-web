@@ -1,10 +1,10 @@
 {#
-  "We are checking your payment", with a refresh back to `/payment-return` so the re-check happens where
-  the branch is decided.
+  "We are still checking your payment", with a refresh back to the draft's return path so the re-check happens
+  where the outcome is decided.
 
-  `{{ super() }}` keeps the layout's head — stylesheet, analytics, dev client — rather than replacing it,
-  which is what an overridden block would otherwise do. The refresh is a `<meta>` rather than a script:
-  this service works without JavaScript.
+  `{{ super() }}` keeps the layout's head — stylesheet, analytics, dev client — rather than replacing it, which is
+  what an overridden block would otherwise do. The refresh is a `<meta>` rather than a script: this service works
+  without JavaScript.
 #}
 {% extends "layouts/default.njk" %}
 
@@ -18,7 +18,8 @@
 {% block page_content %}
   <h1 class="govuk-heading-l">{{ title }}</h1>
 
-  <p class="govuk-body">{{ body }}</p>
+  <p class="govuk-body">{{ notSent }}</p>
+  <p class="govuk-body">{{ doNotPayAgain }}</p>
 
   {% if autoNote %}
     <p class="govuk-body">{{ autoNote }}</p>

@@ -1,13 +1,14 @@
-import { type ApiErrorKind, getPaymentStatus, type PaymentStatusValue } from "@hmcts/deed-poll-api-client";
+import { type ApiErrorKind, type PaymentState, paymentStatus } from "@hmcts/deed-poll-api-client";
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_PAYMENT_CHECKS, paymentOutcome, recordPaymentCheck, resetPaymentChecks } from "./payment-status.js";
 
 vi.mock("@hmcts/deed-poll-api-client", () => ({
-  getPaymentStatus: vi.fn()
+  paymentStatus: vi.fn()
 }));
 
 const CONFIG = { baseUrl: "http://deed-poll-api.test", timeoutMs: 500 };
+const TOKEN = "citizen-token";
 
 describe("paymentOutcome", () => {
   beforeEach(() => {
@@ -17,40 +18,53 @@ describe("paymentOutcome", () => {
   it("should report paid only when the API says the payment succeeded", async () => {
     givenStatus("success");
 
-    expect(await paymentOutcome(submitted(), CONFIG)).toBe("paid");
+    expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("paid");
   });
 
-  it.each<PaymentStatusValue>(["failed", "cancelled", "error"])("should report not-paid when the payment ended as %s", async (status) => {
+  it.each<PaymentState>(["failed", "cancelled", "error"])("should report not-paid when the payment ended as %s", async (status) => {
     givenStatus(status);
 
-    expect(await paymentOutcome(submitted(), CONFIG)).toBe("not-paid");
+    expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("not-paid");
   });
 
-  it.each<PaymentStatusValue>(["created", "pending"])("should keep checking while the payment is %s", async (status) => {
+  it.each<PaymentState>(["created", "started", "submitted", "capturable", "unknown"])("should keep checking while the payment is %s", async (status) => {
     givenStatus(status);
 
-    expect(await paymentOutcome(submitted(), CONFIG)).toBe("checking");
+    expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("checking");
   });
 
   it("should treat a status it does not map as unresolved, so a pod older than the API cannot show a terminal answer", async () => {
-    // Unreachable through the adapter — `paymentStatusValueSchema` is a `z.enum`, so an unknown status is
+    // Unreachable through the adapter — `PaymentResponse.state` is a `z.enum`, so an unknown status is
     // rejected as `invalid-response` first. The cast reaches the exhaustiveness guard directly, which is
     // what a deployed pod would hit if the backend added a state and this service had not been redeployed.
     // The guard's real job is to fail `tsc`; this pins the runtime half as fail-safe rather than terminal.
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    givenStatus("refunded" as PaymentStatusValue);
+    givenStatus("refunded" as PaymentState);
 
-    const outcome = await paymentOutcome(submitted(), CONFIG);
+    const outcome = await paymentOutcome(submitted(), TOKEN, CONFIG);
 
     expect(outcome).toBe("checking");
     expect(consoleError).toHaveBeenCalledWith(expect.stringContaining("refunded"));
     consoleError.mockRestore();
   });
 
-  it("should treat an application with no payment as not paid, which is the abandoned card page", async () => {
-    vi.mocked(getPaymentStatus).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "no payment" } });
+  it("should report a draft with no payment yet as no-payment, so the citizen goes back to check their answers", async () => {
+    givenStatus("not_started");
 
-    expect(await paymentOutcome(submitted(), CONFIG)).toBe("not-paid");
+    expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("no-payment");
+  });
+
+  it("should treat a draft the API does not show this citizen as no application, never as not paid", async () => {
+    vi.mocked(paymentStatus).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "no draft" } });
+
+    expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("no-application");
+  });
+
+  it("should ask about the draft's payment before anything is submitted, because payment comes first", async () => {
+    givenStatus("success");
+
+    expect(await paymentOutcome({ answers: {}, visited: [], applicationId: "app-1" }, TOKEN, CONFIG)).toBe("paid");
+    expect(paymentStatus).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
   });
 
   it.each<ApiErrorKind>(["unavailable", "timeout", "invalid-response", "unknown", "validation", "conflict"])(
@@ -58,34 +72,39 @@ describe("paymentOutcome", () => {
     async (kind) => {
       // Guessing either way is a defect: "paid" shows a confirmation for a payment that may yet fail,
       // and "not paid" invites a second payment for one that succeeded.
-      vi.mocked(getPaymentStatus).mockResolvedValue({ ok: false, error: { kind, message: "no answer" } });
+      vi.mocked(paymentStatus).mockResolvedValue({ ok: false, error: { kind, message: "no answer" } });
 
-      expect(await paymentOutcome(submitted(), CONFIG)).toBe("checking");
+      expect(await paymentOutcome(submitted(), TOKEN, CONFIG)).toBe("checking");
     }
   );
 
-  it("should not ask about a payment when nothing has been submitted from this session", async () => {
-    expect(await paymentOutcome({ answers: {}, visited: [] }, CONFIG)).toBe("no-application");
-    expect(getPaymentStatus).not.toHaveBeenCalled();
+  it("should keep checking without asking when there is no signed-in citizen", async () => {
+    expect(await paymentOutcome(submitted(), undefined, CONFIG)).toBe("checking");
+    expect(paymentStatus).not.toHaveBeenCalled();
+  });
+
+  it("should not ask about a payment when the session holds no draft", async () => {
+    expect(await paymentOutcome({ answers: {}, visited: [] }, TOKEN, CONFIG)).toBe("no-application");
+    expect(paymentStatus).not.toHaveBeenCalled();
   });
 
   it("should never record the payment's status on the journey, so a stale answer cannot be shown", async () => {
     givenStatus("success");
     const state = submitted();
 
-    await paymentOutcome(state, CONFIG);
+    await paymentOutcome(state, TOKEN, CONFIG);
 
     expect(state).toEqual(submitted());
   });
 
   it("should ask the API again on every request rather than answering from a first reply", async () => {
-    givenStatus("pending");
+    givenStatus("started");
     const state = submitted();
-    await paymentOutcome(state, CONFIG);
+    await paymentOutcome(state, TOKEN, CONFIG);
 
     givenStatus("success");
-    expect(await paymentOutcome(state, CONFIG)).toBe("paid");
-    expect(getPaymentStatus).toHaveBeenCalledTimes(2);
+    expect(await paymentOutcome(state, TOKEN, CONFIG)).toBe("paid");
+    expect(paymentStatus).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -110,14 +129,11 @@ describe("recordPaymentCheck", () => {
   });
 });
 
-function givenStatus(status: PaymentStatusValue): void {
-  vi.mocked(getPaymentStatus).mockResolvedValue({
-    ok: true,
-    data: { paymentReference: "RC-1", status, amountPence: 4200, paidAt: status === "success" ? "2026-09-05T10:00:00Z" : null }
-  });
+function givenStatus(state: PaymentState): void {
+  vi.mocked(paymentStatus).mockResolvedValue({ ok: true, data: { state, nextUrl: null, amountPence: 4200 } });
 }
 
-/** A journey whose application has been created and submitted at the API. */
+/** A journey holding a draft id. */
 function submitted(): JourneyState {
-  return { answers: {}, visited: [], applicationId: "app-1", reference: "KBDP2026-000123" };
+  return { answers: {}, visited: [], applicationId: "app-1" };
 }

@@ -3,6 +3,7 @@
  *
  *   yarn mock:api --port 3200
  *   DEED_POLL_API_MOCK_SCENARIO=payment-failure yarn mock:api
+ *   DEED_POLL_API_MOCK_RETURN_URL=http://localhost:3000/payment-return yarn mock:api
  *
  * 3200 by default, clear of the web app (3000), the API (3001) and the conformance fixtures (3100).
  */
@@ -22,7 +23,12 @@ if (requested !== undefined && !isMockScenario(requested)) {
   process.exit(1);
 }
 
-const mock = await startMockApi({ port, scenario: isMockScenario(requested) ? requested : DEFAULT_SCENARIO });
+const mock = await startMockApi({
+  port,
+  scenario: isMockScenario(requested) ? requested : DEFAULT_SCENARIO,
+  // The api's own return URL, which its stand-in card page sends the browser back to with `/{draftId}`.
+  returnUrl: process.env.DEED_POLL_API_MOCK_RETURN_URL
+});
 
 console.log(`mock deed-poll-api listening on ${mock.url} (scenario: ${mock.scenario})`);
 

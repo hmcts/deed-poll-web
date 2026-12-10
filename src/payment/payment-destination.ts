@@ -1,28 +1,29 @@
 /**
- * Which page each payment outcome belongs on.
+ * Which page each payment outcome belongs on, for every page that is not the return route.
  *
- * One table, because every page that states a payment outcome needs the mapping and none of them may
- * disagree: `/payment-return` routes an arriving applicant, and `/pay`, `/payment-failed`,
- * `/payment-pending` and `/confirmation` each serve exactly one outcome and send every other one here.
- * A second copy of the branch is how a confirmation page ends up showing for an unpaid application — or a
- * "your payment was not completed" page for a paid one — after only some of them are updated.
+ * One table, because every page that states a payment outcome needs the mapping and none of them may disagree.
+ * A `Record<PaymentOutcome, …>` rather than a switch, so adding an outcome fails to compile until it has somewhere
+ * to go.
  *
- * A `Record<PaymentOutcome, string>` rather than a switch, so adding an outcome fails to compile until
- * it has somewhere to go.
+ * `paid` and `no-application` go to the draft's own return path rather than to a page: only the return route
+ * submits, and a session that holds a draft id the payment routes answer 404 for may be holding an application
+ * already submitted, whose reference the return route reads back through the submit replay.
+ *
+ * `/payment-unavailable` and `/payment-problem` are not here: they are answers about the api, or about a submit,
+ * never about a payment's state.
  */
 import { CHECK_ANSWERS_PATH } from "@hmcts/deed-poll-journey";
-import { CONFIRMATION_PATH, PAYMENT_FAILED_PATH, PAYMENT_PENDING_PATH } from "./payment-paths.js";
+import { PAYMENT_FAILED_PATH, PAYMENT_PENDING_PATH, paymentReturnPath } from "./payment-paths.js";
 import type { PaymentOutcome } from "./payment-status.js";
 
-const DESTINATIONS: Record<PaymentOutcome, string> = {
-  paid: CONFIRMATION_PATH,
-  "not-paid": PAYMENT_FAILED_PATH,
-  checking: PAYMENT_PENDING_PATH,
-  // Nothing has been submitted from this session, so there is no payment to have an outcome. The
-  // summary either offers Submit or names the question still owed.
-  "no-application": CHECK_ANSWERS_PATH
+const DESTINATIONS: Record<PaymentOutcome, (draftId: string) => string> = {
+  paid: paymentReturnPath,
+  "not-paid": () => PAYMENT_FAILED_PATH,
+  checking: () => PAYMENT_PENDING_PATH,
+  "no-payment": () => CHECK_ANSWERS_PATH,
+  "no-application": paymentReturnPath
 };
 
-export function pageForOutcome(outcome: PaymentOutcome): string {
-  return DESTINATIONS[outcome];
+export function pageForOutcome(outcome: PaymentOutcome, draftId: string): string {
+  return DESTINATIONS[outcome](draftId);
 }

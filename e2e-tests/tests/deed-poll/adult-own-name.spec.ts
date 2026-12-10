@@ -1,11 +1,11 @@
 /**
  * The adult own-name journey, end to end against the mock `deed-poll-api`.
  *
- * Three journeys, which is three tests, per `.claude/rules/e2e-testing.md`: a payment that succeeds
- * immediately, a payment that is still pending when the applicant comes back, and a payment that fails
- * and is then retried. The accessibility assertions are inside the walk rather than in
- * a test of their own, which is what gets them onto the summary, the fee page and the confirmation —
- * pages no standalone accessibility test could reach, because they need answers in the session.
+ * The citizen pays before the application is submitted (`docs/plans/completed/20261210-govuk-pay-cutover.md`): a payment
+ * that succeeds immediately, one that is still pending when the citizen comes back, one that fails and is then
+ * retried, and an api that cannot take a payment. The accessibility assertions are inside the walk rather than in
+ * a test of their own, which is what gets them onto the summary, the payment pages and the confirmation — pages
+ * no standalone accessibility test could reach, because they need a draft in the session.
  *
  * **Serial, and in one file.** The mock's scenario is one variable in one process, so a spec that sets
  * `payment-failure` changes what a concurrently-running spec's payment does. Playwright's
@@ -23,6 +23,9 @@ test.describe.configure({ mode: "serial" });
 /** 20 pages, each with an axe scan, is well past the 30-second default. */
 const JOURNEY_TIMEOUT_MS = 240_000;
 
+/** A reference anywhere in a sentence, where `REFERENCE_PATTERN` is anchored to a whole value. */
+const REFERENCE_PATTERN_ANYWHERE = /KBDP\d{4}-\d+/;
+
 test.describe("Adult own-name deed poll journey", () => {
   test("should take an application from the first question to a paid confirmation", async ({ page }) => {
     test.setTimeout(JOURNEY_TIMEOUT_MS);
@@ -38,6 +41,10 @@ test.describe("Adult own-name deed poll journey", () => {
     await expect(page).toHaveURL("/confirmation");
     expect(await confirmedReference(page)).toMatch(REFERENCE_PATTERN);
 
+    // A reload of the confirmation, or a Back to the return route, neither pays nor submits again.
+    await page.reload();
+    expect(await confirmedReference(page)).toMatch(REFERENCE_PATTERN);
+
     // The journey is CLOSED once the application is filed. A Back, a bookmark or a hand-typed question
     // page cannot reopen the answers to be edited into something the API was never told.
     await page.goto("/ajnewname");
@@ -51,40 +58,41 @@ test.describe("Adult own-name deed poll journey", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Are you changing the name of an adult or a minor?");
   });
 
-  test("should hold an applicant on the checking page while the payment is still pending", async ({ page }) => {
+  test("should hold a citizen on the checking page while the payment is still pending", async ({ page }) => {
     test.setTimeout(JOURNEY_TIMEOUT_MS);
-    // `pending` on the first status check, `success` on the second — the only way to reach the holding
-    // page. Before this test the fixture built for it was referenced nowhere, so the one page of the
-    // payment leg carrying a timed auto-refresh had never been rendered in a browser.
-    await useMockScenario("payment-success");
+    // `started` until the scenario is switched, which is how the test tells the mock the money went through.
+    await useMockScenario("payment-pending");
 
     await walkToCheckAnswers(page);
     await submitFromCheckAnswers(page);
     await payAndReturn(page);
 
     await expect(page).toHaveURL("/payment-pending");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("We are checking your payment");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("We are still checking your payment");
+    await expect(page.getByText("Your application has not been sent yet.")).toBeVisible();
+    await expect(page.getByText("Do not pay again. This usually takes a few minutes.")).toBeVisible();
     await expect(page.getByText("This page will check again automatically.")).toBeVisible();
 
     // The auto-refresh is aborted for the duration of the scan, which otherwise takes longer than the
-    // five seconds the page waits — the page would navigate out from under axe. Installed after arrival
-    // so it does not also block the arrival, which is the same URL.
-    await page.route("**/payment-return", (route) => route.abort());
+    // seconds the page waits — the page would navigate out from under axe. Installed after arrival so it
+    // does not also block the arrival.
+    await page.route("**/payment-return/**", (route) => route.abort());
     await expect(page.locator('meta[http-equiv="refresh"]')).toHaveCount(1);
     // `meta-refresh` is the one WCAG rule this service knowingly fails, and only here — see
     // `docs/conformance.md`, and the reasoning in `pages/(payment)/payment-pending.ts`.
     await expectNoAccessibilityViolations(page, "/payment-pending", ["meta-refresh"]);
-    await page.unroute("**/payment-return");
+    await page.unroute("**/payment-return/**");
 
     // The manual link, because the page must work with the refresh ignored or blocked — which is the
     // whole basis on which the refresh is considered tolerable.
-    await page.getByRole("link", { name: "Check your payment again", exact: true }).click();
+    await useMockScenario("happy-path");
+    await page.getByRole("link", { name: "Check again", exact: true }).click();
 
     await expect(page).toHaveURL("/confirmation");
     expect(await confirmedReference(page)).toMatch(REFERENCE_PATTERN);
   });
 
-  test("should let an applicant whose payment failed pay again on the same application", async ({ page }) => {
+  test("should let a citizen whose payment failed pay again on the same draft", async ({ page }) => {
     test.setTimeout(JOURNEY_TIMEOUT_MS);
     await useMockScenario("payment-failure");
 
@@ -92,24 +100,42 @@ test.describe("Adult own-name deed poll journey", () => {
     await submitFromCheckAnswers(page);
     await payAndReturn(page);
 
-    // The retry page, reached because the API said the payment failed — not because the card page said so.
+    // The retry page, reached because the api said the payment failed — not because the card page said so.
     await expect(page).toHaveURL("/payment-failed");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your payment was not completed");
-    await expect(page.getByText("Your application has been sent and is waiting for payment.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your payment was not taken");
+    await expect(page.getByText("You have not been charged. Your answers are saved.")).toBeVisible();
     await expectNoAccessibilityViolations(page, "/payment-failed");
 
-    // The application already has its reference: the submission stood, only the payment failed. A retry
-    // that allocated a second reference would leave the applicant quoting a number nobody has.
-    const referenceOnRetryPage = await applicationReference(page);
-    expect(referenceOnRetryPage).toMatch(REFERENCE_PATTERN);
+    // Nothing was submitted, so there is no reference to quote yet.
+    await expect(page.getByText(REFERENCE_PATTERN_ANYWHERE)).toHaveCount(0);
 
     await useMockScenario("happy-path");
-    // A `govukButton` with an `href`, so it is an anchor presented as a button — role button, not link.
-    await page.getByRole("button", { name: "Try the payment again", exact: true }).click();
-    await payAndReturn(page);
+    await payAndReturn(page, "Try again");
 
     await expect(page).toHaveURL("/confirmation");
-    expect(await confirmedReference(page)).toBe(referenceOnRetryPage);
+    expect(await confirmedReference(page)).toMatch(REFERENCE_PATTERN);
+  });
+
+  test("should tell a citizen the api cannot take a payment, and that their answers are saved", async ({ page }) => {
+    test.setTimeout(JOURNEY_TIMEOUT_MS);
+    await useMockScenario("happy-path");
+
+    await walkToCheckAnswers(page);
+    // After the walk, and only the start fails: an api that is down altogether cannot read the draft either, and
+    // check your answers says so itself.
+    await useMockScenario("payments-unavailable");
+    await page.getByRole("button", { name: "Submit", exact: true }).click();
+
+    await expect(page).toHaveURL("/payment-unavailable");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sorry, you cannot pay at the moment");
+    await expectNoAccessibilityViolations(page, "/payment-unavailable");
+
+    // No pages route here except a paid draft the api refuses to submit, which the mock cannot be put into, so the
+    // problem page is visited directly. It reads nothing from the session.
+    await page.goto("/payment-problem");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sorry, there is a problem with your application");
+    await expectNoAccessibilityViolations(page, "/payment-problem");
+    await useMockScenario("happy-path");
   });
 });
 
@@ -128,16 +154,6 @@ async function confirmedReference(page: Page): Promise<string> {
   await expect(panel).toBeVisible();
 
   return (await panel.locator("strong").innerText()).trim();
-}
-
-/** The reference the retry page quotes, pulled out of its sentence. */
-async function applicationReference(page: Page): Promise<string> {
-  const sentence = await page.getByText(/^Your application reference is /).innerText();
-
-  return sentence
-    .replace(/^Your application reference is /, "")
-    .replace(/\.$/, "")
-    .trim();
 }
 
 /**

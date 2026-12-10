@@ -10,8 +10,8 @@
  *      `contract.test.ts` then compares the schemas against `openapi.yaml`, which closes the loop:
  *      spec ⇄ schema ⇄ type, with one comparison to maintain instead of three.
  *
- * Keys are snake_case because that is what goes over the wire. Nothing outside this module sees
- * them — `client.ts` maps to camelCase before returning, per the repo naming rules.
+ * Keys are what goes over the wire: snake_case on the draft operations, camelCase on payment and submit.
+ * Nothing outside this module sees them — `client.ts` maps to the domain types before returning.
  *
  * NOT exported from the package's index: the wire shape is an implementation detail of the adapter,
  * which decision 2 of the plan makes the only module allowed to know the API exists.
@@ -74,49 +74,28 @@ const draftRefusalSchema = z.object({
 
 const draftConflictSchema = z.object({
   error: z.string(),
-  code: z.enum(["STALE_REVISION", "TOO_MANY_DRAFTS"])
+  code: z.enum(["STALE_REVISION", "TOO_MANY_DRAFTS", "PAYMENT_ALREADY_USED"])
 });
 
-const applicationSchema = z.object({
-  id: z.string(),
-  status: z.enum(["draft", "submitted", "paid"]),
-  answers: z.record(z.string(), answerValueSchema),
-  citizenship: citizenshipSchema.nullable(),
-  reference: z.string().nullable(),
-  created_at: z.string()
+/** The payment operations' answer. camelCase on the wire, unlike the drafts: the api's own record. */
+const paymentResponseSchema = z.object({
+  amountPence: z.number().int().nullable().optional(),
+  nextUrl: z.string().nullable().optional(),
+  state: z.enum(["not_started", "created", "started", "submitted", "capturable", "success", "failed", "cancelled", "error", "unknown"])
 });
 
-const submittedApplicationSchema = z.object({
-  id: z.string(),
-  reference: z.string().regex(REFERENCE_PATTERN),
-  status: z.enum(["submitted"]),
-  submitted_at: z.string()
+/**
+ * Submit's answer. `reference` is optional because the api's spec says so; `client.ts` refuses a 2xx without
+ * one, since a confirmation with no reference is the one thing worse than an error page.
+ */
+const submitApplicationResponseSchema = z.object({
+  reference: z.string().regex(REFERENCE_PATTERN).optional()
 });
 
-const feeSchema = z.object({
-  code: z.string(),
-  version: z.string(),
-  amount_pence: z.number().int(),
-  description: z.string()
-});
-
-const paymentRequestSchema = z.object({
-  return_url: z.string()
-});
-
-const paymentStatusValueSchema = z.enum(["created", "pending", "success", "failed", "cancelled", "error"]);
-
-const createdPaymentSchema = z.object({
-  payment_reference: z.string(),
-  next_url: z.string(),
-  status: paymentStatusValueSchema
-});
-
-const paymentStatusSchema = z.object({
-  payment_reference: z.string(),
-  status: paymentStatusValueSchema,
-  amount_pence: z.number().int(),
-  paid_at: z.string().nullable()
+/** The api's error body on the payment and submit operations. */
+const apiErrorSchema = z.object({
+  error: z.string().optional(),
+  errors: z.array(z.object({ field: z.string().optional(), message: z.string().optional() })).optional()
 });
 
 const documentSchema = z.object({
@@ -149,38 +128,28 @@ export const WIRE_SCHEMAS = {
   DraftRefusal: draftRefusalSchema,
   DraftConflict: draftConflictSchema,
   Citizenship: citizenshipSchema,
-  Application: applicationSchema,
-  SubmittedApplication: submittedApplicationSchema,
-  Fee: feeSchema,
-  PaymentRequest: paymentRequestSchema,
-  CreatedPayment: createdPaymentSchema,
-  PaymentStatus: paymentStatusSchema,
+  PaymentResponse: paymentResponseSchema,
+  SubmitApplicationResponse: submitApplicationResponseSchema,
+  ApiError: apiErrorSchema,
   Document: documentSchema,
   Problem: problemSchema,
   ValidationProblem: validationProblemSchema
 } as const;
 
 /**
- * Names the spec declares as a shared enum or union rather than as an object schema (`AnswerValue` is the union).
- *
- * `status` on the payment schemas is `$ref: PaymentStatusValue` rather than an inline `enum`, so such a
- * name has no entry in `WIRE_SCHEMAS` — there is no object shape to compare. Listed here so the drift
- * test's "the spec and the code describe the same schemas" check accounts for it explicitly rather than
- * being loosened to ignore whatever it cannot find. The MEMBERS are still compared: every property that
- * `$ref`s this name is checked against the spec's own enum list.
+ * Names the spec declares as a union rather than as an object schema, so with no entry in `WIRE_SCHEMAS`: there is
+ * no object shape to compare. Listed so the drift test's "the spec and the code describe the same schemas" check
+ * accounts for it explicitly rather than being loosened to ignore whatever it cannot find.
  */
-export const WIRE_ENUM_SCHEMAS: readonly string[] = ["PaymentStatusValue", "AnswerValue"];
+export const WIRE_ENUM_SCHEMAS: readonly string[] = ["AnswerValue"];
 
 export type WireCitizenship = z.infer<typeof citizenshipSchema>;
 export type WireDraft = z.infer<typeof draftSchema>;
 export type WireDraftSummary = z.infer<typeof draftSummarySchema>;
 export type WireCreateDraftRequest = z.infer<typeof createDraftRequestSchema>;
 export type WireSaveDraftRequest = z.infer<typeof saveDraftRequestSchema>;
-export type WireApplication = z.infer<typeof applicationSchema>;
-export type WireSubmittedApplication = z.infer<typeof submittedApplicationSchema>;
-export type WireFee = z.infer<typeof feeSchema>;
-export type WireCreatedPayment = z.infer<typeof createdPaymentSchema>;
-export type WirePaymentStatus = z.infer<typeof paymentStatusSchema>;
+export type WirePaymentResponse = z.infer<typeof paymentResponseSchema>;
+export type WirePaymentState = WirePaymentResponse["state"];
+export type WireSubmitApplicationResponse = z.infer<typeof submitApplicationResponseSchema>;
 export type WireDocument = z.infer<typeof documentSchema>;
 export type WireValidationProblem = z.infer<typeof validationProblemSchema>;
-export type WirePaymentStatusValue = z.infer<typeof paymentStatusValueSchema>;

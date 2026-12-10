@@ -12,14 +12,12 @@ import { type RunningMockApi, startMockApi } from "../mock/server.js";
 import {
   type ApiConfig,
   createDraft,
-  createPayment,
   deleteDraft,
-  getApplication,
   getDraft,
-  getFee,
-  getPaymentStatus,
   listDrafts,
+  paymentStatus,
   saveDraft,
+  startPayment,
   submitApplication,
   uploadDocument
 } from "./client.js";
@@ -30,6 +28,9 @@ const DRAFT = {
 };
 
 const CITIZEN = "mock-citizen-ada";
+
+/** The one operation that carries no citizen bearer, for the tests about the service's own credential. */
+const FILE = { name: "deed.pdf", mimeType: "application/pdf", bytes: new Uint8Array([1, 2, 3]) };
 
 let mock: RunningMockApi;
 let config: ApiConfig;
@@ -163,162 +164,145 @@ describe("the draft operations", () => {
   });
 });
 
-describe("getApplication", () => {
-  it("should report the reference and status of a submitted application", async () => {
-    const id = await submittedId();
+describe("startPayment", () => {
+  it("should return somewhere to send the browser, carrying no amount or state in the URL", async () => {
+    const id = await draftId();
 
-    const result = await getApplication(id, config);
+    const result = await startPayment(id, CITIZEN, config);
 
-    expect(result).toMatchObject({ ok: true, data: { id, status: "submitted", reference: expect.stringMatching(/^KBDP/) } });
+    expect(result).toMatchObject({ ok: true, data: { state: "created", amountPence: expect.any(Number) } });
+    if (!result.ok) return;
+    expect(result.data.nextUrl).toMatch(/^http:\/\/localhost:\d+\/__mock\/pay\//);
+    expect(result.data.nextUrl).not.toMatch(/amount|status|state|paid/);
   });
 
-  it("should report not-found for an unknown id", async () => {
-    const result = await getApplication("00000000-0000-0000-0000-000000000000", config);
+  it("should resume the payment in progress rather than start a second", async () => {
+    mock.setScenario("payment-pending");
+    const id = await draftId();
+    const first = await startPayment(id, CITIZEN, config);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe("not-found");
-    expect(result.error.status).toBe(404);
+    const again = await startPayment(id, CITIZEN, config);
+
+    expect(first.ok).toBe(true);
+    expect(again.ok).toBe(true);
+    if (!first.ok || !again.ok) return;
+    expect(first.data.nextUrl).toEqual(expect.any(String));
+    expect(again.data).toEqual({ ...first.data, state: "started" });
+  });
+
+  it("should answer success with no nextUrl once paid", async () => {
+    const id = await paidId();
+
+    const result = await startPayment(id, CITIZEN, config);
+
+    expect(result).toMatchObject({ ok: true, data: { state: "success", nextUrl: null } });
+  });
+
+  it("should report not-found for another citizen's draft", async () => {
+    const id = await draftId();
+
+    const result = await startPayment(id, "mock-citizen-grace", config);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: "not-found", status: 404 } });
+  });
+});
+
+describe("paymentStatus", () => {
+  it("should report not_started, not not-found, for a draft with no payment", async () => {
+    const id = await draftId();
+
+    const result = await paymentStatus(id, CITIZEN, config);
+
+    expect(result).toEqual({ ok: true, data: { state: "not_started", nextUrl: null, amountPence: null } });
+  });
+
+  it("should report started before success when the payment is not resolved on return", async () => {
+    mock.setScenario("payment-success");
+    const id = await draftId();
+    await startPayment(id, CITIZEN, config);
+
+    const first = await paymentStatus(id, CITIZEN, config);
+    const second = await paymentStatus(id, CITIZEN, config);
+    const third = await paymentStatus(id, CITIZEN, config);
+
+    expect(first).toMatchObject({ ok: true, data: { state: "started", nextUrl: expect.any(String) } });
+    expect(second.ok && second.data.state).toBe("started");
+    expect(third).toMatchObject({ ok: true, data: { state: "success", nextUrl: null } });
+  });
+
+  it("should report failed when the payment fails", async () => {
+    mock.setScenario("payment-failure");
+    const id = await draftId();
+    await startPayment(id, CITIZEN, config);
+
+    const result = await paymentStatus(id, CITIZEN, config);
+
+    expect(result).toMatchObject({ ok: true, data: { state: "failed", nextUrl: null } });
+  });
+
+  it("should report not-found once the draft is submitted", async () => {
+    const id = await submittedId();
+
+    const result = await paymentStatus(id, CITIZEN, config);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: "not-found" } });
   });
 });
 
 describe("submitApplication", () => {
   it("should return a KBDP reference in the format the service prints on correspondence", async () => {
-    const id = await draftId();
+    const id = await paidId();
 
-    const result = await submitApplication(id, config);
+    const result = await submitApplication(id, CITIZEN, config);
 
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.reference).toMatch(/^KBDP\d{4}-\d+$/);
-    expect(result.data.status).toBe("submitted");
-    expect(result.data.submittedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(result).toEqual({ ok: true, data: { reference: expect.stringMatching(/^KBDP\d{4}-\d+$/) } });
   });
 
-  it("should report a conflict rather than allocating a second reference when submitted twice", async () => {
-    const id = await draftId();
-    const first = await submitApplication(id, config);
+  it("should answer the same reference on a replay rather than allocating a second", async () => {
+    const id = await paidId();
+    const first = await submitApplication(id, CITIZEN, config);
 
-    const second = await submitApplication(id, config);
+    const replay = await submitApplication(id, CITIZEN, config);
 
     expect(first.ok).toBe(true);
-    expect(second.ok).toBe(false);
-    if (second.ok) return;
-    expect(second.error.kind).toBe("conflict");
+    expect(replay).toEqual(first);
+  });
 
-    // The first reference must still stand: it is quoted in correspondence, so it cannot be reissued.
-    const readBack = await getApplication(id, config);
-    expect(readBack.ok && readBack.data.reference).toBe(first.ok ? first.data.reference : null);
+  it("should report payment-required, not unknown, for a 402", async () => {
+    const id = await draftId();
+
+    const result = await submitApplication(id, CITIZEN, config);
+
+    expect(result).toEqual({ ok: false, error: { kind: "payment-required", status: 402, message: "We could not find a payment for this application." } });
   });
 
   it("should report the API's field errors when the fixture rejects the submission", async () => {
-    const id = await draftId();
+    const id = await paidId();
     mock.setScenario("validation-rejection");
 
-    const result = await submitApplication(id, config);
+    const result = await submitApplication(id, CITIZEN, config);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe("validation");
-    expect(result.error.fieldErrors).toEqual([{ field: "ajnewname_text_1", message: "Enter the name you want to change to" }]);
-  });
-});
-
-describe("getFee", () => {
-  it("should return the fee the API resolved, in pence", async () => {
-    const id = await draftId();
-
-    const result = await getFee(id, config);
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.amountPence).toBeTypeOf("number");
-    expect(Number.isInteger(result.data.amountPence)).toBe(true);
-    expect(result.data.code).toBeTypeOf("string");
-    expect(result.data.version).toBeTypeOf("string");
-  });
-});
-
-describe("createPayment", () => {
-  it("should return somewhere to send the browser, carrying no amount or status in the URL", async () => {
-    const id = await submittedId();
-
-    const result = await createPayment(id, "http://localhost:3000/payment-return", config);
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.nextUrl).toMatch(/^http:\/\/localhost:\d+\/__mock\/pay\//);
-    expect(result.data.nextUrl).not.toMatch(/amount|status|paid/);
-    expect(result.data.paymentReference).toMatch(/./);
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: "validation", status: 400, fieldErrors: [{ field: "ajnewname_text_1", message: "Enter the name you want to change to" }] }
+    });
   });
 
-  it("should reuse the payment reference on a retry so no second service request is created", async () => {
-    const id = await submittedId();
-    const first = await createPayment(id, "http://localhost:3000/payment-return", config);
+  it.each(["STALE_REVISION", "PAYMENT_ALREADY_USED"] as const)("should report a 409 %s as a conflict carrying its code", async (code) => {
+    const conflicted = await listen(
+      createServer((_req, res) => {
+        res.writeHead(409, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "Conflict", code }));
+      })
+    );
 
-    const retry = await createPayment(id, "http://localhost:3000/payment-return", config);
+    try {
+      const result = await submitApplication("abc", CITIZEN, { baseUrl: conflicted.url, timeoutMs: 2000 });
 
-    expect(first.ok && retry.ok).toBe(true);
-    expect(retry.ok && retry.data.paymentReference).toBe(first.ok ? first.data.paymentReference : null);
-  });
-
-  it("should report a conflict when the application has not been submitted", async () => {
-    const id = await draftId();
-
-    const result = await createPayment(id, "http://localhost:3000/payment-return", config);
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe("conflict");
-  });
-});
-
-describe("getPaymentStatus", () => {
-  it("should report success once the payment has succeeded", async () => {
-    const id = await paidId();
-
-    const result = await getPaymentStatus(id, config);
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.status).toBe("success");
-    expect(result.data.paidAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-  });
-
-  it("should report pending before success when the payment is not resolved on return", async () => {
-    mock.setScenario("payment-success");
-    const id = await paidId();
-
-    const first = await getPaymentStatus(id, config);
-    const second = await getPaymentStatus(id, config);
-    const third = await getPaymentStatus(id, config);
-
-    expect(first.ok && first.data.status).toBe("pending");
-    expect(first.ok && first.data.paidAt).toBeNull();
-    expect(second.ok && second.data.status).toBe("pending");
-    expect(third.ok && third.data.status).toBe("success");
-  });
-
-  it("should report failure without paying when the payment fails", async () => {
-    mock.setScenario("payment-failure");
-    const id = await paidId();
-
-    const result = await getPaymentStatus(id, config);
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.status).toBe("failed");
-    expect(result.data.paidAt).toBeNull();
-  });
-
-  it("should report not-found when the applicant never reached the card page", async () => {
-    const id = await submittedId();
-
-    const result = await getPaymentStatus(id, config);
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.kind).toBe("not-found");
+      expect(result).toEqual({ ok: false, error: { kind: "conflict", status: 409, message: "Conflict", code } });
+    } finally {
+      await conflicted.close();
+    }
   });
 });
 
@@ -350,7 +334,7 @@ describe("when the API is unavailable", () => {
 
   it("should report unavailable when the connection is refused", async () => {
     // Port 1 is privileged and nothing is listening: a refused connection rather than a status code.
-    const result = await getFee("any-id", { baseUrl: "http://localhost:1", timeoutMs: 2000 });
+    const result = await paymentStatus("any-id", CITIZEN, { baseUrl: "http://localhost:1", timeoutMs: 2000 });
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -362,7 +346,7 @@ describe("when the API is unavailable", () => {
     const silent = await listen(createServer(() => {}));
 
     try {
-      const result = await getFee("any-id", { baseUrl: silent.url, timeoutMs: 50 });
+      const result = await paymentStatus("any-id", CITIZEN, { baseUrl: silent.url, timeoutMs: 50 });
 
       expect(result.ok).toBe(false);
       if (result.ok) return;
@@ -375,17 +359,17 @@ describe("when the API is unavailable", () => {
 
 describe("when the API answers 2xx with a body that breaks the contract", () => {
   it("should report invalid-response rather than passing the body on", async () => {
-    // The failure this prevents: `reference` absent from a 200, reaching a confirmation panel as the
-    // string "undefined". A missing field is a contract breach, so it fails at the call.
+    // The failure this prevents: `reference` absent from a 201, reaching a confirmation panel as the
+    // string "undefined". The spec requires nothing of the schema, but a success without one fails at the call.
     const liar = await listen(
       createServer((_req, res) => {
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ id: "abc", status: "submitted", submitted_at: new Date().toISOString() }));
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end(JSON.stringify({}));
       })
     );
 
     try {
-      const result = await submitApplication("abc", { baseUrl: liar.url, timeoutMs: 2000 });
+      const result = await submitApplication("abc", CITIZEN, { baseUrl: liar.url, timeoutMs: 2000 });
 
       expect(result.ok).toBe(false);
       if (result.ok) return;
@@ -400,18 +384,35 @@ describe("when the API answers 2xx with a body that breaks the contract", () => 
     const wrongFormat = await listen(
       createServer((_req, res) => {
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ id: "abc", reference: "DP-2026-1", status: "submitted", submitted_at: new Date().toISOString() }));
+        res.end(JSON.stringify({ reference: "DP-2026-1" }));
       })
     );
 
     try {
-      const result = await submitApplication("abc", { baseUrl: wrongFormat.url, timeoutMs: 2000 });
+      const result = await submitApplication("abc", CITIZEN, { baseUrl: wrongFormat.url, timeoutMs: 2000 });
 
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.error.kind).toBe("invalid-response");
     } finally {
       await wrongFormat.close();
+    }
+  });
+
+  it("should report invalid-response for a payment state the contract does not name", async () => {
+    const unknownState = await listen(
+      createServer((_req, res) => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ state: "refunded" }));
+      })
+    );
+
+    try {
+      const result = await paymentStatus("abc", CITIZEN, { baseUrl: unknownState.url, timeoutMs: 2000 });
+
+      expect(result).toMatchObject({ ok: false, error: { kind: "invalid-response" } });
+    } finally {
+      await unknownState.close();
     }
   });
 
@@ -424,7 +425,7 @@ describe("when the API answers 2xx with a body that breaks the contract", () => 
     );
 
     try {
-      const result = await getFee("abc", { baseUrl: html.url, timeoutMs: 2000 });
+      const result = await paymentStatus("abc", CITIZEN, { baseUrl: html.url, timeoutMs: 2000 });
 
       expect(result.ok).toBe(false);
       if (result.ok) return;
@@ -447,17 +448,15 @@ describe("the ServiceAuthorization header", () => {
       const secured: ApiConfig = { baseUrl: recorder.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) };
 
       await createDraft(DRAFT, CITIZEN, secured);
-      await getApplication("a-1", secured);
-      await submitApplication("a-1", secured);
-      await getFee("a-1", secured);
-      await createPayment("a-1", "http://localhost:3000/payment-return", secured);
-      await getPaymentStatus("a-1", secured);
-      await uploadDocument("a-1", { name: "deed.pdf", mimeType: "application/pdf", bytes: new Uint8Array([1, 2, 3]) }, secured);
+      await startPayment("a-1", CITIZEN, secured);
+      await paymentStatus("a-1", CITIZEN, secured);
+      await submitApplication("a-1", CITIZEN, secured);
+      await uploadDocument("a-1", FILE, secured);
 
-      expect(seen).toHaveLength(7);
+      expect(seen).toHaveLength(5);
       // Unprefixed. openapi.yaml declares an apiKey header, every other CFT caller sends the bare
-      // token, and a helpfully-added `Bearer ` would earn a 401 on all seven.
-      expect(seen).toEqual(Array(7).fill(TOKEN));
+      // token, and a helpfully-added `Bearer ` would earn a 401 on all of them.
+      expect(seen).toEqual(Array(5).fill(TOKEN));
     } finally {
       await recorder.close();
     }
@@ -468,7 +467,7 @@ describe("the ServiceAuthorization header", () => {
     const recorder = await listen(recording(seen));
 
     try {
-      await getFee("a-1", { baseUrl: recorder.url, timeoutMs: 2000 });
+      await uploadDocument("a-1", FILE, { baseUrl: recorder.url, timeoutMs: 2000 });
 
       expect(seen).toEqual([undefined]);
     } finally {
@@ -482,7 +481,11 @@ describe("the ServiceAuthorization header", () => {
     const failure = { kind: "auth" as const, message: "service-auth-provider-api refused a lease for deed_poll_web (403)" };
 
     try {
-      const result = await getFee("a-1", { baseUrl: recorder.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: false, error: failure }) });
+      const result = await uploadDocument("a-1", FILE, {
+        baseUrl: recorder.url,
+        timeoutMs: 2000,
+        getServiceToken: async () => ({ ok: false, error: failure })
+      });
 
       // Sending it unauthenticated instead would earn a 401 that reads as the API rejecting the
       // applicant, and lose the fact that this service never had a token.
@@ -503,11 +506,15 @@ describe("the ServiceAuthorization header", () => {
       );
 
       try {
-        const result = await getFee("a-1", { baseUrl: rejecting.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
+        const result = await uploadDocument("a-1", FILE, {
+          baseUrl: rejecting.url,
+          timeoutMs: 2000,
+          getServiceToken: async () => ({ ok: true, token: TOKEN })
+        });
 
         expect(result.ok).toBe(false);
         if (result.ok) return;
-        // The citizen is anonymous and presents no credential, so neither status can be about them.
+        // The call presents no citizen credential, so neither status can be about a citizen.
         expect(result.error.kind).toBe("auth");
         expect(result.error.status).toBe(status);
       } finally {
@@ -527,7 +534,7 @@ describe("the ServiceAuthorization header", () => {
     );
 
     try {
-      const result = await getFee("a-1", { baseUrl: refusing.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
+      const result = await uploadDocument("a-1", FILE, { baseUrl: refusing.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
 
       expect(result).toEqual({ ok: false, error: { kind: "auth", status, message: `deed-poll-api answered ${status}` } });
     } finally {
@@ -544,7 +551,7 @@ describe("the ServiceAuthorization header", () => {
     );
 
     try {
-      const result = await getFee("a-1", { baseUrl: rejecting.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
+      const result = await uploadDocument("a-1", FILE, { baseUrl: rejecting.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
 
       // An error is logged and a log is retained. The token must not travel with it.
       expect(JSON.stringify(result)).not.toContain(TOKEN);
@@ -555,7 +562,7 @@ describe("the ServiceAuthorization header", () => {
 });
 
 describe("the citizen's bearer", () => {
-  it("should be sent on a draft operation and on nothing else", async () => {
+  it("should be sent on every citizen operation and not on the upload", async () => {
     const seen: (string | undefined)[] = [];
     const recorder = await listen(
       createServer((req, res) => {
@@ -569,9 +576,12 @@ describe("the citizen's bearer", () => {
       const unauthenticated: ApiConfig = { baseUrl: recorder.url, timeoutMs: 2000 };
 
       await getDraft("d-1", "citizen-token", unauthenticated);
-      await getFee("a-1", unauthenticated);
+      await startPayment("d-1", "citizen-token", unauthenticated);
+      await paymentStatus("d-1", "citizen-token", unauthenticated);
+      await submitApplication("d-1", "citizen-token", unauthenticated);
+      await uploadDocument("a-1", FILE, unauthenticated);
 
-      expect(seen).toEqual(["Bearer citizen-token", undefined]);
+      expect(seen).toEqual([...Array(4).fill("Bearer citizen-token"), undefined]);
     } finally {
       await recorder.close();
     }
@@ -603,19 +613,20 @@ async function draftId(): Promise<string> {
   return created.data.id;
 }
 
-async function submittedId(): Promise<string> {
+/** A draft whose payment the happy path has reported `success`. */
+async function paidId(): Promise<string> {
   const id = await draftId();
-  const submitted = await submitApplication(id, config);
-  if (!submitted.ok) throw new Error(`application was not submitted: ${submitted.error.message}`);
+  const payment = await startPayment(id, CITIZEN, config);
+  if (!payment.ok) throw new Error(`payment was not started: ${payment.error.message}`);
+  await paymentStatus(id, CITIZEN, config);
 
   return id;
 }
 
-/** A submitted application with a payment started, ready to be asked about. */
-async function paidId(): Promise<string> {
-  const id = await submittedId();
-  const payment = await createPayment(id, "http://localhost:3000/payment-return", config);
-  if (!payment.ok) throw new Error(`payment was not started: ${payment.error.message}`);
+async function submittedId(): Promise<string> {
+  const id = await paidId();
+  const submitted = await submitApplication(id, CITIZEN, config);
+  if (!submitted.ok) throw new Error(`application was not submitted: ${submitted.error.message}`);
 
   return id;
 }

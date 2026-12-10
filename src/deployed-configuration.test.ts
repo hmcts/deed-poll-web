@@ -89,9 +89,9 @@ describe("assertDeployedConfiguration", () => {
   });
 
   it("should not mention PAYMENT_REDIRECT_ORIGINS, which cannot be a startup gate yet", () => {
-    // Plan decision 11 wants absent origins to fail startup. They cannot: the real GOV.UK Pay origins are
-    // external item 12 and are still owed, so gating on them would refuse to boot the whole service to
-    // protect a payment leg that cannot work. `payment-origins.ts` refuses every hand-over instead.
+    // Plan 01 decision 11 wants absent origins to fail startup. They cannot: production deliberately sets none
+    // until a live GOV.UK Pay key exists, so gating on them would refuse to boot the whole service to protect a
+    // payment leg that cannot work. `payment-origins.ts` refuses every hand-over instead.
     expect(messageFrom({ NODE_ENV: "production" })).not.toContain("PAYMENT_REDIRECT_ORIGINS");
   });
 

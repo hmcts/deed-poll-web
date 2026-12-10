@@ -36,8 +36,16 @@ measured.
    listed); `/`, the eligibility check, the footer pages, cookies and the sign-in and sign-out pages are public.
    A session ends after 24 idle minutes, 8 hours, or when the access token expires, and ending it here ends it at
    IDAM too. There is no token refresh.
-4. **`deed-poll-api` owns Fees & Pay.** This app redirects to `next_url` and asks the API for status on
-   return. No Fees & Pay or GOV.UK Pay credentials, no fee code or amount anywhere in this repo. This
+4. **`deed-poll-api` owns GOV.UK Pay, and the citizen pays before the application is submitted** (plan
+   `docs/plans/completed/20261210-govuk-pay-cutover.md`). Check your answers starts a payment
+   (`POST /citizen/applications/{id}/payment`) and redirects to the `nextUrl` it answers, after
+   `approvePaymentRedirect` checks its origin against `PAYMENT_REDIRECT_ORIGINS`. GOV.UK Pay shows the amount and
+   sends the citizen back to `/payment-return/{draftId}`, a return URL the api configures. That route reads the
+   payment and, only when it is `success`, submits (`POST /citizen/applications/{id}/submit`) and shows the
+   reference on `/confirmation`. Failed, pending, unavailable and problem outcomes have their own pages. The id
+   in the return path is only a lookup key: the session's draft id wins, and without one only the api's
+   owner-scoped read may set it. There is no fee page and no payment binding cookie. No GOV.UK Pay or Fees & Pay
+   credentials, no fee code or amount anywhere in this repo. This
    says nothing about authenticating this app **to** `deed-poll-api`, which `openapi.yaml` requires and
    `docs/external-dependencies.md` tracks as outstanding — a different credential, and not optional.
 5. **Journey pages are data plus copy**, not hand-written controllers — see
@@ -95,10 +103,10 @@ deed-poll-web/
 ├── src/                        # The deed-poll service (Express 5.x + Nunjucks)
 │   ├── api/                    # deed-poll-api configuration (base URL, timeout)
 │   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
-│   ├── payment/                # Fee, payment hand-over, status and destination
+│   ├── payment/                # Payment start, hand-over, return, status and destination
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
 │   ├── security/               # CSRF, session, rate limit, multipart parsing
-│   ├── submission/             # Create + submit the application, double-submit latch
+│   ├── submission/             # Submit the paid application, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite
 │   └── pages/                  # Routes (simple-router). (journey)/ (payment)/ (errors)/ (components)/
 ├── config/                     # `config` package layers — default, production, env-var mapping
@@ -176,9 +184,12 @@ Claude must follow these instructions strictly when contributing code. Rules and
 Follow these strict naming conventions throughout the project:
 
 ### 1. The `deed-poll-api` wire format
-- **Wire fields are snake_case**, because that is what `libs/deed-poll-api-client/openapi.yaml` specifies:
-  `ccd_case_number`, `next_url`, `created_at`
-- The snake_case shape stays behind the adapter. `wire.ts` is deliberately not exported from the package
+- **Wire fields follow `libs/deed-poll-api-client/openapi.yaml`, operation by operation**, and the client
+  renames nothing. The draft operations (`/citizen/applications`, `/citizen/applications/{id}`) and
+  `/applications/{id}/documents` are snake_case: `created_at`, `updated_at`, `mime_type`. The payment and submit
+  operations (`/citizen/applications/{id}/payment`, `/citizen/applications/{id}/submit`) are camelCase, because
+  that is what the api publishes: `nextUrl`, `amountPence`, `state`, `reference`
+- The wire shape stays behind the adapter. `wire.ts` is deliberately not exported from the package
   index, so nothing above `libs/deed-poll-api-client/src/api/client.ts` sees it — everything else uses the
   camelCase domain types
 

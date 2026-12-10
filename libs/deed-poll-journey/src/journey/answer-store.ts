@@ -275,6 +275,15 @@ export interface JourneyState {
    */
   paymentChecks?: number;
   /**
+   * Which draft this session last sent to GOV.UK Pay's card page, and when (unix seconds).
+   *
+   * The one piece of evidence that a citizen is mid-payment. A timed-out session may skip IDAM's end-session on its
+   * return from Pay only for this draft and only within Pay's window from `at`; any page save opens a draft, so the
+   * draft id alone proves nothing, and a draft replaced since must not inherit it (`src/auth/session-lifetime.ts` in
+   * the app).
+   */
+  paymentHandedOver?: { applicationId: string; at: number };
+  /**
    * Files held per `multiupload` field. Metadata only — see `HeldFile` in `./uploads.ts`.
    *
    * Not part of `answers` because uploads accumulate across requests rather than being replaced by

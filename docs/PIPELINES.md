@@ -210,9 +210,10 @@ Outside this repo:
    `S2S_MICROSERVICE: deed_poll_web` is inert until
    [`service-auth-provider-app#1140`](https://github.com/hmcts/service-auth-provider-app/pull/1140) merges —
    until then leasing fails and every API call answers `auth`.
-8. **`PAYMENT_REDIRECT_ORIGINS` is set nowhere**, so a deployed pod permits no payment hand-over at all. The
-   origins are owed by the Fees & Pay team; see item 12 of `docs/external-dependencies.md` for why this is a
-   payment-only failure rather than a startup one.
+8. **`PAYMENT_REDIRECT_ORIGINS` is set in AAT and preview only**, to GOV.UK Pay's
+   `https://card.payments.service.gov.uk` (2026-12-10), so a production pod permits no payment hand-over at
+   all. See "The card page origin" in `docs/external-dependencies.md`, and its note on why this is a payment-only failure
+   rather than a startup one.
 
 ## No `Jenkinsfile_nightly`
 

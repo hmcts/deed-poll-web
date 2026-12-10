@@ -13,6 +13,7 @@ import { readIdamSettings } from "../../auth/idam-settings.js";
 import { safeReturnTo } from "../../auth/return-to.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { resumeSavedApplication } from "../../journey/resume.js";
+import { PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
 
 const CITIZEN_ROLE = "citizen";
 
@@ -81,7 +82,11 @@ export const GET = async (req: Request, res: Response) => {
 
   // The saved application is opened whatever the citizen was heading for, so a page they reach later reads it rather
   // than starting a second draft. Only a citizen who was just starting is moved to it; a specific page wins.
-  const resumed = await resumeSavedApplication(req, citizen.accessToken);
+  // **Except a payment return**, which names the draft that was paid for: opening the newest draft instead would put
+  // a different id on the session, and the return route would follow the session's id and leave the paid one
+  // unsubmitted. The return route reads the path's draft itself, under the api's owner-scoped answer.
+  const isPaymentReturn = returnTo === PAYMENT_RETURN_PATH || returnTo.startsWith(`${PAYMENT_RETURN_PATH}/`);
+  const resumed = isPaymentReturn ? undefined : await resumeSavedApplication(req, citizen.accessToken);
   const wasStarting = returnTo === "/" || returnTo === JOURNEY_START_PATH;
   res.redirect(wasStarting && resumed ? resumed : returnTo);
 };

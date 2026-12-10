@@ -89,7 +89,19 @@ describe("requireCitizen", () => {
   });
 
   it("should gate every page of the journey, payment included", () => {
-    const gated = [...PAGES.map((page) => page.path), "/check-answers", "/pay", "/payment-return", "/confirmation", "/start-again"];
+    const gated = [
+      ...PAGES.map((page) => page.path),
+      "/check-answers",
+      "/pay",
+      "/payment-return",
+      "/payment-return/app-1",
+      "/payment-pending",
+      "/payment-failed",
+      "/payment-unavailable",
+      "/payment-problem",
+      "/confirmation",
+      "/start-again"
+    ];
 
     for (const journeyPath of gated) {
       expect(isPublicPath(journeyPath), `${journeyPath} is public`).toBe(false);

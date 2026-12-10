@@ -10,12 +10,13 @@
  * domain. Chrome checks `form-action` against every hop of a form navigation's redirect chain — including
  * a redirect the SERVER chose — so a CSP of `form-action 'self'` blocks the hand-over with no server-side
  * trace at all: the applicant presses "Continue to payment", the browser logs a console error nobody is
- * reading, and the fee page re-renders as if the button did nothing. An e2e test in a real browser is the
+ * reading, and check your answers re-renders as if the button did nothing. An e2e test in a real browser is the
  * only thing that catches it, which is why this exists at the same time as one.
  *
- * The card page's origin is not this app's to know — `deed-poll-api` owns Fees & Pay (plan 01 decision 4)
- * and decides `next_url` — so it is configuration. A real environment sets `PAYMENT_REDIRECT_ORIGINS` to
- * GOV.UK Pay's origin; that is item 12 in `docs/external-dependencies.md` and is still owed.
+ * The card page's origin is not this app's to decide — `deed-poll-api` owns GOV.UK Pay and answers `nextUrl` —
+ * so it is configuration. AAT and preview set `PAYMENT_REDIRECT_ORIGINS` to GOV.UK Pay's
+ * `https://card.payments.service.gov.uk`; production sets none until a live key exists ("The card page origin" in
+ * `docs/external-dependencies.md`).
  *
  * **Outside production only**, an absent value falls back to the API's own origin, which is where the mock
  * serves its stand-in card page from — so `yarn dev` and the e2e suite need no configuring. In a deployed
@@ -66,11 +67,10 @@ export function paymentRedirectOrigins(): string[] {
     // `approvePaymentRedirect` refuses every destination, so payment fails safely and loudly instead of
     // being handed to whatever origin the API happens to return.
     //
-    // NOT a startup failure, and that is deliberate rather than an oversight: the real GOV.UK Pay origins
-    // are item 12 of `docs/external-dependencies.md`, owned per environment by the Fees & Pay team, and
-    // nobody has supplied them. Refusing to boot without them would take the whole service down to
-    // protect a payment leg that cannot work yet. Make this throw once they are charted.
-    console.error(`${ORIGINS_ENV} is not set. No payment hand-over will be permitted — see item 12 in docs/external-dependencies.md.`);
+    // NOT a startup failure, and that is deliberate rather than an oversight: production sets no origin until
+    // a live GOV.UK Pay key exists, and refusing to boot without one would take the whole service down to
+    // protect a payment leg that cannot work yet. Make this throw once production charts it.
+    console.error(`${ORIGINS_ENV} is not set. No payment hand-over will be permitted — see "The card page origin" in docs/external-dependencies.md.`);
 
     return [];
   }

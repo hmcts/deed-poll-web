@@ -32,7 +32,7 @@ export async function useMockScenario(scenario: MockScenario): Promise<void> {
 }
 
 /** The scenarios `MOCK_SCENARIOS` offers. Only the ones these specs use are named. */
-export type MockScenario = "happy-path" | "payment-success" | "payment-failure";
+export type MockScenario = "happy-path" | "payment-failure" | "payment-pending" | "payments-unavailable";
 
 /**
  * Forget every application the mock holds, which is what an expired or deleted draft looks like to a citizen whose

@@ -1,0 +1,22 @@
+{#
+  The contact details are `serviceConfig`'s, from the locale the layout already has — the same values the contact
+  page shows, so the two cannot drift.
+#}
+{% extends "layouts/default.njk" %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ body }}</p>
+
+  <p class="govuk-body">
+    <a href="{{ serviceConfig.contactFormUrl }}" class="govuk-link">{{ sendMessage }}</a>
+  </p>
+
+  <h2 class="govuk-heading-m">{{ telephone }}</h2>
+  <p class="govuk-body">{{ serviceConfig.contactPhone }}</p>
+  <p class="govuk-body">{{ serviceConfig.openingHours }}</p>
+  <p class="govuk-body">
+    <a href="{{ common.callChargesLink }}" class="govuk-link">{{ common.findOutAboutCallCharges }}</a>
+  </p>
+{% endblock %}

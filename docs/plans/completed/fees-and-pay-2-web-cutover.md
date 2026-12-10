@@ -1,3 +1,5 @@
+> **Superseded** by [`../20261210-govuk-pay-cutover.md`](../20261210-govuk-pay-cutover.md) (2026-12-10): payments now go to GOV.UK Pay directly from `deed-poll-api`, the citizen is signed in, and the citizen pays before the application is submitted. Kept for its history only.
+
 # Fees & Pay 2 — cut the citizen web journey over to the real API
 
 ## Overview

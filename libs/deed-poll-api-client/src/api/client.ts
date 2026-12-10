@@ -2,13 +2,13 @@
  * The only module in this repo that knows `deed-poll-api` exists.
  *
  * Plain functions over `fetch`, per docs/plans/01-walking-skeleton.md decision 2. Everything above
- * this line deals in journey answers, a fee to display and a payment status; nothing above it sees a
- * URL, an HTTP status or a snake_case key. When the API's shape changes, this file changes.
+ * this line deals in journey answers, a payment's state and a reference; nothing above it sees an
+ * HTTP status or a wire key. When the API's shape changes, this file changes.
  *
  * NOTHING HERE THROWS ON A FAILED CALL. Every function returns `ApiResult`, a discriminated union the
  * caller branches on, because the interesting failures are ordinary journey states rather than
  * exceptions: a rejected submission is a page with an error summary, an unreachable API is a "try
- * again shortly" page, a 404 on payment status is an applicant who never reached the card page. Only
+ * again shortly" page, a 402 on submit is a payment that has not been taken. Only
  * a programming error (a bad base URL) throws, and that is what the error-handling middleware is for
  * — try/catch in every route is exactly what this shape exists to avoid.
  *
@@ -16,21 +16,10 @@
  * the no-PII-in-logs rule has no exception for debugging an integration.
  */
 import { z } from "zod";
-import {
-  WIRE_SCHEMAS,
-  type WireApplication,
-  type WireCreatedPayment,
-  type WireDocument,
-  type WireDraft,
-  type WireDraftSummary,
-  type WireFee,
-  type WirePaymentStatus,
-  type WirePaymentStatusValue,
-  type WireSubmittedApplication
-} from "./wire.js";
+import { WIRE_SCHEMAS, type WireDocument, type WireDraft, type WireDraftSummary, type WirePaymentResponse, type WirePaymentState } from "./wire.js";
 
 /**
- * Ten seconds. Long enough for the API to talk to Fees & Pay, short enough that an applicant is not
+ * Ten seconds. Long enough for the API to talk to GOV.UK Pay, short enough that an applicant is not
  * left on a blank page: without an explicit signal `fetch` waits on the OS, which can be minutes.
  */
 export const DEFAULT_TIMEOUT_MS = 10_000;
@@ -100,59 +89,49 @@ export async function deleteDraft(id: string, accessToken: string, config: ApiCo
 }
 
 /**
- * Read an application's reference and status back, for the submit and payment legs.
+ * Start a payment, or resume the one in progress. No body: the api holds the fee and its own return URL, which
+ * appends `/{id}`.
  *
- * A draft is read with `getDraft`, which carries neither.
+ * `nextUrl` is where to send the browser, present while the payment can still be paid. A paid draft answers
+ * `state` success and no `nextUrl`. Only a payment that ended unpaid is replaced, so a second call is never a
+ * second charge.
  */
-export async function getApplication(id: string, config: ApiConfig): Promise<ApiResult<Application>> {
-  const result = await request(config, "GET", `/applications/${encodeURIComponent(id)}`, WIRE_SCHEMAS.Application);
+export async function startPayment(id: string, accessToken: string, config: ApiConfig): Promise<ApiResult<Payment>> {
+  const result = await request(config, "POST", `/citizen/applications/${encodeURIComponent(id)}/payment`, WIRE_SCHEMAS.PaymentResponse, undefined, accessToken);
 
-  return mapResult(result, toApplication);
+  return mapResult(result, toPayment);
 }
 
 /**
- * Submit, and get the citizen-facing reference.
- *
- * A second submit of the same application answers `conflict` rather than allocating a second
- * reference. The caller still guards locally — a conflict here means the guard was bypassed.
+ * Ask what happened to the draft's payment. A draft with none is `not_started`, not a 404: `not-found` is
+ * another citizen's, an expired, a submitted or an unknown draft.
  */
-export async function submitApplication(id: string, config: ApiConfig): Promise<ApiResult<SubmittedApplication>> {
-  const result = await request(config, "POST", `/applications/${encodeURIComponent(id)}/submit`, WIRE_SCHEMAS.SubmittedApplication);
+export async function paymentStatus(id: string, accessToken: string, config: ApiConfig): Promise<ApiResult<Payment>> {
+  const result = await request(config, "GET", `/citizen/applications/${encodeURIComponent(id)}/payment`, WIRE_SCHEMAS.PaymentResponse, undefined, accessToken);
 
-  return mapResult(result, toSubmittedApplication);
-}
-
-/** The fee to display. Resolved by the API — no amount or fee code lives in this repo. */
-export async function getFee(id: string, config: ApiConfig): Promise<ApiResult<Fee>> {
-  const result = await request(config, "GET", `/applications/${encodeURIComponent(id)}/fee`, WIRE_SCHEMAS.Fee);
-
-  return mapResult(result, toFee);
+  return mapResult(result, toPayment);
 }
 
 /**
- * Start a card payment and get the URL to redirect the browser to.
+ * Submit a paid draft, and get the citizen-facing reference.
  *
- * `returnUrl` is where the card page sends the applicant back. It carries no reference and no amount:
- * only `getPaymentStatus` is trusted about what was paid.
+ * The api checks the payment itself and answers `payment-required` without one. A draft already submitted
+ * answers with the same reference and creates nothing, which is how a reference whose response was lost is
+ * read back.
  */
-export async function createPayment(id: string, returnUrl: string, config: ApiConfig): Promise<ApiResult<CreatedPayment>> {
-  const result = await request(config, "POST", `/applications/${encodeURIComponent(id)}/payment`, WIRE_SCHEMAS.CreatedPayment, {
-    return_url: returnUrl
-  });
+export async function submitApplication(id: string, accessToken: string, config: ApiConfig): Promise<ApiResult<SubmittedApplication>> {
+  // `.required()` because the spec's schema is also its error bodies' and so requires nothing, but a success
+  // without a reference must not reach a confirmation page.
+  const result = await request(
+    config,
+    "POST",
+    `/citizen/applications/${encodeURIComponent(id)}/submit`,
+    WIRE_SCHEMAS.SubmitApplicationResponse.required(),
+    undefined,
+    accessToken
+  );
 
-  return mapResult(result, toCreatedPayment);
-}
-
-/**
- * Ask what happened to the payment.
- *
- * `not-found` is a legitimate answer, not an error to show: it is the state of an applicant who left
- * the card page without paying, which the abandoned-payment handling depends on distinguishing.
- */
-export async function getPaymentStatus(id: string, config: ApiConfig): Promise<ApiResult<PaymentStatus>> {
-  const result = await request(config, "GET", `/applications/${encodeURIComponent(id)}/payment`, WIRE_SCHEMAS.PaymentStatus);
-
-  return mapResult(result, toPaymentStatus);
+  return mapResult(result, (wire) => ({ reference: wire.reference }));
 }
 
 /**
@@ -261,8 +240,7 @@ function transportError(error: unknown): ApiError {
 /** Classify a non-2xx by status, and pick up field errors when the body carries them. */
 async function failureFromResponse(response: Response, hasCitizenBearer: boolean): Promise<ApiError> {
   const payload = await readJsonOrNull(response);
-  const problem = WIRE_SCHEMAS.Problem.safeParse(payload);
-  const message = problem.success ? problem.data.message : `deed-poll-api answered ${response.status}`;
+  const message = failureMessage(payload) ?? `deed-poll-api answered ${response.status}`;
 
   if (response.status === 400 || response.status === 422) {
     const validation = WIRE_SCHEMAS.ValidationProblem.safeParse(payload);
@@ -279,6 +257,7 @@ async function failureFromResponse(response: Response, hasCitizenBearer: boolean
   if (response.status === 401 && hasCitizenBearer) return { kind: "unauthorized", status: 401, message };
   if (response.status === 401 || response.status === 403) return { kind: "auth", status: response.status, message };
 
+  if (response.status === 402) return { kind: "payment-required", status: 402, message };
   if (response.status === 404) return { kind: "not-found", status: response.status, message };
   if (response.status === 413) return { kind: "too-large", status: response.status, message };
 
@@ -293,6 +272,15 @@ async function failureFromResponse(response: Response, hasCitizenBearer: boolean
   }
 
   return { kind: "unknown", status: response.status, message };
+}
+
+/** The drafts' `Problem` says `message`; the payment and submit operations' `ApiError` says `error`. */
+function failureMessage(payload: unknown): string | undefined {
+  const problem = WIRE_SCHEMAS.Problem.safeParse(payload);
+  if (problem.success) return problem.data.message;
+
+  const apiError = WIRE_SCHEMAS.ApiError.safeParse(payload);
+  return apiError.success ? apiError.data.error : undefined;
 }
 
 /** A failure body is best-effort — an unavailable API often answers with a proxy's HTML. */
@@ -315,17 +303,6 @@ function mapResult<W, T>(result: ApiResult<W>, map: (wire: W) => T): ApiResult<T
   return result.ok ? { ok: true, data: map(result.data) } : result;
 }
 
-function toApplication(wire: WireApplication): Application {
-  return {
-    id: wire.id,
-    status: wire.status,
-    answers: wire.answers,
-    citizenship: wire.citizenship,
-    reference: wire.reference,
-    createdAt: wire.created_at
-  };
-}
-
 function toDraft(wire: WireDraft): Draft {
   return {
     id: wire.id,
@@ -343,20 +320,8 @@ function toDraftSummary(wire: WireDraftSummary): DraftSummary {
   return { id: wire.id, updatedAt: wire.updated_at, expiresAt: wire.expires_at };
 }
 
-function toSubmittedApplication(wire: WireSubmittedApplication): SubmittedApplication {
-  return { id: wire.id, reference: wire.reference, status: wire.status, submittedAt: wire.submitted_at };
-}
-
-function toFee(wire: WireFee): Fee {
-  return { code: wire.code, version: wire.version, amountPence: wire.amount_pence, description: wire.description };
-}
-
-function toCreatedPayment(wire: WireCreatedPayment): CreatedPayment {
-  return { paymentReference: wire.payment_reference, nextUrl: wire.next_url, status: wire.status };
-}
-
-function toPaymentStatus(wire: WirePaymentStatus): PaymentStatus {
-  return { paymentReference: wire.payment_reference, status: wire.status, amountPence: wire.amount_pence, paidAt: wire.paid_at };
+function toPayment(wire: WirePaymentResponse): Payment {
+  return { state: wire.state, nextUrl: wire.nextUrl ?? null, amountPence: wire.amountPence ?? null };
 }
 
 function toStoredDocument(wire: WireDocument): StoredDocument {
@@ -402,8 +367,10 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError 
  * What went wrong, in terms a caller can branch on.
  *
  * - `validation` — the API rejected the content; `fieldErrors` map onto an error summary
- * - `not-found` — no such application, or no payment started yet
- * - `conflict` — already submitted, or not in a state that allows this
+ * - `not-found` — no such draft, or not this citizen's
+ * - `conflict` — a draft operation's `STALE_REVISION` or `TOO_MANY_DRAFTS`, or submit's `STALE_REVISION` or
+ *   `PAYMENT_ALREADY_USED`; `code` says which
+ * - `payment-required` — submit found no acceptable payment. The api does not say why: ask `paymentStatus`
  * - `unavailable` / `timeout` — nobody's fault; try again shortly
  * - `invalid-response` — a 2xx whose body does not match the contract. A bug at one end or the other,
  *   and worth distinguishing from `unavailable` so it is not dismissed as a blip
@@ -427,14 +394,15 @@ export interface ApiError {
    */
   message: string;
   fieldErrors?: readonly ApiFieldError[];
-  /** On a `conflict` from a draft operation: which kind. Absent for a conflict on submit or payment. */
-  code?: "STALE_REVISION" | "TOO_MANY_DRAFTS";
+  /** On a `conflict`: which kind. */
+  code?: "STALE_REVISION" | "TOO_MANY_DRAFTS" | "PAYMENT_ALREADY_USED";
 }
 
 export type ApiErrorKind =
   | "validation"
   | "not-found"
   | "conflict"
+  | "payment-required"
   | "unauthorized"
   | "too-large"
   | "unavailable"
@@ -500,44 +468,20 @@ export interface DraftSummary {
   expiresAt: string;
 }
 
-export interface Application {
-  id: string;
-  status: "draft" | "submitted" | "paid";
-  answers: ApplicationAnswers;
-  citizenship: Citizenship | null;
-  reference: string | null;
-  createdAt: string;
-}
-
 export interface SubmittedApplication {
-  id: string;
   reference: string;
-  status: "submitted";
-  submittedAt: string;
 }
 
-export interface Fee {
-  code: string;
-  version: string;
-  /** Pence. Formatted for display by the page, not here. */
-  amountPence: number;
-  description: string;
+/** A draft's payment. `nextUrl` is never logged or stored: only redirected to. */
+export interface Payment {
+  state: PaymentState;
+  nextUrl: string | null;
+  /** Pence, frozen onto the payment when it started; null with none. */
+  amountPence: number | null;
 }
 
-export interface CreatedPayment {
-  paymentReference: string;
-  nextUrl: string;
-  status: PaymentStatusValue;
-}
-
-export interface PaymentStatus {
-  paymentReference: string;
-  status: PaymentStatusValue;
-  amountPence: number;
-  paidAt: string | null;
-}
-
-export type PaymentStatusValue = WirePaymentStatusValue;
+/** GOV.UK Pay's `state.status` as the api reports it, or `not_started`. Only `success` means the money was taken. */
+export type PaymentState = WirePaymentState;
 
 export interface DocumentUpload {
   name: string;

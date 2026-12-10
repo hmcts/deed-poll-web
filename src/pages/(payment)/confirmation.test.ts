@@ -1,21 +1,14 @@
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { paymentOutcome } from "../../payment/payment-status.js";
-import { applicationReference } from "../../submission/application-reference.js";
 import { GET } from "./confirmation.js";
-
-vi.mock("../../payment/payment-status.js", () => ({ paymentOutcome: vi.fn() }));
-vi.mock("../../submission/application-reference.js", () => ({ applicationReference: vi.fn() }));
 
 describe("confirmation page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(paymentOutcome).mockResolvedValue("paid");
-    vi.mocked(applicationReference).mockResolvedValue("KBDP2026-000123");
   });
 
-  it("should show the reference in the panel when the API says the application is paid", async () => {
+  it("should show the reference the api allocated when it submitted the application", async () => {
     const { req, res, render } = context();
 
     await GET(req, res, vi.fn());
@@ -24,7 +17,7 @@ describe("confirmation page", () => {
       title: "Application complete",
       referenceLabel: "Your reference number",
       reference: "KBDP2026-000123",
-      missingReference: null
+      keepReference: "Keep a note of your reference number. You will need it if you contact us about your application."
     });
   });
 
@@ -57,57 +50,23 @@ describe("confirmation page", () => {
     expect(model(render).contactSentence).toBeNull();
   });
 
-  it("should explain the absence rather than show an empty panel when no reference can be read", async () => {
-    vi.mocked(applicationReference).mockResolvedValue(null);
-    const { req, res, render } = context();
+  it("should send a draft not yet submitted to the return route, which settles where it belongs", async () => {
+    // Pay comes before submit, so a paid draft without a reference has not been submitted yet.
+    const { req, res, render, redirect } = context({ ...paid(), reference: undefined });
 
     await GET(req, res, vi.fn());
 
-    expect(model(render)).toMatchObject({
-      reference: null,
-      missingReference: "We cannot show your reference number at the moment. Your application and your payment have still been received.",
-      // Nothing to keep a note of, so the sentence telling the applicant to keep it is dropped too.
-      keepReference: null
-    });
-  });
-
-  it("should not confirm an application whose payment was not taken", async () => {
-    vi.mocked(paymentOutcome).mockResolvedValue("not-paid");
-    const { req, res, render, redirect } = context();
-
-    await GET(req, res, vi.fn());
-
-    expect(redirect).toHaveBeenCalledWith("/payment-failed");
+    expect(redirect).toHaveBeenCalledWith("/payment-return");
     expect(render).not.toHaveBeenCalled();
   });
 
-  it("should not confirm a payment nobody has an answer for yet", async () => {
-    vi.mocked(paymentOutcome).mockResolvedValue("checking");
-    const { req, res, render, redirect } = context();
-
-    await GET(req, res, vi.fn());
-
-    expect(redirect).toHaveBeenCalledWith("/payment-pending");
-    expect(render).not.toHaveBeenCalled();
-  });
-
-  it("should send an applicant with nothing submitted back to the summary", async () => {
-    vi.mocked(paymentOutcome).mockResolvedValue("no-application");
+  it("should send a session with nothing on it to the return route too, rather than confirm nothing", async () => {
     const { req, res, render, redirect } = context({ answers: {}, visited: [] });
 
     await GET(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith("/check-answers");
+    expect(redirect).toHaveBeenCalledWith("/payment-return");
     expect(render).not.toHaveBeenCalled();
-  });
-
-  it("should ask the API again on every visit, so a bookmarked confirmation cannot vouch for a payment", async () => {
-    const { req, res } = context();
-
-    await GET(req, res, vi.fn());
-    await GET(req, res, vi.fn());
-
-    expect(paymentOutcome).toHaveBeenCalledTimes(2);
   });
 
   it("should write nothing about the payment to the session", async () => {
@@ -148,16 +107,15 @@ function model(render: ReturnType<typeof vi.fn>): ViewModel {
 interface ViewModel {
   title: string;
   referenceLabel: string;
-  reference: string | null;
-  missingReference: string | null;
+  reference: string;
   received: string;
-  keepReference: string | null;
+  keepReference: string;
   whatNext: string;
   checking: string;
   contactSentence: string | null;
 }
 
-/** A journey whose application has been submitted and paid for. */
+/** A journey whose application has been paid for and submitted. */
 function paid(): JourneyState {
   return {
     answers: { submittersemailaddress_email_1: "applicant@example.com" },

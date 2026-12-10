@@ -1,13 +1,11 @@
 import type { NextFunction, Request, Response } from "express";
 import type { SessionData } from "express-session";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readPaymentBinding } from "../payment/payment-binding.js";
 import { endSession } from "./citizen-session.js";
 import { endSessionUrl } from "./idam.js";
 import { ABSOLUTE_SECONDS, IDLE_SECONDS, sessionLifetime, sessionStoreTtl } from "./session-lifetime.js";
 
 vi.mock("./idam.js", () => ({ endSessionUrl: vi.fn() }));
-vi.mock("../payment/payment-binding.js", () => ({ readPaymentBinding: vi.fn() }));
 vi.mock("./citizen-session.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./citizen-session.js")>()),
   endSession: vi.fn()
@@ -21,7 +19,6 @@ beforeEach(() => {
   vi.setSystemTime(NOW * 1000);
   vi.mocked(endSession).mockResolvedValue("id-token");
   vi.mocked(endSessionUrl).mockResolvedValue("https://idam.example/o/endSession?x");
-  vi.mocked(readPaymentBinding).mockReturnValue(null);
 });
 
 afterEach(() => {
@@ -143,19 +140,50 @@ describe("sessionLifetime", () => {
     expect(lastSeen(req)).toBe(NOW - 120);
   });
 
-  it("should send a slow payer back through sign-in to their payment outcome, leaving IDAM's session alone", async () => {
-    vi.mocked(readPaymentBinding).mockReturnValue("app-1");
-    const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/payment-return");
-    (req as unknown as { originalUrl: string }).originalUrl = "/payment-return";
+  it("should send a slow payer back through sign-in to their payment return, leaving IDAM's session alone", async () => {
+    const { req, res, next } = context(payingFor("x", NOW - IDLE_SECONDS), "/payment-return/x");
+    (req as unknown as { originalUrl: string }).originalUrl = "/payment-return/x";
 
     await sessionLifetime()(req, res, next);
 
     expect(endSession).toHaveBeenCalledWith(req);
     expect(endSessionUrl).not.toHaveBeenCalled();
-    expect(res.redirect).toHaveBeenCalledWith(303, `/login?returnTo=${encodeURIComponent("/payment-return")}`);
+    expect(res.redirect).toHaveBeenCalledWith(303, `/login?returnTo=${encodeURIComponent("/payment-return/x")}`);
   });
 
-  it("should time out /payment-return like any page in a browser that started no payment", async () => {
+  it.each([
+    ["holds no draft", citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/payment-return/x"],
+    ["sent a different draft to Pay", payingFor("y", NOW - IDLE_SECONDS), "/payment-return/x"],
+    ["has the draft open from its page saves but never went to Pay", payingFor("x", undefined), "/payment-return/x"],
+    // Activity after the hand-over must not stretch the window: it is Pay's, and it runs from the card page.
+    [
+      "went to Pay longer ago than Pay keeps a card page, however recently it was active",
+      payingFor("x", NOW - 90 * 60, NOW - IDLE_SECONDS),
+      "/payment-return/x"
+    ],
+    // Pay's outcome is already on the session, and the shortcut would only sign a shared browser back in.
+    [
+      "has already submitted the draft it paid for",
+      payingFor("x", NOW - IDLE_SECONDS, NOW - IDLE_SECONDS, { reference: "KBDP2026-000123" }),
+      "/payment-return/x"
+    ],
+    // A draft read answering 404 drops the id, and the next page save creates another, which never went to Pay.
+    [
+      "has replaced the draft it sent to Pay",
+      payingFor("x", NOW - IDLE_SECONDS, NOW - IDLE_SECONDS, { paymentHandedOver: { applicationId: "old", at: NOW - IDLE_SECONDS } }),
+      "/payment-return/x"
+    ]
+  ])("should end IDAM's session too on a payment return from a session that %s", async (_case, session, path) => {
+    // Otherwise anyone at an abandoned browser could type a return path and be signed straight back in.
+    const { req, res, next } = context(session, path);
+
+    await sessionLifetime()(req, res, next);
+
+    expect(endSessionUrl).toHaveBeenCalledWith(expect.anything(), "id-token", "/session-timed-out");
+    expect(res.redirect).toHaveBeenCalledWith(303, "https://idam.example/o/endSession?x");
+  });
+
+  it("should time out the bare /payment-return like any page, because it carries no draft to come back to", async () => {
     const { req, res, next } = context(citizen({ lastSeenAt: NOW - IDLE_SECONDS }), "/payment-return");
 
     await sessionLifetime()(req, res, next);
@@ -202,6 +230,17 @@ function citizen(times: { authenticatedAt?: number; lastSeenAt: number; expiresA
       }
     }
   };
+}
+
+/** A signed-in session whose journey has `applicationId` open, sent to GOV.UK Pay at `handedOverAt` unless undefined. */
+function payingFor(
+  applicationId: string,
+  handedOverAt: number | undefined,
+  lastSeenAt = NOW - IDLE_SECONDS,
+  journey: Record<string, unknown> = {}
+): Record<string, unknown> {
+  const paymentHandedOver = handedOverAt === undefined ? undefined : { applicationId, at: handedOverAt };
+  return { ...citizen({ lastSeenAt }), deedPollJourney: { answers: {}, visited: [], applicationId, paymentHandedOver, ...journey } };
 }
 
 function lastSeen(req: Request): number {

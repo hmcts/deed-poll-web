@@ -1,145 +1,108 @@
 /**
- * Sending the application: create the draft at `deed-poll-api`, submit it, keep the reference.
+ * Submitting a paid draft and keeping its reference (plan `docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 7).
  *
- * Two calls rather than one because the contract separates them (`POST /applications` then
- * `POST /applications/{id}/submit`): a draft that exists but has not been submitted is the state an
- * abandoned or failed submission leaves behind, and it is one the API can report on. Collapsing them
- * would make a partial failure indistinguishable from never having tried.
+ * Called only by the return route, once the api has reported the payment `success`. The api checks the payment
+ * itself and refuses an unpaid draft with 402, and answers a draft it has already submitted with the same reference
+ * and nothing created — which is what makes a refreshed return page, or a lost response, safe.
  *
- * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call, and a
- * rejected or unreachable API is an ordinary journey state that the page renders as copy.
+ * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call.
  */
-import { type ApiConfig, type ApiError, createDraft, getDraft, saveDraft, submitApplication as submitAtApi } from "@hmcts/deed-poll-api-client";
-import { ensureJourneyId, getJourney, onRouteAnswers, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
+import { type ApiConfig, type ApiResult, type SubmittedApplication, submitApplication } from "@hmcts/deed-poll-api-client";
+import { ensureJourneyId, getJourney } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
-import { applicationReference } from "./application-reference.js";
+import { type PaymentOutcome, paymentOutcome } from "../payment/payment-status.js";
 import { awaitSubmission, claimSubmission } from "./submit-once.js";
 
 /**
- * Submit the journey held on this session, or say why it cannot be.
+ * Submit the session's draft, or say where the citizen belongs instead.
  *
- * The session is MUTATED on success: the application id and the reference are what every page after
- * this one works from, and they are the record that this journey has been sent. Express persists the
- * session with the response.
+ * The session is MUTATED on success: the reference is the record that this journey has been sent.
  */
-export async function submitJourney(session: Session, config: ApiConfig = apiConfig()): Promise<SubmissionOutcome> {
+export async function submitPaidApplication(session: Session, config: ApiConfig = apiConfig()): Promise<SubmitOutcome> {
   const state = getJourney(session);
 
-  // Already sent: a refresh, or Submit pressed again on a page left open in another tab. Report the
-  // reference that exists rather than allocating a second one for the same application.
-  if (state.reference) return { status: "already-submitted", reference: state.reference };
+  if (state.reference) return { status: "submitted", reference: state.reference };
+  if (!state.applicationId) return { status: "payment", outcome: "no-application" };
 
-  const blocker = submissionBlocker(state);
-  if (blocker) return { status: "blocked", blocker };
+  const accessToken = signedInCitizen(session)?.accessToken;
+  if (!accessToken) return { status: "signed-out" };
 
   const journeyId = ensureJourneyId(state);
   const decision = claimSubmission(journeyId);
   if (!decision.proceed) {
+    // A reload of the return page while the first is still submitting. The winner's reference is the answer; if it
+    // failed, the holding page asks again rather than this request guessing.
     const record = await awaitSubmission(journeyId);
-    if (!record) return { status: "failed", error: { kind: "unknown", message: "a concurrent submission of this application failed" } };
+    if (!record) return { status: "payment", outcome: "checking" };
 
     // Write the winner's result into this request's own copy of the session — see `awaitSubmission`.
     state.applicationId = record.applicationId;
     state.reference = record.reference;
-    return { status: "already-submitted", reference: record.reference };
+    return { status: "submitted", reference: record.reference };
   }
 
-  // `onRouteAnswers`, not `state.answers`: the summary the applicant signed shows the route their
-  // answers imply, and an abandoned branch's answers are kept in the session on purpose. Sending the
-  // raw set filed personal data that appeared on no page they confirmed.
-  const onRoute = onRouteAnswers(state);
-  const draft = { answers: onRoute, citizenship: state.citizenship ?? null };
+  const applicationId = state.applicationId;
 
   try {
-    // The draft the citizen's page saves created is reused: the api already holds every answer, and a second draft
-    // would leave the first orphaned. Only a journey with no saved page has no id, and then submission is blocked
-    // unless the answers are complete, so creating here is the fallback rather than the path.
-    if (!state.applicationId) {
-      const accessToken = signedInCitizen(session)?.accessToken;
-      if (!accessToken) return { status: "failed", error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
-      const created = await createDraft(draft, accessToken, config);
-      if (!created.ok) return { status: "failed", error: created.error };
-      state.applicationId = created.data.id;
-    }
-    const applicationId = state.applicationId;
+    const submitted = await submitOnceMore(applicationId, accessToken, config);
 
-    const trimmed = await dropOffRouteAnswers(applicationId, state, onRoute, session, config);
-    // A conflict here is the citizen's own concurrent edit, not a filed application, so it must not read as "already submitted".
-    if (!trimmed.ok)
-      return { status: "failed", error: trimmed.error.kind === "conflict" ? { kind: "unknown", message: trimmed.error.message } : trimmed.error };
-
-    const submitted = await submitAtApi(applicationId, config);
-    if (!submitted.ok) {
-      // A conflict on a draft THIS session created means the API committed a submission whose response
-      // was lost — a timeout after the write. The application exists and holds a reference, so the
-      // answer is to read it back: re-submitting would allocate a second reference for one application,
-      // and reporting a failure would strand an applicant on the summary with a filed application they
-      // can never pay for, because the payment leg gates on the reference.
-      if (submitted.error.kind === "conflict") {
-        const recovered = await applicationReference(state, config);
-        if (recovered) {
-          decision.claim.settle({ applicationId, reference: recovered });
-          return { status: "already-submitted", reference: recovered };
-        }
-      }
-
-      return { status: "failed", error: submitted.error };
+    if (submitted.ok) {
+      state.reference = submitted.data.reference;
+      decision.claim.settle({ applicationId, reference: submitted.data.reference });
+      return { status: "submitted", reference: submitted.data.reference };
     }
 
-    state.reference = submitted.data.reference;
-    decision.claim.settle({ applicationId, reference: submitted.data.reference });
-    return { status: "submitted", reference: submitted.data.reference };
+    switch (submitted.error.kind) {
+      case "payment-required":
+        // The body never says why, so ask the payment. A `paid` answer to that, after a 402, is the api
+        // disagreeing with itself: wait and ask again rather than submit in a loop.
+        return { status: "payment", outcome: await settledAfterRefusal(session, accessToken, config) };
+      case "conflict":
+      case "validation":
+      case "not-found":
+        // `PAYMENT_ALREADY_USED`, a second `STALE_REVISION`, 400 or 404: none is reachable through the pages, and
+        // the citizen has paid, so they are told not to pay again.
+        return { status: "problem" };
+      case "unavailable":
+        return { status: "unavailable" };
+      case "unauthorized":
+        return { status: "signed-out" };
+      default:
+        // A timeout, or an answer this app could not read, may be a submit the api committed. The holding page
+        // asks again, and the submit replay reads the reference back.
+        return { status: "payment", outcome: "checking" };
+    }
   } finally {
-    // `fail()` after `settle()` is a no-op — the entry is already gone — so this releases the latch on
-    // every path that did not settle it, including a thrown programming error.
+    // `fail()` after `settle()` is a no-op, so this releases the latch on every path that did not settle it.
     decision.claim.fail();
   }
 }
 
-/**
- * Page saves write answers to the draft and never remove any, so an abandoned branch's answers are still there when
- * the citizen submits. `submitAtApi` files the draft, so they are cleared first (`null` removes a field).
- */
-async function dropOffRouteAnswers(
-  applicationId: string,
-  state: ReturnType<typeof getJourney>,
-  onRoute: Record<string, unknown>,
-  session: Session,
-  config: ApiConfig
-): Promise<{ ok: true } | { ok: false; error: ApiError }> {
-  const stale = Object.keys(state.answers).filter((name) => !(name in onRoute));
-  if (stale.length === 0) return { ok: true };
+/** A `STALE_REVISION` is a page save that landed between the read and the submit: submit once more. */
+async function submitOnceMore(applicationId: string, accessToken: string, config: ApiConfig): Promise<ApiResult<SubmittedApplication>> {
+  const first = await submitApplication(applicationId, accessToken, config);
+  if (first.ok || first.error.kind !== "conflict" || first.error.code !== "STALE_REVISION") return first;
 
-  const accessToken = signedInCitizen(session)?.accessToken;
-  if (!accessToken) return { ok: false, error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
+  return submitApplication(applicationId, accessToken, config);
+}
 
-  const current = await getDraft(applicationId, accessToken, config);
-  if (!current.ok) return current;
-
-  const cleared = await saveDraft(
-    applicationId,
-    {
-      revision: current.data.revision,
-      answers: Object.fromEntries(stale.map((name) => [name, null])),
-      progress: state.visited,
-      citizenship: state.citizenship ?? null
-    },
-    accessToken,
-    config
-  );
-  return cleared.ok ? { ok: true } : cleared;
+async function settledAfterRefusal(session: Session, accessToken: string, config: ApiConfig): Promise<PaymentOutcome> {
+  const outcome = await paymentOutcome(getJourney(session), accessToken, config);
+  return outcome === "paid" ? "checking" : outcome;
 }
 
 /**
- * What happened, in terms the page can render.
- *
- * `already-submitted` is deliberately not an error: the applicant has an application and a reference,
- * and the right response is to carry on to payment.
+ * - `submitted` — the api allocated (or replayed) the reference
+ * - `payment` — the payment is not in a state that submits; `outcome` says where the citizen belongs
+ * - `problem` — a paid draft the api will not submit
+ * - `unavailable` — the api cannot submit at the moment
+ * - `signed-out` — the citizen's sign-in is over
  */
-export type SubmissionOutcome =
+export type SubmitOutcome =
   | { status: "submitted"; reference: string }
-  | { status: "already-submitted"; reference: string }
-  | { status: "blocked"; blocker: SubmissionBlocker }
-  | { status: "failed"; error: ApiError };
+  | { status: "payment"; outcome: PaymentOutcome }
+  | { status: "problem" }
+  | { status: "unavailable" }
+  | { status: "signed-out" };

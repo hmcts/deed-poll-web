@@ -15,10 +15,11 @@
  *
  * Mounted before `requireCitizen`, so a timed-out request is ended rather than treated as signed in.
  */
+
+import { findJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { SessionData } from "express-session";
-import { readPaymentBinding } from "../payment/payment-binding.js";
-import { PAYMENT_RETURN_PATH } from "../payment/payment-paths.js";
+import { paymentReturnPath } from "../payment/payment-paths.js";
 import { ABSOLUTE_TIMEOUT_HOURS, IDLE_TIMEOUT_MINUTES } from "../security/session.js";
 import { endSession, peekFlow, type SessionCitizen, signedInCitizen, touchLastSeen } from "./citizen-session.js";
 import { endSessionUrl } from "./idam.js";
@@ -45,6 +46,9 @@ const SIGN_IN_FLOW_STORE_TTL_SECONDS = 2 * 60 * 60;
 const PROBE_AND_ASSET_PATHS = new Set(["/health", "/favicon.ico"]);
 const PROBE_AND_ASSET_PREFIXES = ["/health/", "/assets/", "/@vite/", "/@fs/", "/src/", "/node_modules/"];
 
+/** How long GOV.UK Pay keeps a card page open. A return later than this after the hand-over cannot be a slow payer. */
+const GOV_UK_PAY_WINDOW_SECONDS = 90 * 60;
+
 /** A little past the absolute limit, so a request arriving just after it still finds the record to end. */
 const SIGNED_IN_STORE_GRACE_SECONDS = 5 * 60;
 
@@ -70,9 +74,11 @@ export function sessionLifetime(): RequestHandler {
 
       // Back from GOV.UK Pay, which allows 90 minutes against our 24 (Steve, 2026-12-02; Birch's review, finding 3).
       // The session still ends here, but IDAM's is left alone and the citizen goes straight back through sign-in to
-      // their payment outcome, which the payment binding cookie restores. Only with that cookie, so only in a
-      // browser that started a payment in the last 150 minutes: anywhere else this path times out like any page.
-      if (req.path === PAYMENT_RETURN_PATH && readPaymentBinding(req) !== null) {
+      // their payment outcome (plan `docs/plans/completed/20261210-govuk-pay-cutover.md`, decision 6). Only for the
+      // draft this session itself sent to Pay, and only inside Pay's window from that hand-over: that is what the
+      // payment binding cookie used to prove, and without it a typed path would skip the IDAM logout (hand reviews 2
+      // and 3).
+      if (isSlowPayerReturn(req, now)) {
         await endSession(req);
         return res.redirect(303, `/login?returnTo=${encodeURIComponent(req.originalUrl)}`);
       }
@@ -110,6 +116,16 @@ function isBackgroundRequest(req: Request): boolean {
   if (req.method !== "GET" && req.method !== "HEAD") return false;
   const mode = req.get("sec-fetch-mode");
   return (mode !== undefined && mode !== "navigate") || req.get("sec-purpose") !== undefined;
+}
+
+function isSlowPayerReturn(req: Request, now: number): boolean {
+  const journey = findJourney(req.session);
+  const handedOver = journey?.paymentHandedOver;
+  // A submitted journey has its outcome already, and a draft replaced since the hand-over never went to Pay.
+  if (!journey || !handedOver || isSubmitted(journey) || handedOver.applicationId !== journey.applicationId) return false;
+  if (now - handedOver.at >= GOV_UK_PAY_WINDOW_SECONDS) return false;
+
+  return req.path === paymentReturnPath(handedOver.applicationId);
 }
 
 function hasEnded(citizen: SessionCitizen, now: number): boolean {

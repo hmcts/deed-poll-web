@@ -56,6 +56,16 @@ describe("GET /oauth2/callback", () => {
     expect(res.redirect).toHaveBeenCalledWith("/check-answers");
   });
 
+  it("should not open the newest saved application when the citizen is coming back from paying for one", async () => {
+    vi.mocked(resumeSavedApplication).mockResolvedValue("/ajyourself");
+    const { req, res } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/payment-return/draft-paid" });
+
+    await GET(req, res);
+
+    expect(resumeSavedApplication).not.toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith("/payment-return/draft-paid");
+  });
+
   it("should start sign-in again when there is no flow in progress", async () => {
     const { req, res } = context({ code: "c", state: "expected" }, null);
 

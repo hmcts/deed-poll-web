@@ -12,7 +12,7 @@ judgement — see [`docs/conformance.md`](docs/conformance.md).
 
 **It holds no database.** A signed-in citizen's answers are saved page by page in a `deed-poll-api` draft; the
 session holds only the sign-in and the open draft's id. Persistence, fee resolution and payment state belong to
-`deed-poll-api`, whose citizen operations are restated here in [`libs/deed-poll-api-client/openapi.yaml`](libs/deed-poll-api-client/openapi.yaml) and an
+`deed-poll-api`, which takes the payment through GOV.UK Pay before this app submits the application, whose citizen operations are restated here in [`libs/deed-poll-api-client/openapi.yaml`](libs/deed-poll-api-client/openapi.yaml) and an
 in-memory mock stands in for it locally and in tests.
 
 | Where to look | For |
@@ -76,10 +76,10 @@ deed-poll-web/
 ├── src/                        # The deed-poll service (Express 5.x + Nunjucks)
 │   ├── api/                    # deed-poll-api configuration (base URL, timeout)
 │   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
-│   ├── payment/                # Fee, payment hand-over, status and destination
+│   ├── payment/                # Payment start, hand-over, return, status and destination
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
 │   ├── security/               # CSRF, session, rate limit, multipart parsing
-│   ├── submission/             # Create + submit the application, double-submit latch
+│   ├── submission/             # Submit the paid application, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite
 │   └── pages/                  # Routes (simple-router): (journey)/ (payment)/ (errors)/ (components)/
 ├── config/                     # `config` package layers — default, production, env-var mapping
