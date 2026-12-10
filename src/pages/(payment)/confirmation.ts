@@ -15,8 +15,10 @@
  *
  * Only the return route submits, and only once the api reports the payment `success`
  * (`docs/plans/20261210-govuk-pay-cutover.md`, decisions 7 and 8). The reference the api allocated is what this page
- * needs; once submitted, the api's payment routes answer 404, so there is nothing left to ask about the payment. A
- * session without a reference is sent to the return route, which settles where it belongs.
+ * needs; once submitted, the api's payment routes answer 404, so there is nothing left to ask about the payment.
+ * `isSubmitted` holds only with a reference, so the page always has one to show. A session that is not submitted is
+ * sent to the return route, which settles where it belongs — and is the one place a lost submit response is
+ * recovered, through the submit replay.
  */
 import { getAnswer, getJourney, isSubmitted, START_AGAIN_PATH } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
@@ -41,12 +43,7 @@ const en = {
    * without this the browser is locked to it until the idle timeout expires — which is no use to a
    * representative filing for a second client, or to the next person on a shared machine.
    */
-  anotherApplication: "Make another application",
-  /**
-   * Shown in place of the reference, in the rare case where the application is paid but no reference can
-   * be read back — better than a panel with an empty number in it, or a fabricated one.
-   */
-  missingReference: "We cannot show your reference number at the moment. Your application and your payment have still been received."
+  anotherApplication: "Make another application"
 };
 
 const cy: typeof en = {
@@ -57,8 +54,7 @@ const cy: typeof en = {
   whatNext: "Beth sy'n digwydd nesaf",
   checking: "Byddwn yn gwirio eich cais.",
   contact: (email: string) => `Os bydd angen mwy o wybodaeth arnom, byddwn yn cysylltu â chi ar ${email}.`,
-  anotherApplication: "Gwneud cais arall",
-  missingReference: "Ni allwn ddangos eich cyfeirnod ar hyn o bryd. Mae eich cais a'ch taliad wedi'u derbyn er hynny."
+  anotherApplication: "Gwneud cais arall"
 };
 
 const COPY = { en, cy };
@@ -81,10 +77,8 @@ export const GET: RequestHandler = async (req, res) => {
     title: copy.title,
     referenceLabel: copy.referenceLabel,
     reference,
-    // Either the number or the sentence explaining its absence, never neither and never both.
-    missingReference: reference ? null : copy.missingReference,
     received: copy.received,
-    keepReference: reference ? copy.keepReference : null,
+    keepReference: copy.keepReference,
     whatNext: copy.whatNext,
     checking: copy.checking,
     // Absent on a journey that somehow reached payment without the tail's email question, rather than a

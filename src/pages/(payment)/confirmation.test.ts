@@ -17,7 +17,7 @@ describe("confirmation page", () => {
       title: "Application complete",
       referenceLabel: "Your reference number",
       reference: "KBDP2026-000123",
-      missingReference: null
+      keepReference: "Keep a note of your reference number. You will need it if you contact us about your application."
     });
   });
 
@@ -107,10 +107,9 @@ function model(render: ReturnType<typeof vi.fn>): ViewModel {
 interface ViewModel {
   title: string;
   referenceLabel: string;
-  reference: string | null;
-  missingReference: string | null;
+  reference: string;
   received: string;
-  keepReference: string | null;
+  keepReference: string;
   whatNext: string;
   checking: string;
   contactSentence: string | null;

@@ -1,130 +1,51 @@
 /**
- * `/pay` — the fee, and the hand-over to the card page.
+ * `/pay` — the "Try again" on `/payment-failed`, which starts a new payment on the same draft.
  *
- * Not a captured page: the spec ends at check-answers. Designed to the GOV.UK Pay integration pattern
- * instead — show what is owed, then leave for the payment service and come back.
+ * POST only (`docs/plans/20261210-govuk-pay-cutover.md`, decision 8). There is no fee page: GOV.UK Pay shows the
+ * amount, and check your answers starts the first payment itself. The api replaces only a payment that ended
+ * unpaid, so this page asks what the payment is doing before it starts another, and only `not-paid` goes on: a
+ * Back or a re-post from a stale tab must not start a second payment for a draft already paid or still being
+ * checked. The GET has nothing to show and sends the citizen to check your answers.
  *
- * No amount is shown: the api holds the fee and GOV.UK Pay shows it. Nothing in this repo knows the fee.
- *
- * ## It asks what the payment is doing before it offers to take one
- *
- * This page is part of the same destination table `/payment-return` and `/confirmation` read
- * (`../../payment/payment-destination.ts`), so an applicant only ever sees a fee when the API says no
- * payment has succeeded. It was outside that table, and the only thing standing between a paid applicant
- * and a second charge was an obligation on the API to answer 409 that `openapi.yaml` did not state:
- * a bookmark, a Back or a history entry rendered the fee again and Continue started another card
- * payment.
+ * Renders nothing, so it carries no copy: every answer is a redirect to a page that has its own.
  */
-import type { ApiErrorKind } from "@hmcts/deed-poll-api-client";
-import { CHECK_ANSWERS_PATH, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
-import type { RequestHandler, Response } from "express";
+import { CHECK_ANSWERS_PATH, getJourney } from "@hmcts/deed-poll-journey";
+import type { RequestHandler } from "express";
 import { signedInCitizen } from "../../auth/citizen-session.js";
-import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
-import { type PayOutcome, payForJourney } from "../../payment/pay-for-application.js";
+import { payForJourney } from "../../payment/pay-for-application.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
-import { CONFIRMATION_PATH, FEE_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "../../payment/payment-paths.js";
+import { CONFIRMATION_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "../../payment/payment-paths.js";
 import { paymentOutcome, resetPaymentChecks } from "../../payment/payment-status.js";
 
-const ID = "pay";
-
-/** The retry link's id, so an error summary with no field to point at has somewhere to send focus. */
-const TRY_AGAIN_ID = "try-again";
-
-const en = {
-  title: "Pay for your application",
-  cardIntro: "You will be taken to a secure payment page to pay by debit or credit card.",
-  returnNote: "When you have paid, you will be brought back to this service.",
-  payButton: "Continue to payment",
-  tryAgain: "Try again",
-  /**
-   * One message per failure kind, describing the KIND rather than repeating what the API said — its
-   * messages are for logs and are only ever in English.
-   *
-   * Every message says the application has been sent, because it has: submission and payment are
-   * separate steps, and an applicant who reads "we could not do this" after pressing Submit will
-   * otherwise reasonably assume they have to start again.
-   */
-  failures: {
-    validation: "We could not take a payment for this application. Try again in a few minutes. Your application has been sent.",
-    "not-found": "We could not find your application. Check your email for the reference number before trying again.",
-    conflict: "This application is not waiting for a payment. Check your email for confirmation that it has been paid for.",
-    unavailable: "We could not reach the payment service. Try again in a few minutes. Your application has been sent and is waiting for payment.",
-    timeout: "The payment service did not respond in time. Try again in a few minutes. Your application has been sent and is waiting for payment.",
-    "invalid-response": "We could not start your payment because of a technical problem. Try again in a few minutes. Your application has been sent.",
-    // This service could not authenticate itself to the API. Nothing about permission or signing in:
-    // the applicant is anonymous, and no action of theirs can affect it.
-    auth: "We could not start your payment because of a technical problem. Try again in a few minutes. Your application has been sent and is waiting for payment.",
-    unauthorized:
-      "We could not start your payment because of a technical problem. Try again in a few minutes. Your application has been sent and is waiting for payment.",
-    "too-large":
-      "We could not start your payment because of a technical problem. Try again in a few minutes. Your application has been sent and is waiting for payment.",
-    // Submit's answer, never starting a payment's. Listed because the copy covers every kind.
-    "payment-required": "We could not start your payment. Try again in a few minutes. Your application has been sent and is waiting for payment.",
-    unknown: "We could not start your payment. Try again in a few minutes. Your application has been sent and is waiting for payment."
-  } satisfies Record<ApiErrorKind, string>
+export const GET: RequestHandler = (_req, res) => {
+  res.redirect(CHECK_ANSWERS_PATH);
 };
 
-const cy: typeof en = {
-  title: "Talu am eich cais",
-  cardIntro: "Byddwch yn cael eich cyfeirio at dudalen dalu ddiogel i dalu â cherdyn debyd neu gredyd.",
-  returnNote: "Ar ôl i chi dalu, byddwch yn cael eich dychwelyd i'r gwasanaeth hwn.",
-  payButton: "Parhau i dalu",
-  tryAgain: "Ceisiwch eto",
-  failures: {
-    validation: "Ni allem gymryd taliad ar gyfer y cais hwn. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon.",
-    "not-found": "Ni allem ddod o hyd i'ch cais. Gwiriwch eich e-bost am y cyfeirnod cyn ceisio eto.",
-    conflict: "Nid yw'r cais hwn yn aros am daliad. Gwiriwch eich e-bost i gadarnhau ei fod wedi'i dalu.",
-    unavailable: "Ni allem gysylltu â'r gwasanaeth talu. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
-    timeout: "Ni ymatebodd y gwasanaeth talu mewn pryd. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
-    "invalid-response": "Ni allem ddechrau eich taliad oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon.",
-    auth: "Ni allem ddechrau eich taliad oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
-    unauthorized:
-      "Ni allem ddechrau eich taliad oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
-    "too-large":
-      "Ni allem ddechrau eich taliad oherwydd problem dechnegol. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
-    "payment-required": "Ni allem ddechrau eich taliad. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad.",
-    unknown: "Ni allem ddechrau eich taliad. Ceisiwch eto mewn ychydig funudau. Mae eich cais wedi'i anfon ac mae'n aros am daliad."
-  } satisfies Record<ApiErrorKind, string>
-};
-
-const COPY = { en, cy };
-
-assertMirroredCopy(ID, COPY);
-
-export const GET: RequestHandler = async (req, res) => {
-  const copy = localeCopy(COPY, res);
+// Every redirect is a 303, so the browser follows with a GET and a reload cannot re-post.
+export const POST: RequestHandler = async (req, res) => {
   const state = getJourney(req.session);
 
-  // No draft on this session, so there is nothing to charge for. The summary is where such a citizen belongs.
   if (!state.applicationId) {
-    res.redirect(CHECK_ANSWERS_PATH);
+    res.redirect(303, CHECK_ANSWERS_PATH);
     return;
   }
 
-  if (await elsewhere(state, signedInCitizen(req.session)?.accessToken, res, 302)) return;
+  const outcome = await paymentOutcome(state, signedInCitizen(req.session)?.accessToken);
+  if (outcome !== "not-paid") {
+    res.redirect(303, pageForOutcome(outcome, state.applicationId));
+    return;
+  }
 
-  res.render(ID, view(copy, null));
-};
+  const started = await payForJourney(req.session);
 
-export const POST: RequestHandler = async (req, res) => {
-  const copy = localeCopy(COPY, res);
-  const state = getJourney(req.session);
-
-  const accessToken = signedInCitizen(req.session)?.accessToken;
-
-  if (await elsewhere(state, accessToken, res, 303)) return;
-
-  const outcome = await payForJourney(req.session);
-
-  switch (outcome.status) {
+  switch (started.status) {
     case "redirect":
       // A new attempt gets the holding page's full allowance of checks back.
       resetPaymentChecks(state);
-      // 303 so the browser leaves with a GET, and a reload of this page cannot re-post.
-      res.redirect(303, outcome.nextUrl);
+      res.redirect(303, started.nextUrl);
       return;
     case "already-paid":
-      res.redirect(303, paymentReturnPath(outcome.applicationId));
+      res.redirect(303, paymentReturnPath(started.applicationId));
       return;
     case "submitted":
       res.redirect(303, CONFIRMATION_PATH);
@@ -134,46 +55,9 @@ export const POST: RequestHandler = async (req, res) => {
       res.redirect(303, CHECK_ANSWERS_PATH);
       return;
     case "unavailable":
+    case "failed":
+      // A payment that could not be started, for any reason the citizen cannot act on: the answers are saved,
+      // and the unavailable page says to try later.
       res.redirect(303, PAYMENT_UNAVAILABLE_PATH);
-      return;
-    default:
-      // A page offering Continue to a payment that cannot start is worse than one offering only a retry.
-      res.render(ID, view(copy, outcome));
   }
 };
-
-/**
- * Does this applicant belong on some other page? Sends them there if so.
- *
- * `not-paid` is the one outcome this page serves, and it covers both halves of "there is a fee owed":
- * no payment was ever started, and one was started and did not succeed. Everything else is somebody
- * else's page — `paid` the confirmation, `checking` the holding page, `no-application` the summary —
- * and the mapping is read from the shared table so this page cannot disagree with `/payment-return`
- * about it.
- */
-async function elsewhere(state: JourneyState, accessToken: string | undefined, res: Response, status: 302 | 303): Promise<boolean> {
-  const outcome = await paymentOutcome(state, accessToken);
-  if (outcome === "not-paid") return false;
-
-  // 303 on a POST so the browser follows with a GET and a reload cannot re-post Continue.
-  res.redirect(status, pageForOutcome(outcome));
-  return true;
-}
-
-/**
- * Everything the template reads. `failed` is the payment that could not be started, or null for none.
- *
- * Listed rather than spread from `copy`, so the `failures` member never reaches Nunjucks.
- */
-function view(copy: typeof en, failed: Extract<PayOutcome, { status: "failed" }> | null): Record<string, unknown> {
-  return {
-    title: copy.title,
-    cardIntro: copy.cardIntro,
-    returnNote: copy.returnNote,
-    payButton: copy.payButton,
-    tryAgain: copy.tryAgain,
-    tryAgainId: TRY_AGAIN_ID,
-    tryAgainHref: FEE_PATH,
-    errors: failed ? [{ text: copy.failures[failed.error.kind], href: `#${TRY_AGAIN_ID}` }] : []
-  };
-}

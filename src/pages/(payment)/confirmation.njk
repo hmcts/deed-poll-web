@@ -13,19 +13,12 @@
 {% from "govuk/components/panel/macro.njk" import govukPanel %}
 
 {% block page_content %}
-  {% if reference %}
-    {% set referenceHtml %}{{ referenceLabel }}<br><strong>{{ reference }}</strong>{% endset %}
-    {{ govukPanel({ titleText: title, html: referenceHtml }) }}
-  {% else %}
-    {{ govukPanel({ titleText: title }) }}
-    <p class="govuk-body">{{ missingReference }}</p>
-  {% endif %}
+  {% set referenceHtml %}{{ referenceLabel }}<br><strong>{{ reference }}</strong>{% endset %}
+  {{ govukPanel({ titleText: title, html: referenceHtml }) }}
 
   <p class="govuk-body">{{ received }}</p>
 
-  {% if keepReference %}
-    <p class="govuk-body">{{ keepReference }}</p>
-  {% endif %}
+  <p class="govuk-body">{{ keepReference }}</p>
 
   <h2 class="govuk-heading-m">{{ whatNext }}</h2>
 

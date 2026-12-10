@@ -303,7 +303,7 @@ describe("createJourneyPage", () => {
 
     await createJourneyPage("journeytype", COPY).GET(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenCalledWith(302, "/payment-return");
+    expect(redirect).toHaveBeenCalledWith(302, "/confirmation");
     expect(render).not.toHaveBeenCalled();
   });
 
@@ -315,7 +315,7 @@ describe("createJourneyPage", () => {
     await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
 
     // 303 so a reload cannot re-post the answer.
-    expect(redirect).toHaveBeenCalledWith(303, "/payment-return");
+    expect(redirect).toHaveBeenCalledWith(303, "/confirmation");
     expect(req.session.deedPollJourney?.answers.journeytype_radios_1).toBe("Adult");
   });
 

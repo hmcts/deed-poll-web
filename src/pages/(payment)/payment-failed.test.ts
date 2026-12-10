@@ -12,34 +12,34 @@ describe("payment failed page", () => {
     vi.mocked(paymentOutcome).mockResolvedValue("not-paid");
   });
 
-  it("should say no payment was received and offer another attempt on the same application", async () => {
-    const { req, res, render } = context(submitted());
+  it("should say no payment was taken, the answers are saved, and offer another attempt", async () => {
+    const { req, res, render } = context(unpaid());
 
     await GET(req, res, vi.fn());
 
-    expect(model(render)).toMatchObject({
-      title: "Your payment was not completed",
-      body: "We have not received a payment for this application.",
-      // The retry starts at the fee page, so the amount is re-read from the API before it is offered.
-      tryAgainHref: "/pay",
-      tryAgain: "Try the payment again"
+    expect(render).toHaveBeenCalledWith("payment-failed", {
+      title: "Your payment was not taken",
+      body: "You have not been charged. Your answers are saved.",
+      tryAgain: "Try again",
+      // A POST, because `/pay` is POST-only and starts a new payment on the same draft.
+      tryAgainAction: "/pay"
     });
   });
 
-  it("should quote the reference so the applicant can identify the application they are paying for", async () => {
-    const { req, res, render } = context(submitted());
+  it("should quote no reference, because nothing has been submitted yet", async () => {
+    const { req, res, render } = context(unpaid());
 
     await GET(req, res, vi.fn());
 
-    expect(model(render).referenceSentence).toBe("Your application reference is KBDP2026-000123.");
+    expect(model(render)).not.toHaveProperty("referenceSentence");
   });
 
-  it("should serve an unpaid draft, which pay-then-submit leaves without a reference", async () => {
-    const { req, res, render } = context({ answers: {}, visited: [], applicationId: "app-1" });
+  it("should ask about the payment under the citizen's own token", async () => {
+    const { req, res } = context(unpaid());
 
     await GET(req, res, vi.fn());
 
-    expect(model(render).referenceSentence).toBeNull();
+    expect(paymentOutcome).toHaveBeenCalledWith(expect.objectContaining({ applicationId: "app-1" }), "citizen-token");
   });
 
   it("should send a session with no draft back to the summary", async () => {
@@ -51,20 +51,20 @@ describe("payment failed page", () => {
     expect(render).not.toHaveBeenCalled();
   });
 
-  it("should not tell an applicant whose payment succeeded that it was not completed", async () => {
+  it("should not tell a citizen whose payment succeeded that it was not taken", async () => {
     vi.mocked(paymentOutcome).mockResolvedValue("paid");
-    const { req, res, redirect, render } = context(submitted());
+    const { req, res, redirect, render } = context(unpaid());
 
     await GET(req, res, vi.fn());
 
-    // The return route, which submits: only it may.
-    expect(redirect).toHaveBeenCalledWith("/payment-return");
+    // The draft's return route, which submits: only it may.
+    expect(redirect).toHaveBeenCalledWith("/payment-return/app-1");
     expect(render).not.toHaveBeenCalled();
   });
 
   it("should not assert a payment failed while nobody has an answer for it yet", async () => {
     vi.mocked(paymentOutcome).mockResolvedValue("checking");
-    const { req, res, redirect, render } = context(submitted());
+    const { req, res, redirect, render } = context(unpaid());
 
     await GET(req, res, vi.fn());
 
@@ -73,7 +73,7 @@ describe("payment failed page", () => {
   });
 
   it("should ask the API again on every visit, so a bookmark cannot assert a stale outcome", async () => {
-    const { req, res } = context(submitted());
+    const { req, res } = context(unpaid());
 
     await GET(req, res, vi.fn());
     await GET(req, res, vi.fn());
@@ -82,37 +82,28 @@ describe("payment failed page", () => {
   });
 
   it("should render Welsh copy when the locale is cy", async () => {
-    const { req, res, render } = context(submitted(), { locale: "cy" });
+    const { req, res, render } = context(unpaid(), { locale: "cy" });
 
     await GET(req, res, vi.fn());
 
-    expect(model(render).title).toBe("Ni chwblhawyd eich taliad");
-    expect(model(render).referenceSentence).toBe("Cyfeirnod eich cais yw KBDP2026-000123.");
+    expect(model(render)).toMatchObject({ title: "Ni chymerwyd eich taliad", tryAgain: "Rhowch gynnig arall arni" });
   });
 });
 
 function context(state: JourneyState, locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
-  const req = { session: { deedPollJourney: state }, query: {} } as unknown as Request;
+  const req = { session: { deedPollJourney: state, citizenSignIn: { citizen: { accessToken: "citizen-token" } } }, query: {} } as unknown as Request;
   const res = { render, redirect, locals } as unknown as Response;
   return { req, res, render, redirect };
 }
 
 /** The view model handed to Nunjucks by the most recent render. */
-function model(render: ReturnType<typeof vi.fn>): ViewModel {
-  return render.mock.calls.at(-1)?.[1] as ViewModel;
+function model(render: ReturnType<typeof vi.fn>): Record<string, unknown> {
+  return render.mock.calls.at(-1)?.[1] as Record<string, unknown>;
 }
 
-interface ViewModel {
-  title: string;
-  body: string;
-  referenceSentence: string | null;
-  tryAgain: string;
-  tryAgainHref: string;
-}
-
-/** A journey whose application has been created and submitted at the API. */
-function submitted(): JourneyState {
-  return { answers: {}, visited: [], applicationId: "app-1", reference: "KBDP2026-000123" };
+/** A journey holding a draft whose payment ended unpaid. Pay comes before submit, so it has no reference. */
+function unpaid(): JourneyState {
+  return { answers: {}, visited: [], applicationId: "app-1" };
 }

@@ -1,25 +1,16 @@
 /**
- * `/payment-failed` — no payment was taken, and another attempt can be made on the same application.
+ * `/payment-failed` — no payment was taken, and another attempt can be made on the same draft.
  *
- * Serves two outcomes the applicant cannot act on differently, so they share a page:
- *
- *   - the payment was declined, cancelled or errored at the provider;
- *   - no payment was ever started, which is what an applicant who left the card page without paying
- *     looks like when they come back — the abandoned-payment case.
- *
- * The copy therefore says what is true of both — no payment has been received — rather than asserting a
- * card was declined. What matters to the applicant is identical in either case: the application is sent,
- * it is waiting for payment, and the fee page will take another attempt against it.
+ * Reached when the api says the payment was declined, cancelled or errored at GOV.UK Pay. Pay comes before submit
+ * (`docs/plans/20261210-govuk-pay-cutover.md`, decisions 1 and 9), so nothing has been sent and there is no
+ * reference to quote: the answers are saved in the draft, and "Try again" posts to `/pay` to start a new payment.
  *
  * ## Unpaid-ness is asked, never assumed
  *
- * Every sentence here asserts that no payment has been received, so the API is asked on every visit and
- * only `not-paid` renders — through the same table `/payment-return`, `/pay` and `/confirmation` route
- * with (`../../payment/payment-destination.ts`), so no two of them can disagree about where an outcome
- * belongs. It used to state the outcome without checking it, on the reasoning that a stale visit resolves
- * itself once "try again" is followed. It does resolve — but not before telling an applicant whose
- * payment succeeded that it did not, which is the same defect as a confirmation page for an unpaid
- * application, in the other direction.
+ * Every sentence here asserts that no payment was taken, so the api is asked on every visit and only `not-paid`
+ * renders — through the same table `/pay` and `/payment-pending` route with (`../../payment/payment-destination.ts`),
+ * so no two of them can disagree about where an outcome belongs. A Back or a bookmark onto this page after the
+ * payment succeeded must not tell the citizen it did not.
  */
 import { CHECK_ANSWERS_PATH, getJourney } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
@@ -32,19 +23,15 @@ import { paymentOutcome } from "../../payment/payment-status.js";
 const ID = "payment-failed";
 
 const en = {
-  title: "Your payment was not completed",
-  body: "We have not received a payment for this application.",
-  sent: "Your application has been sent and is waiting for payment. You can try the payment again.",
-  reference: (reference: string) => `Your application reference is ${reference}.`,
-  tryAgain: "Try the payment again"
+  title: "Your payment was not taken",
+  body: "You have not been charged. Your answers are saved.",
+  tryAgain: "Try again"
 };
 
 const cy: typeof en = {
-  title: "Ni chwblhawyd eich taliad",
-  body: "Nid ydym wedi derbyn taliad ar gyfer y cais hwn.",
-  sent: "Mae eich cais wedi'i anfon ac mae'n aros am daliad. Gallwch geisio talu eto.",
-  reference: (reference: string) => `Cyfeirnod eich cais yw ${reference}.`,
-  tryAgain: "Ceisiwch dalu eto"
+  title: "Ni chymerwyd eich taliad",
+  body: "Nid ydych wedi cael eich codi. Mae eich atebion wedi'u cadw.",
+  tryAgain: "Rhowch gynnig arall arni"
 };
 
 const COPY = { en, cy };
@@ -63,20 +50,17 @@ export const GET: RequestHandler = async (req, res) => {
 
   const outcome = await paymentOutcome(state, signedInCitizen(req.session)?.accessToken);
 
-  // `checking` leaves for the holding page rather than asserting a payment failed that may yet succeed,
-  // and `paid` for the confirmation.
+  // `checking` leaves for the holding page rather than asserting a payment failed that may yet succeed, and `paid`
+  // for the return route, which submits.
   if (outcome !== "not-paid") {
-    res.redirect(pageForOutcome(outcome));
+    res.redirect(pageForOutcome(outcome, state.applicationId));
     return;
   }
 
   res.render(ID, {
     title: copy.title,
     body: copy.body,
-    sent: copy.sent,
-    // Pay comes before submit, so there is no reference yet on an unpaid draft.
-    referenceSentence: state.reference ? copy.reference(state.reference) : null,
     tryAgain: copy.tryAgain,
-    tryAgainHref: FEE_PATH
+    tryAgainAction: FEE_PATH
   });
 };

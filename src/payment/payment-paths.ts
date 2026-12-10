@@ -12,18 +12,19 @@
 export { FEE_PATH } from "@hmcts/deed-poll-journey";
 
 /**
- * Where the card page sends the citizen back to, with the draft's id appended by the api's own configuration.
- * The bare path is a dispatcher to the session's own return path.
+ * Where the card page sends the citizen back to, as `/payment-return/{draftId}` (`paymentReturnPath`): the api's
+ * own configuration appends the id. The bare path is a dispatcher to the session's own return path, and is what
+ * a page links to when it has no draft id to hand.
  */
 export const PAYMENT_RETURN_PATH = "/payment-return";
 
-/** The holding page for a payment whose outcome nobody knows yet. */
+/** The holding page for a payment whose outcome nobody knows yet. Its "Check again" is the draft's return path. */
 export const PAYMENT_PENDING_PATH = "/payment-pending";
 
-/** The retry page: no payment was taken, and another attempt can be made on the same draft. */
+/** The retry page: no payment was taken, and its "Try again" posts to `FEE_PATH` to start another on the same draft. */
 export const PAYMENT_FAILED_PATH = "/payment-failed";
 
-/** The api cannot take a payment, or submit one, at the moment. */
+/** The api cannot take a payment, or submit one, at the moment. The answers are saved in the draft. */
 export const PAYMENT_UNAVAILABLE_PATH = "/payment-unavailable";
 
 /** A paid draft the api will not submit. None of its causes should be reachable through the pages. */

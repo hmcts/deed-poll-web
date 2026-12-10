@@ -40,9 +40,9 @@ export async function settlePaymentReturn(session: Session, draftId: string, con
   // `no-application` on a session that holds the id may be an application already submitted — the payment routes
   // answer 404 once it is, and a lost submit response leaves the session without its reference. The submit replay
   // is the only citizen read of a reference, and it creates nothing.
-  if (outcome === "paid" || outcome === "no-application") return submit(session, outcome, config);
+  if (outcome === "paid" || outcome === "no-application") return submit(session, draftId, outcome, config);
 
-  return { kind: "redirect", path: pageForOutcome(outcome) };
+  return { kind: "redirect", path: pageForOutcome(outcome, draftId) };
 }
 
 /**
@@ -59,7 +59,7 @@ async function restore(session: Session, draftId: string, accessToken: string, c
   return outcomeForState(result.data.state);
 }
 
-async function submit(session: Session, outcome: "paid" | "no-application", config: ApiConfig): Promise<ReturnOutcome> {
+async function submit(session: Session, draftId: string, outcome: "paid" | "no-application", config: ApiConfig): Promise<ReturnOutcome> {
   const submitted = await submitPaidApplication(session, config);
 
   switch (submitted.status) {
@@ -74,7 +74,7 @@ async function submit(session: Session, outcome: "paid" | "no-application", conf
       // one the api refused: there is nothing to tell the citizen not to pay again for.
       return { kind: "redirect", path: outcome === "paid" ? PAYMENT_PROBLEM_PATH : CHECK_ANSWERS_PATH };
     case "payment":
-      return { kind: "redirect", path: submitted.outcome === "no-application" ? CHECK_ANSWERS_PATH : pageForOutcome(submitted.outcome) };
+      return { kind: "redirect", path: submitted.outcome === "no-application" ? CHECK_ANSWERS_PATH : pageForOutcome(submitted.outcome, draftId) };
   }
 }
 

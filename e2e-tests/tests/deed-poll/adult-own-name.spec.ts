@@ -111,6 +111,27 @@ test.describe("Adult own-name deed poll journey", () => {
     await expect(page).toHaveURL("/confirmation");
     expect(await confirmedReference(page)).toBe(referenceOnRetryPage);
   });
+
+  test("should tell a citizen the api cannot take a payment, and that their answers are saved", async ({ page }) => {
+    test.setTimeout(JOURNEY_TIMEOUT_MS);
+    await useMockScenario("happy-path");
+
+    await walkToCheckAnswers(page);
+    // After the walk, because every page the walk saves goes to the api too.
+    await useMockScenario("api-unavailable");
+    await page.getByRole("button", { name: "Submit", exact: true }).click();
+
+    await expect(page).toHaveURL("/payment-unavailable");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sorry, you cannot pay at the moment");
+    await expectNoAccessibilityViolations(page, "/payment-unavailable");
+
+    // No pages route here except a paid draft the api refuses to submit, which the mock cannot be put into, so the
+    // problem page is visited directly. It reads nothing from the session.
+    await page.goto("/payment-problem");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sorry, there is a problem with your application");
+    await expectNoAccessibilityViolations(page, "/payment-problem");
+    await useMockScenario("happy-path");
+  });
 });
 
 /**
