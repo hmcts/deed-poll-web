@@ -11,6 +11,7 @@
  * environment lazily, per call, is correct at any point in the startup sequence.
  */
 import type { ApiConfig, ServiceTokenProvider } from "@hmcts/deed-poll-api-client";
+import { logApiFailure } from "./log-api-failure.js";
 import { createServiceAuthTokenProvider, readServiceAuthConfig } from "./service-auth-token.js";
 
 /** The mock API's port. `yarn dev` starts it there; nothing in production relies on this default. */
@@ -41,7 +42,8 @@ export function apiConfig(): ApiConfig {
     // real API unauthenticated. The chart sets no S2S variables at all today, so the startup check
     // belongs with the chart work that supplies them (plan Task 5) — adding it before them would
     // simply refuse to boot in AAT.
-    getServiceToken: serviceTokenProvider()
+    getServiceToken: serviceTokenProvider(),
+    onFailure: logApiFailure
   };
 }
 

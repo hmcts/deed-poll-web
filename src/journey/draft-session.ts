@@ -156,8 +156,7 @@ function failureOf(error: ApiError, state: JourneyState): DraftFailure {
     case "too-large":
       return "too-large";
     case "validation":
-      // The page validated first, so this is a bug in this app. The status only: the body names the citizen's answers.
-      console.error(`deed-poll-api refused a page save with status ${error.status}`);
+      // The page validated first, so this is a bug in this app. Logged, with the status only, by `logApiFailure`.
       return "unavailable";
     default:
       return "unavailable";

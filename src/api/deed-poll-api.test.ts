@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { apiConfig } from "./deed-poll-api.js";
+import { logApiFailure } from "./log-api-failure.js";
 
 const ENV = { ...process.env };
 
@@ -28,6 +29,10 @@ describe("apiConfig", () => {
     // The cluster's secrets are mounted into the environment after startup begins, so a value captured
     // at import time can be the one that was missing rather than the one that arrived.
     expect(apiConfig().baseUrl).toBe("http://second.test");
+  });
+
+  it("should log every failed call, so a contract break is not a silent outage", () => {
+    expect(apiConfig().onFailure).toBe(logApiFailure);
   });
 
   it("should take a timeout override", () => {
