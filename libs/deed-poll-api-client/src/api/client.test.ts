@@ -11,6 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type RunningMockApi, startMockApi } from "../mock/server.js";
 import {
   type ApiConfig,
+  type ApiFailure,
   createDraft,
   deleteDraft,
   getDraft,
@@ -630,6 +631,71 @@ async function submittedId(): Promise<string> {
 
   return id;
 }
+
+describe("ApiConfig.onFailure", () => {
+  it("should be told of a draft that breaks the contract, with the method, the path and the error", async () => {
+    // The 2026-12-11 failure: a create answered without `updated_at`, which the page shows as "unavailable".
+    const { updated_at: _omitted, ...withoutUpdatedAt } = {
+      id: "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c",
+      answers: {},
+      progress: [],
+      citizenship: null,
+      revision: 1,
+      created_at: "2026-12-11T14:45:04Z",
+      updated_at: "2026-12-11T14:45:04Z",
+      expires_at: "2027-01-10T14:45:04Z"
+    };
+    const api = await listen(
+      createServer((_req, res) => {
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end(JSON.stringify(withoutUpdatedAt));
+      })
+    );
+    const failures: ApiFailure[] = [];
+
+    try {
+      const result = await createDraft(DRAFT, CITIZEN, { baseUrl: api.url, timeoutMs: 2000, onFailure: (f) => failures.push(f) });
+
+      expect(result.ok).toBe(false);
+      expect(failures).toHaveLength(1);
+      expect(failures[0]?.method).toBe("POST");
+      expect(failures[0]?.path).toBe("/citizen/applications");
+      expect(failures[0]?.error.kind).toBe("invalid-response");
+      expect(failures[0]?.error.message).toContain("updated_at");
+    } finally {
+      await api.close();
+    }
+  });
+
+  it("should be told of a connection that could not be made", async () => {
+    const failures: ApiFailure[] = [];
+
+    await listDrafts(CITIZEN, { baseUrl: "http://127.0.0.1:1", timeoutMs: 2000, onFailure: (f) => failures.push(f) });
+
+    expect(failures.map((f) => f.error.kind)).toEqual(["unavailable"]);
+  });
+
+  it("should not be called when the call succeeds", async () => {
+    const failures: ApiFailure[] = [];
+
+    const result = await createDraft(DRAFT, CITIZEN, { ...config, onFailure: (f) => failures.push(f) });
+
+    expect(result.ok).toBe(true);
+    expect(failures).toEqual([]);
+  });
+
+  it("should not turn a failed call into an exception when the hook itself throws", async () => {
+    const result = await listDrafts(CITIZEN, {
+      baseUrl: "http://127.0.0.1:1",
+      timeoutMs: 2000,
+      onFailure: () => {
+        throw new Error("a broken logger");
+      }
+    });
+
+    expect(result.ok).toBe(false);
+  });
+});
 
 /** Bind a bare server on a free port, for the failures the mock is too well-behaved to produce. */
 async function listen(server: Server): Promise<{ url: string; close: () => Promise<void> }> {

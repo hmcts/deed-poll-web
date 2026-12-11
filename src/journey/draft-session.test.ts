@@ -211,8 +211,7 @@ describe("saveDraftPage", () => {
     expect(await saveDraftPage(request({}), PAGE, CONFIG)).toEqual({ ok: false, failure });
   });
 
-  it("should log the status only when the api refuses a validated page", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  it("should answer unavailable when the api refuses a validated page, which logApiFailure logs", async () => {
     vi.mocked(createDraft).mockResolvedValue({
       ok: false,
       error: { kind: "validation", status: 400, message: "secret answer", fieldErrors: [{ field: "a", message: "secret answer" }] }
@@ -221,8 +220,6 @@ describe("saveDraftPage", () => {
     const outcome = await saveDraftPage(request({}), PAGE, CONFIG);
 
     expect(outcome).toEqual({ ok: false, failure: "unavailable" });
-    expect(logged).toHaveBeenCalledWith("deed-poll-api refused a page save with status 400");
-    logged.mockRestore();
   });
 });
 

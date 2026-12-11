@@ -164,6 +164,31 @@ async function request<S extends z.ZodType>(
   body?: unknown,
   accessToken?: string
 ): Promise<ApiResult<z.infer<S>>> {
+  const result = await send(config, method, path, schema, body, accessToken);
+  if (!result.ok) report(config, { method, path, error: result.error });
+  return result;
+}
+
+/**
+ * Tell the consumer's `onFailure`, if it has one, and never let it change the answer: the adapter does not throw, so
+ * a hook that does is swallowed rather than turning a failed call into an exception the page never expected.
+ */
+function report(config: ApiConfig, failure: ApiFailure): void {
+  try {
+    config.onFailure?.(failure);
+  } catch {
+    // Deliberately nothing: see above.
+  }
+}
+
+async function send<S extends z.ZodType>(
+  config: ApiConfig,
+  method: string,
+  path: string,
+  schema: S,
+  body?: unknown,
+  accessToken?: string
+): Promise<ApiResult<z.infer<S>>> {
   const url = `${withoutTrailingSlashes(config.baseUrl)}${path}`;
   const isForm = body instanceof FormData;
   const headers: Record<string, string> = { accept: "application/json" };
@@ -347,6 +372,20 @@ export interface ApiConfig {
    * omitting it in a deployed environment.
    */
   getServiceToken?: ServiceTokenProvider;
+  /**
+   * Told of every call that ends in an `ApiError`, so the consumer can log it. Injected for the same reason as
+   * `getServiceToken`: where logs go is the app's decision. Without it a failure is visible only in what the page shows,
+   * and an `invalid-response` reads as "the service is unavailable" with nothing in any log (2026-12-11: the api
+   * stopped sending `updated_at` on a draft, and no citizen could save a page). Never throws into a call.
+   */
+  onFailure?: (failure: ApiFailure) => void;
+}
+
+/** A failed call, as `ApiConfig.onFailure` is told of it. `path` is the request path, ids included. */
+export interface ApiFailure {
+  method: string;
+  path: string;
+  error: ApiError;
 }
 
 /**
