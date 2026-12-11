@@ -266,15 +266,18 @@ describe("charts/deed-poll-web", () => {
     }
   });
 
-  it("should permit GOV.UK Pay's card origin in AAT and preview, and no payment origin in values.yaml", () => {
+  it("should permit GOV.UK Pay's card origin in every environment but prod", () => {
     for (const template of ["values.aat.template.yaml", "values.preview.template.yaml"]) {
       const environment = readValues(template).nodejs.environment;
 
       expect(environment?.PAYMENT_REDIRECT_ORIGINS, `${template} has lost the card origin`).toBe("https://card.payments.service.gov.uk");
     }
 
-    // Production inherits values.yaml alone, and unset there refuses every payment redirect.
-    expect(readValues("values.yaml").nodejs.environment?.PAYMENT_REDIRECT_ORIGINS).toBeUndefined();
+    // Flux deploys AAT, demo and ITHC from values.yaml alone, so the origin has to be there too; prod renders it empty,
+    // which `payment-origins.ts` treats as unset and so refuses every payment redirect until a live key exists.
+    expect(readValues("values.yaml").nodejs.environment?.PAYMENT_REDIRECT_ORIGINS).toBe(
+      "{{ if eq .Values.global.environment `prod` }}{{ else }}https://card.payments.service.gov.uk{{ end }}"
+    );
   });
 
   it("should depend on nodejs and redis, and on none of the deleted template applications", () => {
