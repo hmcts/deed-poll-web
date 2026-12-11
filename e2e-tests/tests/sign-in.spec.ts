@@ -37,14 +37,13 @@ test("a citizen checks eligibility, signs in, finds their answer kept, and signs
   await page.goto("/ajnationality");
   await expect(page.getByRole("radio", { name: "Commonwealth citizen" })).toBeChecked();
 
-  await page.getByRole("link", { name: "Sign out" }).click();
-  await expect(page).toHaveURL("/logout");
-  await expectNoAccessibilityViolations(page, "/logout");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  // One click: the header's "Sign out" is a button that posts, not a link to a page with another button.
+  await page.getByRole("navigation").getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/o/endSession" && url.searchParams.get("post_logout_redirect_uri")?.endsWith("/signed-out") === true);
 
   await page.goto("/signed-out");
   await expect(page.getByRole("heading", { name: "You have signed out" })).toBeVisible();
+  await expect(page.getByText("Your answers are saved.")).toBeVisible();
 
   // Signed out here, so a journey page sends the browser to sign in again.
   await page.goto("/journeytype");

@@ -1,1 +1,29 @@
 @use "govuk-frontend/dist/govuk/index" as govuk;
+
+// "Sign out" in the service navigation is a button, so that it can post, drawn as the navigation's links are.
+.app-service-navigation__form {
+  display: inline;
+  margin: 0;
+}
+
+.app-service-navigation__button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  // The navigation's link colour is set on `:link` and `:visited`, which a button never is.
+  color: govuk.govuk-functional-colour(link);
+
+  &:hover {
+    color: govuk.govuk-functional-colour(link-hover);
+  }
+
+  &:active {
+    color: govuk.govuk-functional-colour(link-active);
+  }
+
+  &:focus {
+    color: govuk.govuk-functional-colour(focus-text);
+  }
+}

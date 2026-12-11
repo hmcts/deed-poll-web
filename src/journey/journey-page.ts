@@ -37,11 +37,12 @@ import {
   submitPage
 } from "@hmcts/deed-poll-journey";
 import type { Request, RequestHandler, Response } from "express";
+import { signOut } from "../auth/sign-out.js";
 import { CONFIRMATION_PATH } from "../payment/payment-paths.js";
 import { respondToDraftFailure } from "./draft-failure.js";
 import { openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
 import { assertMirroredCopy, type LocalisedCopy, localeCopy } from "./page-copy.js";
-import { showSavedUntil } from "./saved-until.js";
+import { isSaveAndSignOut, showSavedUntil } from "./saved-until.js";
 
 /**
  * Handlers for one journey page. `id` is both the registry id and the template name.
@@ -88,10 +89,14 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
     showSavedUntil(req, res);
     showDraftRevision(req, res);
 
+    // "Save and sign out" saves the page exactly as Continue would, errors included, and then signs out instead of
+    // moving on. It skips a page's own POST: a file chosen on the upload page is not kept past a sign-out anyway.
+    const signingOut = isSaveAndSignOut(req);
+
     // A page whose POST is not just "validate and continue" — the upload page, where a request may
     // instead be attaching or withdrawing a file — handles it here and reports that it has
     // responded. Returning false falls through to the standard path.
-    if (await options.post?.({ req, res, ...localised })) return;
+    if (!signingOut && (await options.post?.({ req, res, ...localised }))) return;
 
     const state = getJourney(req.session);
     const returnTo = state.returnTo;
@@ -108,6 +113,7 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
       return respondToDraftFailure(saved.failure, req, res, showWithMessage(getPageData(localised.page, req.session)));
     }
 
+    if (signingOut) return signOut(req, res);
     res.redirect(result.next);
   };
 
