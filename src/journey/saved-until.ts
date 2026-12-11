@@ -1,5 +1,7 @@
 /**
- * "Your answers are saved until {date}" (plan `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, decision 6).
+ * "Your answers are saved until {date}", and the "Save and sign out" button beside it (plan
+ * `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, decision 6, which now signs out: a citizen who chose
+ * to come back later and was left signed in, on a page that only offered to carry on, took it that nothing had happened).
  *
  * The date is the draft's `expires_at`, so it is whatever the Delivery Manager's setting made it, never a number
  * written here.
@@ -7,15 +9,12 @@
 import type { Request, Response } from "express";
 import { assertMirroredCopy, localeCopy } from "./page-copy.js";
 
-export const SAVE_AND_RETURN_PATH = "/save-and-return";
+/** The submit button a journey form posts to say "save this page, then sign out" rather than "continue". */
+export const SAVE_AND_SIGN_OUT = { name: "_action", value: "save-and-sign-out" } as const;
 
 const en = {
   savedUntil: "Your answers are saved until {date}.",
-  link: "Save and come back later",
-  title: "Your answers are saved",
-  notSavedYet: "Your answers are saved as you continue from each page. Answer the first question and we will save it.",
-  comeBack: "To come back, sign in to this service again. You will go to the next question you have not answered.",
-  continue: "Continue your application"
+  button: "Save and sign out"
 };
 // Mirrors en pending translation, as elsewhere.
 const cy: typeof en = { ...en };
@@ -28,23 +27,17 @@ export function noteExpiry(req: Request, expiresAt: string): void {
   EXPIRIES.set(req, expiresAt);
 }
 
-/** Make the line and the link available to the template. Nothing is set while there is no draft. */
+/** Make the line and the button available to the template. Nothing is set while there is no draft. */
 export function showSavedUntil(req: Request, res: Response): void {
   const sentence = savedUntilSentence(req, res);
   if (!sentence) return;
   res.locals.savedUntil = sentence;
-  res.locals.saveAndReturn = { href: SAVE_AND_RETURN_PATH, text: localeCopy({ en, cy }, res).link };
+  res.locals.saveAndSignOut = { ...SAVE_AND_SIGN_OUT, text: localeCopy({ en, cy }, res).button };
 }
 
-/** What the "save and come back later" page says. */
-export function saveAndReturnView(req: Request, res: Response): Record<string, unknown> {
-  const copy = localeCopy({ en, cy }, res);
-  return {
-    title: copy.title,
-    savedUntil: savedUntilSentence(req, res) ?? copy.notSavedYet,
-    comeBack: copy.comeBack,
-    continueText: copy.continue
-  };
+/** Whether a journey page's POST came from its "Save and sign out" button. */
+export function isSaveAndSignOut(req: Request): boolean {
+  return req.body?.[SAVE_AND_SIGN_OUT.name] === SAVE_AND_SIGN_OUT.value;
 }
 
 function savedUntilSentence(req: Request, res: Response): string | undefined {

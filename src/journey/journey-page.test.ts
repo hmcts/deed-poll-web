@@ -2,10 +2,12 @@ import { emptyJourney } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { endAndLandOnTimedOut } from "../auth/session-lifetime.js";
+import { signOut } from "../auth/sign-out.js";
 import { openDraft, saveDraftPage } from "./draft-session.js";
 import { createJourneyPage } from "./journey-page.js";
 
 vi.mock("../auth/session-lifetime.js", () => ({ endAndLandOnTimedOut: vi.fn() }));
+vi.mock("../auth/sign-out.js", () => ({ signOut: vi.fn() }));
 
 const COPY = {
   en: { title: "English title", fields: { journeytype_radios_1: { legend: "English legend" } } },
@@ -37,6 +39,55 @@ describe("createJourneyPage with a saved application", () => {
     await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
 
     expect(saveDraftPage).not.toHaveBeenCalled();
+  });
+
+  it("should save the page and then sign out, rather than move on, on Save and sign out", async () => {
+    const { req, res, redirect } = context();
+    req.body = { answers: { journeytype_radios_1: "Adult" }, _action: "save-and-sign-out" };
+    vi.mocked(signOut).mockClear();
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(saveDraftPage).toHaveBeenCalledWith(req, expect.objectContaining({ path: "/journeytype" }));
+    expect(vi.mocked(saveDraftPage).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(signOut).mock.invocationCallOrder[0] ?? 0);
+    expect(signOut).toHaveBeenCalledWith(req, res);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("should show the page's errors and sign nobody out when Save and sign out finds the page invalid", async () => {
+    const { req, res, render } = context();
+    req.body = { _action: "save-and-sign-out" };
+    vi.mocked(signOut).mockClear();
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(saveDraftPage).not.toHaveBeenCalled();
+    expect(signOut).not.toHaveBeenCalled();
+    expect(model(render).errors.length).toBeGreaterThan(0);
+  });
+
+  it("should sign nobody out when the save fails, and keep the citizen's input on the page", async () => {
+    const { req, res, render } = context();
+    req.body = { answers: { journeytype_radios_1: "Adult" }, _action: "save-and-sign-out" };
+    vi.mocked(saveDraftPage).mockResolvedValue({ ok: false, failure: "unavailable" });
+    vi.mocked(signOut).mockClear();
+
+    await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
+
+    expect(signOut).not.toHaveBeenCalled();
+    expect(render).toHaveBeenCalled();
+  });
+
+  it("should not let a page's own POST handle Save and sign out", async () => {
+    const { req, res } = context();
+    req.body = { answers: { journeytype_radios_1: "Adult" }, _action: "save-and-sign-out" };
+    const post = vi.fn(async () => true);
+    vi.mocked(signOut).mockClear();
+
+    await createJourneyPage("journeytype", COPY, { post }).POST(req, res, vi.fn());
+
+    expect(post).not.toHaveBeenCalled();
+    expect(signOut).toHaveBeenCalled();
   });
 
   it("should end the session and land on the timed-out page when the api refuses the bearer", async () => {

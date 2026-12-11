@@ -5,6 +5,7 @@ import { assertMirroredCopy } from "../../journey/page-copy.js";
 const en = {
   title: "You have signed out",
   body: "You have signed out of the change your name by deed poll service.",
+  saved: "Your answers are saved. Sign in again to continue your application from the next question you have not answered.",
   link: "Sign in again"
 };
 // Mirrors en pending translation, as elsewhere.

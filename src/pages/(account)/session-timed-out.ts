@@ -11,6 +11,7 @@ import { IDLE_TIMEOUT_MINUTES } from "../../security/session.js";
 const en = {
   title: "You have been signed out",
   body: `You were signed out because you had not done anything for ${IDLE_TIMEOUT_MINUTES} minutes, or you had been signed in for a long time.`,
+  saved: "Your answers are saved. Sign in again to continue your application from the next question you have not answered.",
   link: "Sign in again"
 };
 // Mirrors en pending translation, as elsewhere.

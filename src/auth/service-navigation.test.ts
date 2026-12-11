@@ -11,7 +11,7 @@ describe("serviceNavigation", () => {
 
     serviceNavigation()({ session: { citizenSignIn: { citizen: { uid: "u" } } } } as unknown as Request, res, vi.fn() as NextFunction);
 
-    expect(res.locals.serviceNavigation).toEqual([{ href: "/logout", text }]);
+    expect(res.locals.serviceNavigation).toEqual([{ action: "/logout", text }]);
   });
 
   it("should offer nothing to a visitor who is not signed in", () => {

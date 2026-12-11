@@ -16,22 +16,22 @@ test.describe("Save and return", () => {
     await useMockScenario("happy-path");
   });
 
-  test("should return a citizen who signs in again to the next unanswered page with their answers kept", async ({ page }) => {
+  test("should save the page and sign out on Save and sign out, and return a citizen who signs in again to the next unanswered page", async ({
+    page
+  }) => {
     await signIn(page);
     await answer(page, "/journeytype", async () => page.getByRole("radio", { name: "Adult", exact: true }).check());
     await answer(page, "/ajyourself", async () => page.getByRole("radio", { name: "Yes, I am changing my own name" }).check());
-    await answer(page, "/ajnewname", async () => {
-      await page.getByLabel("Applicant's new forenames").fill("Alex");
-      await page.getByLabel("Applicant's new surname").fill("Rivers");
-    });
-    await expect(page).toHaveURL("/ajoldname");
+    await expect(page).toHaveURL("/ajnewname");
     await expect(page.getByText(/Your answers are saved until/)).toBeVisible();
 
-    await page.getByRole("link", { name: "Sign out" }).click();
-    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    // The page being left is saved too, as Continue would save it.
+    await page.getByLabel("Applicant's new forenames").fill("Alex");
+    await page.getByLabel("Applicant's new surname").fill("Rivers");
+    await page.getByRole("button", { name: "Save and sign out", exact: true }).click();
     // Not asserted to land on `/signed-out`: the local IDAM simulator has no end-session handler, so the redirect there
     // ends on its 404 after the session here has already ended (README, "Services").
-    await page.waitForURL((url) => url.pathname !== "/logout");
+    await page.waitForURL((url) => url.pathname === "/o/endSession" && url.searchParams.get("post_logout_redirect_uri")?.endsWith("/signed-out") === true);
 
     await signInAgain(page);
 
@@ -39,6 +39,18 @@ test.describe("Save and return", () => {
     await page.goto("/ajnewname");
     await expect(page.getByLabel("Applicant's new forenames")).toHaveValue("Alex");
     await expect(page.getByLabel("Applicant's new surname")).toHaveValue("Rivers");
+  });
+
+  test("should keep a citizen on the page with its errors, still signed in, when Save and sign out finds the page unanswered", async ({ page }) => {
+    await signIn(page);
+    await answer(page, "/journeytype", async () => page.getByRole("radio", { name: "Adult", exact: true }).check());
+    await expect(page).toHaveURL("/ajyourself");
+
+    await page.getByRole("button", { name: "Save and sign out", exact: true }).click();
+
+    await expect(page).toHaveURL("/ajyourself");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.getByRole("navigation").getByRole("button", { name: "Sign out" })).toBeVisible();
   });
 
   test("should say the saved application is no longer available when it has expired", async ({ page }) => {

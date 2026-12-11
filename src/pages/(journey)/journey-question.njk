@@ -32,11 +32,20 @@
 
     {% block after_fields %}{% endblock %}
 
-    {{ govukButton({ text: continue, preventDoubleClick: true }) }}
-  </form>
+    {% if savedUntil %}<p class="govuk-body">{{ savedUntil }}</p>{% endif %}
 
-  {% if savedUntil %}
-    <p class="govuk-body">{{ savedUntil }}</p>
-    <p class="govuk-body"><a class="govuk-link" href="{{ saveAndReturn.href }}">{{ saveAndReturn.text }}</a></p>
-  {% endif %}
+    {# Continue first, so Enter in a field continues rather than signing out. #}
+    <div class="govuk-button-group">
+      {{ govukButton({ text: continue, preventDoubleClick: true }) }}
+      {% if saveAndSignOut %}
+        {{ govukButton({
+          text: saveAndSignOut.text,
+          name: saveAndSignOut.name,
+          value: saveAndSignOut.value,
+          classes: "govuk-button--secondary",
+          preventDoubleClick: true
+        }) }}
+      {% endif %}
+    </div>
+  </form>
 {% endblock %}

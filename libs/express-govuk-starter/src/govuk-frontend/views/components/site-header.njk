@@ -6,7 +6,23 @@
   serviceUrl: "/"
 }) }}
 
-{# Optional links under the header, such as "Sign out", set per request by the app as `serviceNavigation`. #}
+{#
+  Optional items under the header, set per request by the app as `serviceNavigation`. An item with an `href` is a
+  link; one with an `action` is a button in a form that posts there with the CSRF token, for an action such as
+  "Sign out" that a GET must not perform.
+#}
 {% if serviceNavigation and serviceNavigation.length %}
-  {{ govukServiceNavigation({ navigation: serviceNavigation }) }}
+  {% set postingItems %}
+    {% for item in serviceNavigation %}
+      {% if item.action %}
+        <li class="govuk-service-navigation__item">
+          <form method="post" action="{{ item.action }}" class="app-service-navigation__form" novalidate>
+            <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+            <button type="submit" class="govuk-service-navigation__link app-service-navigation__button">{{ item.text }}</button>
+          </form>
+        </li>
+      {% endif %}
+    {% endfor %}
+  {% endset %}
+  {{ govukServiceNavigation({ navigation: serviceNavigation | rejectattr("action"), slots: { navigationEnd: postingItems } }) }}
 {% endif %}
