@@ -50,8 +50,54 @@ describe("logApiFailure", () => {
 
     logApiFailure({ method: "POST", path: "/citizen/applications", error });
 
-    expect(logged).toHaveBeenCalledWith("deed-poll-api POST /citizen/applications failed: validation (400)");
+    expect(logged).toHaveBeenCalledWith("deed-poll-api POST /citizen/applications failed: validation (400): fields a");
     expect(String(logged.mock.calls[0]?.[0])).not.toContain("secret");
+  });
+
+  it("should name the fields a refused submit gave, once each, so a paid application's refusal can be diagnosed", () => {
+    const error: ApiError = {
+      kind: "validation",
+      status: 400,
+      message: "The application is not complete",
+      fieldErrors: [
+        { field: "contacttelephonenumber_number_1", message: "This answer is too long" },
+        { field: "applicantsaddress_address_1", message: "The address is incomplete" },
+        { field: "contacttelephonenumber_number_1", message: "This answer is too long" },
+        { field: "citizenship.section", message: "This answer is not one of the choices" }
+      ]
+    };
+
+    logApiFailure({ method: "POST", path: `/citizen/applications/${DRAFT_ID}/submit`, error });
+
+    expect(logged).toHaveBeenCalledWith(
+      "deed-poll-api POST /citizen/applications/{id}/submit failed: validation (400): fields contacttelephonenumber_number_1, applicantsaddress_address_1, citizenship.section"
+    );
+  });
+
+  it("should write a field name that does not look like a key as a question mark", () => {
+    const error: ApiError = {
+      kind: "validation",
+      status: 400,
+      message: "x",
+      fieldErrors: [
+        { field: "Alex Rivers", message: "x" },
+        { field: "alex@example.com", message: "x" }
+      ]
+    };
+
+    logApiFailure({ method: "POST", path: "/citizen/applications", error });
+
+    expect(logged).toHaveBeenCalledWith("deed-poll-api POST /citizen/applications failed: validation (400): fields ?");
+  });
+
+  it("should bound the number of field names it writes", () => {
+    const fieldErrors = Array.from({ length: 30 }, (_, index) => ({ field: `field_${index}`, message: "x" }));
+
+    logApiFailure({ method: "POST", path: "/citizen/applications", error: { kind: "validation", status: 400, message: "x", fieldErrors } });
+
+    const line = String(logged.mock.calls[0]?.[0]);
+    expect(line).toContain("field_24 and 5 more");
+    expect(line).not.toContain("field_25");
   });
 
   it("should log a 5xx with its status only", () => {
