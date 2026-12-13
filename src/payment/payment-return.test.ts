@@ -135,6 +135,19 @@ describe("settlePaymentReturn", () => {
       expect(await settlePaymentReturn(sessionWith(draft("app-1")), "app-1", CONFIG)).toEqual({ kind: "redirect", path: "/payment-problem" });
     });
 
+    it("should not submit a paid draft whose journey holds evidence the api has not stored, and say it was not sent", async () => {
+      givenPayment("success");
+      const state = {
+        ...draft("app-1"),
+        uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 }] }
+      };
+
+      const outcome = await settlePaymentReturn(sessionWith(state), "app-1", CONFIG);
+
+      expect(outcome).toEqual({ kind: "redirect", path: "/application-not-sent" });
+      expect(submitApplication).not.toHaveBeenCalled();
+    });
+
     it("should send a 503 to the payments-unavailable page", async () => {
       givenSubmitFails({ kind: "unavailable", status: 503, message: "down" });
 

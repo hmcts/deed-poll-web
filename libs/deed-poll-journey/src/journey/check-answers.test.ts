@@ -5,6 +5,7 @@ import {
   CITIZENSHIP_SECTION_ROW,
   journeyStatus,
   onRouteAnswers,
+  onRouteUploads,
   type SummaryCopy,
   submissionBlocker,
   unstoredEvidencePage
@@ -164,6 +165,23 @@ describe("unstoredEvidencePage", () => {
     state.answers.journeytype_radios_1 = "Adult";
 
     expect(unstoredEvidencePage(state)).toBeNull();
+  });
+});
+
+describe("onRouteUploads", () => {
+  it("should keep the files held for an upload page the route reaches", () => {
+    const state = ownNameJourney();
+    state.uploads = { [UPLOAD_FIELD]: [{ ...STORED_FILE, documentId: undefined }] };
+
+    expect(onRouteUploads(state)).toEqual({ [UPLOAD_FIELD]: [{ ...STORED_FILE, documentId: undefined }] });
+  });
+
+  it("should drop the files held for an upload page the route no longer reaches", () => {
+    const state = ownNameJourney();
+    delete state.answers.ajnationality_radios_1;
+    state.uploads = { [UPLOAD_FIELD]: [STORED_FILE] };
+
+    expect(onRouteUploads(state)).toEqual({});
   });
 });
 

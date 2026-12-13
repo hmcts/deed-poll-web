@@ -30,6 +30,9 @@ export const PAYMENT_UNAVAILABLE_PATH = "/payment-unavailable";
 /** A paid draft the api will not submit. None of its causes should be reachable through the pages. */
 export const PAYMENT_PROBLEM_PATH = "/payment-problem";
 
+/** A paid return the submit path refused because the journey holds evidence the api has not stored. Nothing was sent. */
+export const APPLICATION_NOT_SENT_PATH = "/application-not-sent";
+
 /** Reached only once the api has submitted the application and allocated its reference. */
 export const CONFIRMATION_PATH = "/confirmation";
 

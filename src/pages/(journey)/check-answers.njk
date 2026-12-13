@@ -6,7 +6,9 @@
   inconsistent grouping (most pages contribute rows under no heading at all).
 
   Submit is rendered only when every question has been answered. An incomplete journey gets a link to
-  the question still owed instead: a button that cannot work is worse than no button.
+  the question still owed instead: a button that cannot work is worse than no button. A complete journey
+  holding evidence the api has not stored gets the contact route instead, and no way to pay
+  (`docs/plans/20261213-upload-evidence-gate.md`).
 #}
 {% extends "layouts/default.njk" %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
@@ -17,6 +19,8 @@
 {% block error_summary %}
   {% if errors.length %}
     {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors }) }}
+  {% elif evidenceErrors.length %}
+    {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: evidenceErrors }) }}
   {% endif %}
 {% endblock %}
 
@@ -31,7 +35,21 @@
     {{ govukSummaryList({ rows: group.rows }) }}
   {% endfor %}
 
-  {% if complete %}
+  {% if complete and isEvidenceUnstored %}
+    <h2 class="govuk-heading-m">{{ cannotSendHeading }}</h2>
+    <p class="govuk-body">{{ cannotSendBody }}</p>
+
+    <p class="govuk-body">
+      <a href="{{ serviceConfig.contactFormUrl }}" class="govuk-link">{{ sendMessage }}</a>
+    </p>
+
+    <h3 class="govuk-heading-s">{{ telephone }}</h3>
+    <p class="govuk-body">{{ serviceConfig.contactPhone }}</p>
+    <p class="govuk-body">{{ serviceConfig.openingHours }}</p>
+    <p class="govuk-body">
+      <a href="{{ common.callChargesLink }}" class="govuk-link">{{ common.findOutAboutCallCharges }}</a>
+    </p>
+  {% elif complete %}
     <h2 class="govuk-heading-m">{{ sendHeading }}</h2>
     <p class="govuk-body">{{ sendBody }}</p>
 

@@ -127,11 +127,31 @@ placeholder marked `// TODO(welsh)`; the `pay-for-application.test.ts` fixture n
 
 ### Task 2: Check-answers, payment and submit
 
-- [ ] Check-answers: render the blocker with its English and Welsh copy, and no payment button. Prove that no api call
+- [x] Check-answers: render the blocker with its English and Welsh copy, and no payment button. Prove that no api call
   is made.
-- [ ] `submitPaidApplication`: the second check and its new outcome. `payment-return.ts` renders it.
-- [ ] Update the existing payment and submission tests that walk an upload route to use stored files, and add the
+- [x] `submitPaidApplication`: the second check and its new outcome. `payment-return.ts` renders it.
+- [x] Update the existing payment and submission tests that walk an upload route to use stored files, and add the
   refusal tests.
+
+Done as (Task 2): check-answers computes `unstoredEvidencePage` for a complete journey and, when it names a page, shows
+the blocker in the error summary on GET too (as `evidenceErrors`, so it never hides a POST's own error) and replaces
+Submit with a "cannot send" section carrying `serviceConfig`'s contact form, phone and hours. The page test runs the
+real `payForJourney` against the mocked adapter and asserts no `createDraft`, `getDraft`, `saveDraft` or
+`startPayment`. `submitPaidApplication` returns `{ status: "unstored-evidence" }` before the latch or any api call;
+`settlePaymentReturn` sends it to a new `/application-not-sent` page (gated, contact details, "if you have paid, do not
+pay again"). Tests 1676 → 1692 (journey lib 314 → 318, web 847 → 859).
+
+Deviation: the return path never loads the draft's answers (only journey pages and `/pay` call `openDraft`, and
+`draftContentNotKept` strips them), so a route-based check there would always pass, and loading the draft there would
+let a 404 delete the session's draft id and break the lost-reference replay. The second check is therefore route-blind:
+new `hasUnstoredUpload` in `uploads.ts` refuses any unstored held file. To stop that refusing a payment check-answers
+allowed, `payForJourney` now drops an abandoned branch's held files before paying (new `onRouteUploads` in
+`check-answers.ts`), as it already drops off-route answers from the draft. The `replayed` path in `payment-return.ts`
+(a session with no draft id whose payment read is a 404) still calls the submit replay directly; the api answers it
+only for a draft already submitted.
+
+Welsh placeholders (English text in `cy`, marked `// TODO(welsh)`): check-answers `blockers["unstored-evidence"]`,
+`cannotSendHeading`, `cannotSendBody`; `application-not-sent` `title`, `body`, `doNotPayAgain`.
 
 ### Task 3: Copy, e2e specs and docs
 

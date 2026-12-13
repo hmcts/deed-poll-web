@@ -97,6 +97,15 @@ export function isStored(file: HeldFile): boolean {
 }
 
 /**
+ * Does the journey hold any file, on any page, that the api has not stored?
+ *
+ * Route-blind on purpose: it is the submit path's check, where the answers that decide the route are not loaded.
+ */
+export function hasUnstoredUpload(state: JourneyState): boolean {
+  return Object.values(state.uploads ?? {}).some((files) => files.some((file) => !isStored(file)));
+}
+
+/**
  * Forget a held file by its id.
  *
  * The applicant must be able to withdraw a document they attached by mistake, and an upload cannot

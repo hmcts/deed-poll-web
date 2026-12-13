@@ -102,6 +102,32 @@ describe("payForJourney", () => {
     expect(startPayment).not.toHaveBeenCalled();
   });
 
+  it("should refuse evidence the api has not stored without calling the api: no draft, no payment", async () => {
+    const state = completeJourney();
+    state.uploads = { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 }] };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "blocked", blocker: { kind: "unstored-evidence", page: "/ajuploadsupporting" } });
+    expect(createDraft).not.toHaveBeenCalled();
+    expect(getDraft).not.toHaveBeenCalled();
+    expect(saveDraft).not.toHaveBeenCalled();
+    expect(startPayment).not.toHaveBeenCalled();
+  });
+
+  it("should drop files held for an abandoned branch before paying, so the submit path's check does not refuse them", async () => {
+    const state = completeJourney();
+    state.uploads = {
+      ...state.uploads,
+      consentlettertolodgeonbehalfofanadult_multiupload_1: [{ id: "2", name: "letter.pdf", mimeType: "application/pdf", size: 1 }]
+    };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome.status).toBe("redirect");
+    expect(Object.keys(state.uploads ?? {})).toEqual(["ajuploadsupporting_multiupload_1"]);
+  });
+
   it("should report a journey already submitted rather than start another payment", async () => {
     const outcome = await payForJourney(sessionWith({ ...completeJourney(), applicationId: "app-1", reference: "KBDP2026-000123" }), CONFIG);
 

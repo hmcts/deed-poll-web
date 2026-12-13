@@ -4,6 +4,7 @@ import {
   ALLOWED_UPLOAD_MIME_TYPES,
   addUpload,
   checkUpload,
+  hasUnstoredUpload,
   heldUploadCounts,
   heldUploads,
   isStored,
@@ -116,5 +117,24 @@ describe("isStored", () => {
   it("should treat a file with no document id, or an empty one, as unstored", () => {
     expect(isStored(FILE)).toBe(false);
     expect(isStored({ ...FILE, documentId: "" })).toBe(false);
+  });
+});
+
+describe("hasUnstoredUpload", () => {
+  const FILE = { id: "1", name: "passport.pdf", mimeType: "application/pdf", size: 1 };
+
+  it("should find an unstored file held for any field, whatever the route", () => {
+    const state = emptyJourney();
+    state.uploads = { [FIELD]: [{ ...FILE, documentId: "doc-1" }], other_multiupload_1: [{ ...FILE, id: "2" }] };
+
+    expect(hasUnstoredUpload(state)).toBe(true);
+  });
+
+  it("should pass when every held file is stored, or none is held", () => {
+    const state = emptyJourney();
+    expect(hasUnstoredUpload(state)).toBe(false);
+
+    state.uploads = { [FIELD]: [{ ...FILE, documentId: "doc-1" }] };
+    expect(hasUnstoredUpload(state)).toBe(false);
   });
 });

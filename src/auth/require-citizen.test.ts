@@ -99,6 +99,7 @@ describe("requireCitizen", () => {
       "/payment-failed",
       "/payment-unavailable",
       "/payment-problem",
+      "/application-not-sent",
       "/confirmation",
       "/start-again"
     ];

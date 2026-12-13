@@ -9,7 +9,15 @@
  * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call.
  */
 import { type ApiConfig, type ApiError, createDraft, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
-import { getJourney, isSubmitted, type JourneyState, onRouteAnswers, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
+import {
+  getJourney,
+  isSubmitted,
+  type JourneyState,
+  onRouteAnswers,
+  onRouteUploads,
+  type SubmissionBlocker,
+  submissionBlocker
+} from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
@@ -33,6 +41,9 @@ export async function payForJourney(session: Session, config: ApiConfig = apiCon
 
   const blocker = submissionBlocker(state);
   if (blocker) return { status: "blocked", blocker };
+
+  // The submit path refuses any unstored file it holds, route or not, so an abandoned branch's files go now.
+  state.uploads = onRouteUploads(state);
 
   const accessToken = signedInCitizen(session)?.accessToken;
   if (!accessToken) return { status: "failed", error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };

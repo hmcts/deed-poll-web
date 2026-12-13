@@ -15,7 +15,7 @@ import type { Answers, AnswerValue, JourneyState } from "./answer-store.js";
 import { CHECK_ANSWERS_PATH, JOURNEY_START_PATH } from "./journey-paths.js";
 import { ADDRESS_PARTS, type FieldDefinition, type PageDefinition } from "./page-definition.js";
 import { PAGES } from "./page-registry.js";
-import { heldUploads, isStored } from "./uploads.js";
+import { type HeldFile, heldUploads, isStored } from "./uploads.js";
 
 /** The synthetic row for the section the service derived, keyed like a field so copy can name it. */
 export const CITIZENSHIP_SECTION_ROW = "citizenship_section";
@@ -77,6 +77,25 @@ export function onRouteAnswers(state: JourneyState): Answers {
 export function journeyStatus(state: JourneyState): JourneyStatus {
   const { firstUnanswered } = journeyRoute(state);
   return { complete: firstUnanswered === null, nextPage: firstUnanswered };
+}
+
+/**
+ * The files held for the upload pages the route actually reaches, keyed by field.
+ *
+ * Held files are kept when a branch is abandoned, as answers are. The return route cannot see the route (the
+ * answers are not on the session there), so it refuses any unstored file it holds; dropping off-route files
+ * before payment keeps that check from refusing an application check-answers let the citizen pay for.
+ */
+export function onRouteUploads(state: JourneyState): Record<string, HeldFile[]> {
+  const uploads: Record<string, HeldFile[]> = {};
+
+  for (const page of journeyRoute(state).pages) {
+    for (const field of page.fields) {
+      if (field.type === "multiupload" && state.uploads?.[field.name]) uploads[field.name] = state.uploads[field.name];
+    }
+  }
+
+  return uploads;
 }
 
 /**
