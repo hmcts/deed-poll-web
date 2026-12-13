@@ -77,4 +77,4 @@ const cy: typeof en = {
   }
 };
 
-export const { GET, POST } = createJourneyPage(ID, { en, cy }, uploadPage(ID, FIELD));
+export const { GET, POST } = createJourneyPage(ID, { en, cy }, uploadPage(FIELD));

@@ -180,9 +180,24 @@ describe("journey templates", () => {
 });
 
 /**
+ * The held-file list renders only with a file held, so the loop above (`files: []`) never compiles it. Both
+ * upload pages share it through `upload-file-list.njk`.
+ */
+describe.each(["ajuploadsupporting", "consentlettertolodgeonbehalfofanadult"])("%s with a file held", (id) => {
+  const html = env.render(`${id}.njk`, { ...model(id), files: [{ id: "file-1", name: "letter.pdf", sizeMb: "0.1" }] });
+
+  it("should list the file with a remove form of its own, each form carrying the CSRF field", () => {
+    expect(html).toContain("letter.pdf");
+    expect(html).toContain('name="remove" value="file-1"');
+    expect(count(html, /<form[^>]*method="post"/gi)).toBe(2);
+    expect(count(html, /name="_csrf"/gi)).toBe(2);
+  });
+});
+
+/**
  * `check-answers` is not a question page, so it is outside the loop above. Its one rule worth compiling for: a
  * journey holding evidence the api has not stored gets the contact route and no form to pay with
- * (`docs/plans/20261213-upload-evidence-gate.md`).
+ * (`docs/plans/completed/20261213-upload-evidence-gate.md`).
  */
 describe("check-answers template", () => {
   const CHECK_ANSWERS_LOCALS = {

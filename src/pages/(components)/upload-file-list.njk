@@ -1,0 +1,28 @@
+{#
+  The held-file list of an upload page, each file with its own remove form. Shared so the form contract
+  `src/journey/upload-page.ts` reads (`remove`) is written once. The forms sit ABOVE the upload form
+  because HTML forbids nesting forms, and a remove link cannot be a GET.
+#}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% if files.length %}
+  <h2 class="govuk-heading-m">{{ filesHeading }}</h2>
+  <dl class="govuk-summary-list">
+    {% for file in files %}
+      <div class="govuk-summary-list__row">
+        <dt class="govuk-summary-list__key">{{ file.name }}</dt>
+        <dd class="govuk-summary-list__value">{{ file.sizeMb }}MB</dd>
+        <dd class="govuk-summary-list__actions">
+          <form method="post">
+            {% include "csrf-token.njk" %}
+            <input type="hidden" name="remove" value="{{ file.id }}">
+            {{ govukButton({
+              text: removeButton,
+              classes: "govuk-button--secondary govuk-!-margin-bottom-0",
+              preventDoubleClick: true
+            }) }}
+          </form>
+        </dd>
+      </div>
+    {% endfor %}
+  </dl>
+{% endif %}

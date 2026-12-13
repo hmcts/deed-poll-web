@@ -1,0 +1,15 @@
+{#
+  The remaining count and the "Upload file" button of an upload page. The button names the intent
+  `src/journey/upload-page.ts` reads, so "Upload file" pressed with nothing chosen is an error rather than a
+  silent continue on the strength of files already attached.
+#}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+<p class="govuk-body">{{ remainingText }}</p>
+
+{{ govukButton({
+  text: uploadButton,
+  name: "intent",
+  value: "upload",
+  classes: "govuk-button--secondary",
+  preventDoubleClick: true
+}) }}

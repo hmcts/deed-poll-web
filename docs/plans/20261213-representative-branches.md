@@ -2,6 +2,9 @@
 
 ## Overview
 
+Status: implemented; e2e and conformance were run by hand (Task 5). Do not merge until deed-poll-api's
+`20261213-citizen-representative-branches.md` is deployed to AAT and demo.
+
 `/ajyourself` already routes its two other answers, "a legal representative changing a client's name" and "on behalf
 of someone else, who is unable to complete the form", to `/legalrepresentative` and
 `/consentlettertolodgeonbehalfofanadult`. Neither page exists, so both branches end on page not found (process map
@@ -192,7 +195,8 @@ git diff --check
   (phase 2), plus `C-25` (check answers shows no rows for the harness's one-answer draft). Improvements is 20/29.
   `D10` no longer returns early but still passes vacuously: its `?journey=change_name_legal_rep` is ignored, and the
   harness draft has no email rows. `D9` also passes vacuously, because its "is this the minor page" guard matches
-  "adult or a minor?". Both are recorded in `docs/conformance.md`, and the harness itself is not changed here. No
+  "adult or a minor?". Both are recorded in `docs/conformance.md`. Review later tightened both guards so neither can pass vacuously:
+  each is now red until the harness walks the branch it measures. No
   README or CLAUDE.md text said these branches were unbuilt. The D9/D10 section of `docs/conformance.md` was the only
   such text.
 

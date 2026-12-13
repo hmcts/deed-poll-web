@@ -16,35 +16,43 @@ import {
   removeUpload,
   type UploadRejection
 } from "@hmcts/deed-poll-journey";
-import type { Request, Response } from "express";
+import type { Request } from "express";
 import { type JourneyPageOptions, renderJourneyPage, uploadView } from "./journey-page.js";
 
 /**
- * Options for `createJourneyPage` on the upload page `id`, whose one `multiupload` field is `field`.
+ * Options for `createJourneyPage` on an upload page, whose one `multiupload` field is `field`.
  *
  * A request to such a page is one of three things, and only the third is "validate and continue".
  * Attaching and withdrawing a file both end in a redirect back to the page rather than a render, so a
  * browser reload does not re-attach the file the applicant just added.
  */
-export function uploadPage<C extends UploadPageCopy>(id: string, field: string): JourneyPageOptions<C> {
+export function uploadPage<C extends UploadPageCopy>(field: string): JourneyPageOptions<C> {
   return {
     view: ({ state, copy }) => bodyCopy(copy, state, field),
 
     post: ({ req, res, page, copy }) => {
-      const context = { id, field, req, res, page, copy };
+      // Re-render with an error summary anchored to the file input. A refused file is a 200, never a redirect:
+      // the conformance harness reads a 3xx from this page as "the file was accepted", and so would the applicant.
+      const reject = (text: string): void =>
+        renderJourneyPage(
+          res,
+          page.id,
+          { ...getPageData(page, req.session), errors: [{ text, href: `#${field}` }], fieldErrors: { [field]: { text } } },
+          bodyCopy(copy, getJourney(req.session), field)
+        );
       const offered = offeredFile(req, field);
       const state = getJourney(req.session);
       const held = state.uploads?.[field]?.length ?? 0;
 
       if (offered.rejection) {
-        reject(context, copy.rejections[offered.rejection]);
+        reject(copy.rejections[offered.rejection]);
         return true;
       }
 
       if (offered.file) {
         const rejection = checkUpload({ name: offered.file.originalname, mimeType: offered.file.mimetype, size: offered.file.size }, held);
         if (rejection) {
-          reject(context, copy.rejections[rejection]);
+          reject(copy.rejections[rejection]);
           return true;
         }
 
@@ -71,7 +79,7 @@ export function uploadPage<C extends UploadPageCopy>(id: string, field: string):
       // "Upload file" pressed with nothing chosen. Falling through would silently continue the journey
       // on the strength of files already held, which is not what the applicant asked for.
       if (req.body?.intent === "upload") {
-        reject(context, copy.rejections.empty);
+        reject(copy.rejections.empty);
         return true;
       }
 
@@ -118,22 +126,6 @@ function offeredFile(req: Request, field: string): { file?: Express.Multer.File;
 }
 
 /**
- * Re-render with an error summary anchored to the file input.
- *
- * A refused file is a 200 with an error summary, never a redirect: the conformance harness reads a 3xx
- * from this page as "the file was accepted", and so would the applicant.
- */
-function reject(context: RejectContext, text: string): void {
-  const { id, field, req, res, page, copy } = context;
-  renderJourneyPage(
-    res,
-    id,
-    { ...getPageData(page, req.session), errors: [{ text, href: `#${field}` }], fieldErrors: { [field]: { text } } },
-    bodyCopy(copy, getJourney(req.session), field)
-  );
-}
-
-/**
  * Where an attach or a remove redirects back to — this page, keeping any pending change marker.
  *
  * Upload pages are the only pages in the service whose POST redirects to ITSELF, and the marker has to be
@@ -152,14 +144,4 @@ export interface UploadPageCopy extends PageCopy {
   body: Record<string, string>;
   remaining: (count: number) => string;
   rejections: Record<UploadRejection, string>;
-}
-
-interface RejectContext {
-  id: string;
-  field: string;
-  req: Request;
-  res: Response;
-  /** This request's definition, with the applicant's language already merged in. */
-  page: PageDefinition;
-  copy: UploadPageCopy;
 }

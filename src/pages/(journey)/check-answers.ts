@@ -98,7 +98,7 @@ const en = {
       "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply."
   },
   // Shown in place of Submit, over the `unstored-evidence` blocker, while the journey holds evidence the api has not
-  // stored (`docs/plans/20261213-upload-evidence-gate.md`, decision 4). The contact details are `serviceConfig`'s.
+  // stored (`docs/plans/completed/20261213-upload-evidence-gate.md`, decision 4). The contact details are `serviceConfig`'s.
   cannotSendHeading: "You cannot send this application online yet",
   sendMessage: "Send us a message",
   telephone: "Telephone",

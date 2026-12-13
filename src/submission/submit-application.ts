@@ -26,7 +26,7 @@ export async function submitPaidApplication(session: Session, config: ApiConfig 
   if (state.reference) return { status: "submitted", reference: state.reference };
   if (!state.applicationId) return { status: "payment", outcome: "no-application" };
 
-  // A second check behind check-answers' (`docs/plans/20261213-upload-evidence-gate.md`, decision 3): a payment started
+  // A second check behind check-answers' (`docs/plans/completed/20261213-upload-evidence-gate.md`, decision 3): a payment started
   // before the gate, or a crafted return, must not file evidence nobody holds. Route-blind, because the answers that
   // decide the route are not loaded here; payment drops an abandoned branch's files so that cannot strand a paid draft.
   // No record of the files at all is a session restored after signing in again, which cannot show they were stored:

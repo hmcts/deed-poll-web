@@ -91,6 +91,15 @@ describe("legalrepresentative page", () => {
     ]);
   });
 
+  it("should refuse a full name over 100 characters", async () => {
+    const { req, res, render } = context();
+    req.body = { answers: { ...COMPLETE, legalrepresentative_text_1: "a".repeat(101) } };
+
+    await POST(req, res, vi.fn());
+
+    expect(model(render).errors).toEqual([{ text: "Full name must be 100 characters or fewer", href: "#legalrepresentative_text_1" }]);
+  });
+
   it("should refuse an email address over 256 characters", async () => {
     const { req, res, render } = context();
     req.body = { answers: { ...COMPLETE, legalrepresentative_email_1: `${"a".repeat(250)}@example.com` } };

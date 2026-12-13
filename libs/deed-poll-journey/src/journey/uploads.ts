@@ -93,7 +93,7 @@ export function addUpload(state: JourneyState, field: string, file: HeldFile): v
  *
  * Only a `documentId` the api returned counts. An empty one is not evidence of storage, and nothing
  * else may stand in for it: the gate in `submissionBlocker` has no switch, by design
- * (`docs/plans/20261213-upload-evidence-gate.md` decision 2).
+ * (`docs/plans/completed/20261213-upload-evidence-gate.md` decision 2).
  */
 export function isStored(file: HeldFile): boolean {
   return (file.documentId ?? "") !== "";

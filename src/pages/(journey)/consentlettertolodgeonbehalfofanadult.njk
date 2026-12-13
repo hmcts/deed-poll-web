@@ -4,8 +4,6 @@
   page title as the h1 above the guidance. See the note at the top of that template.
 #}
 {% extends "journey-question.njk" %}
-{% from "govuk/components/button/macro.njk" import govukButton %}
-{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 
 {% block page_heading %}
   <h1 class="govuk-heading-l">{{ title }}</h1>
@@ -23,40 +21,9 @@
   <h2 class="govuk-heading-m">{{ formatsHeading }}</h2>
   <p class="govuk-body">{{ formats }}</p>
 
-  {% if files.length %}
-    <h2 class="govuk-heading-m">{{ filesHeading }}</h2>
-    <dl class="govuk-summary-list">
-      {% for file in files %}
-        <div class="govuk-summary-list__row">
-          <dt class="govuk-summary-list__key">{{ file.name }}</dt>
-          <dd class="govuk-summary-list__value">{{ file.sizeMb }}MB</dd>
-          <dd class="govuk-summary-list__actions">
-            <form method="post">
-              {% include "csrf-token.njk" %}
-              <input type="hidden" name="remove" value="{{ file.id }}">
-              {{ govukButton({
-                text: removeButton,
-                classes: "govuk-button--secondary govuk-!-margin-bottom-0",
-                preventDoubleClick: true
-              }) }}
-            </form>
-          </dd>
-        </div>
-      {% endfor %}
-    </dl>
-  {% endif %}
+  {% include "upload-file-list.njk" %}
 {% endblock %}
 
 {% block after_fields %}
-  <p class="govuk-body">{{ remainingText }}</p>
-
-  {# Names the intent, so "Upload file" pressed with nothing chosen is an error rather than a silent
-     continue on the strength of files already attached. #}
-  {{ govukButton({
-    text: uploadButton,
-    name: "intent",
-    value: "upload",
-    classes: "govuk-button--secondary",
-    preventDoubleClick: true
-  }) }}
+  {% include "upload-button.njk" %}
 {% endblock %}

@@ -99,7 +99,7 @@ describe("uploadPage", () => {
   });
 
   it("should give the template the body copy and the remaining count, never the title", () => {
-    const view = uploadPage<UploadPageCopy>(ID, FIELD).view?.({ state: { answers: {} } as never, page: PAGE, copy: COPY });
+    const view = uploadPage<UploadPageCopy>(FIELD).view?.({ state: { answers: {} } as never, page: PAGE, copy: COPY });
 
     expect(view).toMatchObject({ files: [], remaining: 10, remainingText: "10 left", filesHeading: "Files you have added" });
     expect(view).not.toHaveProperty("title");
@@ -107,7 +107,7 @@ describe("uploadPage", () => {
 });
 
 function post(req: TestRequest, res: Response): boolean | Promise<boolean> {
-  return uploadPage<UploadPageCopy>(ID, FIELD).post?.({ req, res, page: PAGE, copy: COPY }) ?? false;
+  return uploadPage<UploadPageCopy>(FIELD).post?.({ req, res, page: PAGE, copy: COPY }) ?? false;
 }
 
 function context() {
