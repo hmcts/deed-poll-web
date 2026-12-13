@@ -25,6 +25,18 @@ describe("britishcitizen page", () => {
     expect(view.fields[0].hint).toContain("your application can still continue");
   });
 
+  // Nothing stores an uploaded file yet (docs/plans/20261213-upload-evidence-gate.md), so the hint must not promise a check.
+  it("should not promise that anyone will check uploaded evidence, in English or Welsh", async () => {
+    const english = context();
+    const welsh = context({ locale: "cy" });
+
+    await GET(english.req, english.res, vi.fn());
+    await GET(welsh.req, welsh.res, vi.fn());
+
+    expect(model(english.render).fields[0].hint).not.toMatch(/caseworker|upload/i);
+    expect(model(welsh.render).fields[0].hint).not.toMatch(/gweithiwr achos|uwchlwyth/i);
+  });
+
   it("should show the derived section next", async () => {
     const { req, res, redirect } = context();
     req.body = { answers: { britishcitizen_radios_1: "Yes" } };

@@ -102,6 +102,32 @@ describe("payForJourney", () => {
     expect(startPayment).not.toHaveBeenCalled();
   });
 
+  it("should refuse evidence the api has not stored without calling the api: no draft, no payment", async () => {
+    const state = completeJourney();
+    state.uploads = { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 }] };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "blocked", blocker: { kind: "unstored-evidence", page: "/ajuploadsupporting" } });
+    expect(createDraft).not.toHaveBeenCalled();
+    expect(getDraft).not.toHaveBeenCalled();
+    expect(saveDraft).not.toHaveBeenCalled();
+    expect(startPayment).not.toHaveBeenCalled();
+  });
+
+  it("should drop files held for an abandoned branch before paying, so the submit path's check does not refuse them", async () => {
+    const state = completeJourney();
+    state.uploads = {
+      ...state.uploads,
+      consentlettertolodgeonbehalfofanadult_multiupload_1: [{ id: "2", name: "letter.pdf", mimeType: "application/pdf", size: 1 }]
+    };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome.status).toBe("redirect");
+    expect(Object.keys(state.uploads ?? {})).toEqual(["ajuploadsupporting_multiupload_1"]);
+  });
+
   it("should report a journey already submitted rather than start another payment", async () => {
     const outcome = await payForJourney(sessionWith({ ...completeJourney(), applicationId: "app-1", reference: "KBDP2026-000123" }), CONFIG);
 
@@ -148,6 +174,19 @@ describe("payForJourney", () => {
 
     expect(outcome).toMatchObject({ status: "failed", error: { kind: "unauthorized" } });
     expect(startPayment).not.toHaveBeenCalled();
+  });
+
+  it("should keep an abandoned branch's files when the payment does not start", async () => {
+    vi.mocked(startPayment).mockResolvedValue({ ok: false, error: { kind: "unavailable", status: 503, message: "pay is down" } });
+    const abandoned = { consentlettertolodgeonbehalfofanadult_multiupload_1: [{ id: "2", name: "letter.pdf", mimeType: "application/pdf", size: 1 }] };
+    const state = { ...completeJourney(), applicationId: "app-1" };
+    state.uploads = { ...state.uploads, ...abandoned };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "unavailable" });
+    expect(startPayment).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
+    expect(state.uploads).toMatchObject(abandoned);
   });
 
   it("should refuse a destination outside the approved origins, logging the origin and never the URL", async () => {
@@ -207,7 +246,8 @@ function completeJourney(): JourneyState {
       contacttelephonenumber_number_1: "01632 960001"
     },
     visited: [],
-    uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 }] },
+    // Stored, as only the future upload will make a file: these tests are about payment, not the evidence gate.
+    uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048, documentId: "doc-1" }] },
     citizenship: { section: "Section 6 (1)", provenance: "derived" }
   };
 }

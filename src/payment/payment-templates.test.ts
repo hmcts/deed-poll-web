@@ -72,6 +72,14 @@ describe("payment templates", () => {
     expect(html).toContain("0300 000 0000");
   });
 
+  it("should render the not-sent page with the service's own contact details and no form", () => {
+    const html = render("application-not-sent", { body: "Body", doNotPayAgain: "Do not pay again", sendMessage: "Send us a message", telephone: "Telephone" });
+
+    expect(html).toContain('href="https://contact.example/"');
+    expect(html).toContain("0300 000 0000");
+    expect(count(html, /<form[^>]*method="post"/gi)).toBe(0);
+  });
+
   it("should render the confirmation panel with the reference", () => {
     const html = render("confirmation", {
       referenceLabel: "Your reference number",
@@ -83,7 +91,7 @@ describe("payment templates", () => {
     expect(html).toContain("<strong>KBDP2026-000123</strong>");
   });
 
-  for (const id of ["payment-failed", "payment-pending", "payment-unavailable", "payment-problem", "confirmation"]) {
+  for (const id of ["payment-failed", "payment-pending", "payment-unavailable", "payment-problem", "application-not-sent", "confirmation"]) {
     it(`should give ${id} exactly one h1, carrying the title`, () => {
       const html = render(id, { reference: "KBDP2026-000123", checkAgainHref: "/payment-return/app-1" });
 

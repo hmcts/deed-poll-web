@@ -135,6 +135,19 @@ describe("settlePaymentReturn", () => {
       expect(await settlePaymentReturn(sessionWith(draft("app-1")), "app-1", CONFIG)).toEqual({ kind: "redirect", path: "/payment-problem" });
     });
 
+    it("should not submit a paid draft whose journey holds evidence the api has not stored, and say it was not sent", async () => {
+      givenPayment("success");
+      const state = {
+        ...draft("app-1"),
+        uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 }] }
+      };
+
+      const outcome = await settlePaymentReturn(sessionWith(state), "app-1", CONFIG);
+
+      expect(outcome).toEqual({ kind: "redirect", path: "/application-not-sent" });
+      expect(submitApplication).not.toHaveBeenCalled();
+    });
+
     it("should send a 503 to the payments-unavailable page", async () => {
       givenSubmitFails({ kind: "unavailable", status: 503, message: "down" });
 
@@ -161,15 +174,15 @@ describe("settlePaymentReturn", () => {
       expect(outcome).toEqual({ kind: "redirect", path: "/payment-pending" });
     });
 
-    it("should submit a restored draft whose payment succeeded, without reading the payment twice", async () => {
+    it("should not submit a restored draft whose payment succeeded, because the new session cannot show its evidence was stored", async () => {
       givenPayment("success");
       const session = sessionWith(noDraft());
 
       const outcome = await settlePaymentReturn(session, "app-9", CONFIG);
 
-      expect(outcome).toEqual({ kind: "submitted" });
+      expect(outcome).toEqual({ kind: "redirect", path: "/application-not-sent" });
       expect(paymentStatus).toHaveBeenCalledTimes(1);
-      expect(submitApplication).toHaveBeenCalledWith("app-9", TOKEN, CONFIG);
+      expect(submitApplication).not.toHaveBeenCalled();
     });
 
     it("should send a 404 to the start page with nothing set, when the replay is refused too, because the draft is not this citizen's", async () => {
@@ -261,8 +274,9 @@ function sessionWith(state: JourneyState): Session {
   return { deedPollJourney: state, citizenSignIn: { citizen: { accessToken: TOKEN } } } as unknown as Session;
 }
 
+/** `uploads: {}` is what `payForJourney` records before it hands over to payment. */
 function draft(applicationId: string): JourneyState {
-  return { ...emptyJourney(), answers: {}, visited: [], applicationId };
+  return { ...emptyJourney(), answers: {}, visited: [], applicationId, uploads: {} };
 }
 
 function noDraft(): JourneyState {

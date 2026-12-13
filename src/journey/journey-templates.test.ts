@@ -153,6 +153,51 @@ describe("journey templates", () => {
 });
 
 /**
+ * `check-answers` is not a question page, so it is outside the loop above. Its one rule worth compiling for: a
+ * journey holding evidence the api has not stored gets the contact route and no form to pay with
+ * (`docs/plans/20261213-upload-evidence-gate.md`).
+ */
+describe("check-answers template", () => {
+  const CHECK_ANSWERS_LOCALS = {
+    title: "The page title",
+    errorSummaryTitle: "There is a problem",
+    errors: [],
+    groups: [],
+    complete: true,
+    csrfToken: "a-token",
+    submitButton: "Submit",
+    submitButtonId: "submit",
+    cannotSendHeading: "You cannot send this application online yet",
+    sendMessage: "Send us a message",
+    telephone: "Telephone",
+    serviceConfig: { contactFormUrl: "https://contact.example/", contactPhone: "0300 000 0000", openingHours: "Monday to Friday" },
+    common: { callChargesLink: "https://www.gov.uk/call-charges", findOutAboutCallCharges: "Find out about call charges" }
+  };
+
+  it("should render the evidence error and the contact route, and no form, while evidence is unstored", () => {
+    const html = env.render("check-answers.njk", {
+      ...CHECK_ANSWERS_LOCALS,
+      evidenceErrors: [{ text: "Not sent", href: "/ajuploadsupporting" }]
+    });
+
+    expect(html).toContain("govuk-error-summary");
+    expect(html).toContain('href="/ajuploadsupporting"');
+    expect(html).toContain('href="https://contact.example/"');
+    expect(count(html, /<form[^>]*method="post"/gi)).toBe(0);
+    expect(html).not.toContain('id="submit"');
+  });
+
+  it("should render the Submit form, and no error summary, once every held file is stored", () => {
+    const html = env.render("check-answers.njk", { ...CHECK_ANSWERS_LOCALS, evidenceErrors: [] });
+
+    expect(html).not.toContain("govuk-error-summary");
+    expect(count(html, /<form[^>]*method="post"/gi)).toBe(1);
+    expect(html).toContain('id="submit"');
+    expect(html).toContain('name="_csrf"');
+  });
+});
+
+/**
  * The view model `journey-page.ts` builds, reduced to what a template reads.
  *
  * Built from the real page definition rather than from a fixture, so a field type added to a definition

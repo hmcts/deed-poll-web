@@ -9,7 +9,15 @@
  * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call.
  */
 import { type ApiConfig, type ApiError, createDraft, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
-import { getJourney, isSubmitted, type JourneyState, onRouteAnswers, type SubmissionBlocker, submissionBlocker } from "@hmcts/deed-poll-journey";
+import {
+  getJourney,
+  isSubmitted,
+  type JourneyState,
+  onRouteAnswers,
+  onRouteUploads,
+  type SubmissionBlocker,
+  submissionBlocker
+} from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
@@ -56,6 +64,10 @@ export async function payForJourney(session: Session, config: ApiConfig = apiCon
 
   const result = await startPayment(applicationId, accessToken, config);
   if (!result.ok) return failure(result.error);
+
+  // The submit path refuses any unstored file it holds, route or not, so an abandoned branch's files go once the api
+  // has started (or already taken) the payment, and not before: a payment that fails to start leaves them in place.
+  state.uploads = onRouteUploads(state);
 
   const { nextUrl } = result.data;
   // No `nextUrl` is a payment that has already succeeded: the return route reads it again and submits.

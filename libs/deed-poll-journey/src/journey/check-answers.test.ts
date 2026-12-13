@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { emptyJourney, type JourneyState } from "./answer-store.js";
-import { answerGroups, CITIZENSHIP_SECTION_ROW, journeyStatus, onRouteAnswers, type SummaryCopy, submissionBlocker } from "./check-answers.js";
+import {
+  answerGroups,
+  CITIZENSHIP_SECTION_ROW,
+  journeyStatus,
+  onRouteAnswers,
+  onRouteUploads,
+  type SummaryCopy,
+  submissionBlocker,
+  unstoredEvidencePage
+} from "./check-answers.js";
 
 /**
  * Copy stands in for a page file's `en` object. Deliberately terse: what is under test is which rows
@@ -37,6 +46,10 @@ const COPY: SummaryCopy = {
   undeterminedSection: "To be checked by a caseworker",
   months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 };
+
+const UPLOAD_FIELD = "ajuploadsupporting_multiupload_1";
+// Stored, as only the future upload will make a file: the rest of the summary is not about the gate.
+const STORED_FILE = { id: "1", name: "birth-certificate.pdf", mimeType: "application/pdf", size: 2048, documentId: "doc-1" };
 
 describe("journeyStatus", () => {
   it("should report the first page of the service when nothing has been answered", () => {
@@ -99,6 +112,83 @@ describe("submissionBlocker", () => {
 
   it("should allow a complete journey with a derived section", () => {
     expect(submissionBlocker(ownNameJourney())).toBeNull();
+  });
+
+  it("should refuse a complete journey holding evidence the api has not stored, naming the upload page", () => {
+    const state = ownNameJourney();
+    state.uploads = { [UPLOAD_FIELD]: [STORED_FILE, { ...STORED_FILE, id: "2", documentId: undefined }] };
+
+    expect(submissionBlocker(state)).toEqual({ kind: "unstored-evidence", page: "/ajuploadsupporting" });
+  });
+
+  it("should report an incomplete journey before unstored evidence", () => {
+    const state = ownNameJourney();
+    delete state.answers.contacttelephonenumber_number_1;
+    state.uploads = { [UPLOAD_FIELD]: [{ ...STORED_FILE, documentId: undefined }] };
+
+    expect(submissionBlocker(state)?.kind).toBe("incomplete");
+  });
+});
+
+describe("unstoredEvidencePage", () => {
+  it("should name the upload page when a file held for it on the route has no document id", () => {
+    const state = ownNameJourney();
+    state.uploads = { [UPLOAD_FIELD]: [{ ...STORED_FILE, documentId: undefined }] };
+
+    expect(unstoredEvidencePage(state)).toBe("/ajuploadsupporting");
+  });
+
+  it("should pass when every held file on the route has been stored", () => {
+    const state = ownNameJourney();
+    state.uploads = { [UPLOAD_FIELD]: [STORED_FILE, { ...STORED_FILE, id: "2", documentId: "doc-2" }] };
+
+    expect(unstoredEvidencePage(state)).toBeNull();
+  });
+
+  it("should count an empty document id as unstored", () => {
+    const state = ownNameJourney();
+    state.uploads = { [UPLOAD_FIELD]: [{ ...STORED_FILE, documentId: "" }] };
+
+    expect(unstoredEvidencePage(state)).toBe("/ajuploadsupporting");
+  });
+
+  it("should ignore an unstored file held for a page the route no longer reaches", () => {
+    const state = ownNameJourney();
+    delete state.answers.ajnationality_radios_1;
+    state.uploads = { [UPLOAD_FIELD]: [{ ...STORED_FILE, documentId: undefined }] };
+
+    expect(unstoredEvidencePage(state)).toBeNull();
+  });
+
+  it("should pass when the route reaches no upload page", () => {
+    const state = emptyJourney();
+    state.answers.journeytype_radios_1 = "Adult";
+
+    expect(unstoredEvidencePage(state)).toBeNull();
+  });
+});
+
+describe("onRouteUploads", () => {
+  it("should keep the files held for an upload page the route reaches", () => {
+    const state = ownNameJourney();
+    state.uploads = { [UPLOAD_FIELD]: [{ ...STORED_FILE, documentId: undefined }] };
+
+    expect(onRouteUploads(state)).toEqual({ [UPLOAD_FIELD]: [{ ...STORED_FILE, documentId: undefined }] });
+  });
+
+  it("should drop the files held for an upload page the route no longer reaches", () => {
+    const state = ownNameJourney();
+    delete state.answers.ajnationality_radios_1;
+    state.uploads = { [UPLOAD_FIELD]: [STORED_FILE] };
+
+    expect(onRouteUploads(state)).toEqual({});
+  });
+
+  it("should record no files for a journey that holds none", () => {
+    const state = ownNameJourney();
+    delete state.uploads;
+
+    expect(onRouteUploads(state)).toEqual({});
   });
 });
 
@@ -280,7 +370,7 @@ function ownNameJourney(): JourneyState {
     },
     visited: [],
     uploads: {
-      ajuploadsupporting_multiupload_1: [{ id: "1", name: "birth-certificate.pdf", mimeType: "application/pdf", size: 2048 }]
+      [UPLOAD_FIELD]: [STORED_FILE]
     },
     citizenship: { section: "Section 6 (1)", provenance: "derived" }
   };

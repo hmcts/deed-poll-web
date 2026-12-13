@@ -86,6 +86,26 @@ export function addUpload(state: JourneyState, field: string, file: HeldFile): v
 }
 
 /**
+ * Has this file reached the api as a stored document?
+ *
+ * Only a `documentId` the api returned counts. An empty one is not evidence of storage, and nothing
+ * else may stand in for it: the gate in `submissionBlocker` has no switch, by design
+ * (`docs/plans/20261213-upload-evidence-gate.md` decision 2).
+ */
+export function isStored(file: HeldFile): boolean {
+  return (file.documentId ?? "") !== "";
+}
+
+/**
+ * Does the journey hold any file, on any page, that the api has not stored?
+ *
+ * Route-blind on purpose: it is the submit path's check, where the answers that decide the route are not loaded.
+ */
+export function hasUnstoredUpload(state: JourneyState): boolean {
+  return Object.values(state.uploads ?? {}).some((files) => files.some((file) => !isStored(file)));
+}
+
+/**
  * Forget a held file by its id.
  *
  * The applicant must be able to withdraw a document they attached by mistake, and an upload cannot
@@ -122,6 +142,8 @@ export interface HeldFile {
   name: string;
   mimeType: string;
   size: number;
+  /** The api's reference for the stored document. Set only by an upload that stored it; none does yet. */
+  documentId?: string;
 }
 
 /**

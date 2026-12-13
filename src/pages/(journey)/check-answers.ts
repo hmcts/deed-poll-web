@@ -1,4 +1,13 @@
-import { answerGroups, CHECK_ANSWERS_PATH, CITIZENSHIP_SECTION_ROW, getJourney, getPageData, type JourneyState, journeyStatus } from "@hmcts/deed-poll-journey";
+import {
+  answerGroups,
+  CHECK_ANSWERS_PATH,
+  CITIZENSHIP_SECTION_ROW,
+  getJourney,
+  getPageData,
+  type JourneyState,
+  journeyStatus,
+  unstoredEvidencePage
+} from "@hmcts/deed-poll-journey";
 import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
 import { isPostedRevisionStale } from "../../journey/draft-session.js";
 import { createJourneyPage, renderJourneyPage } from "../../journey/journey-page.js";
@@ -80,8 +89,15 @@ const en = {
   blockers: {
     incomplete: "You have not answered every question. Answer the remaining questions before sending this application.",
     "no-citizenship-section":
-      "We have not worked out which section of the British Nationality Act 1981 applies to you. Answer the citizenship questions before sending this application."
+      "We have not worked out which section of the British Nationality Act 1981 applies to you. Answer the citizenship questions before sending this application.",
+    "unstored-evidence":
+      "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply."
   },
+  // Shown in place of Submit, over the `unstored-evidence` blocker, while the journey holds evidence the api has not
+  // stored (`docs/plans/20261213-upload-evidence-gate.md`, decision 4). The contact details are `serviceConfig`'s.
+  cannotSendHeading: "You cannot send this application online yet",
+  sendMessage: "Send us a message",
+  telephone: "Telephone",
   // Failures are described by KIND, not by repeating what the API said: its messages are for logs and
   // are only ever in English, and this page has to read in the applicant's language.
   stale: "This application was changed in another window since you opened this page. Check the answers below, then send it again.",
@@ -149,8 +165,15 @@ const cy: typeof en = {
   blockers: {
     incomplete: "Nid ydych wedi ateb pob cwestiwn. Atebwch y cwestiynau sy'n weddill cyn anfon y cais hwn.",
     "no-citizenship-section":
-      "Nid ydym wedi gweithio allan pa adran o Ddeddf Cenedligrwydd Prydeinig 1981 sy'n berthnasol i chi. Atebwch y cwestiynau dinasyddiaeth cyn anfon y cais hwn."
+      "Nid ydym wedi gweithio allan pa adran o Ddeddf Cenedligrwydd Prydeinig 1981 sy'n berthnasol i chi. Atebwch y cwestiynau dinasyddiaeth cyn anfon y cais hwn.",
+    // TODO(welsh): English placeholder until translated.
+    "unstored-evidence":
+      "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply."
   },
+  // TODO(welsh): `cannotSendHeading` is an English placeholder until translated.
+  cannotSendHeading: "You cannot send this application online yet",
+  sendMessage: "Anfonwch neges atom",
+  telephone: "Ffôn",
   stale: "Mae'r cais hwn wedi'i newid mewn ffenestr arall ers i chi agor y dudalen hon. Gwiriwch yr atebion isod, yna anfonwch ef eto.",
   failures: {
     validation: "Mae problem gyda'r atebion a roddwyd. Gwiriwch eich atebion a cheisiwch eto.",
@@ -239,11 +262,18 @@ export const { GET, POST } = createJourneyPage(
 /** Everything the template reads. Listed rather than spread, so no copy FUNCTION reaches Nunjucks. */
 function summaryView(state: JourneyState, copy: typeof en): Record<string, unknown> {
   const status = journeyStatus(state);
+  const unstoredPage = status.complete ? unstoredEvidencePage(state) : null;
 
   return {
     groups: answerGroups(state, copy),
     complete: status.complete,
     nextPage: status.nextPage,
+    // Not `errors`: this is spread over the view model, and would hide a POST's own error. The template shows it
+    // only when there is no other, so a GET says why there is no Submit without the citizen having to press it.
+    evidenceErrors: unstoredPage === null ? [] : [{ text: copy.blockers["unstored-evidence"], href: unstoredPage }],
+    cannotSendHeading: copy.cannotSendHeading,
+    sendMessage: copy.sendMessage,
+    telephone: copy.telephone,
     submitButtonId: SUBMIT_BUTTON_ID,
     sendHeading: copy.sendHeading,
     sendBody: copy.sendBody,
