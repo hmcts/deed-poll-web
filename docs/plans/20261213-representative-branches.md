@@ -170,12 +170,31 @@ git diff --check
   `failures.validation` copy and does not redirect.
 
 ### Task 5: e2e and docs
-- [ ] `e2e-tests/tests/deed-poll/adult-legal-rep.spec.ts` and `adult-on-behalf.spec.ts`: walk each branch to check
+- [x] `e2e-tests/tests/deed-poll/adult-legal-rep.spec.ts` and `adult-on-behalf.spec.ts`: walk each branch to check
   your answers against the mock, reusing `walk-journey.ts`, and end with `expectStoppedAtCheckAnswers` (the gate stops
   them there, as it stops the own-name spec). Run `yarn test:e2e --workers=1` by hand and record the result in the PR.
-- [ ] Run `yarn test:conformance:parity` and `yarn test:conformance:improvements` by hand with the app running and
+- [x] Run `yarn test:conformance:parity` and `yarn test:conformance:improvements` by hand with the app running and
   record, in the PR, which rows for these two pages and D10 changed.
-- [ ] `README.md` / `docs/` wherever they say these branches are not built; `CLAUDE.md` if it counts journey pages.
+- [x] `README.md` / `docs/` wherever they say these branches are not built; `CLAUDE.md` if it counts journey pages.
+- Done as: `walk-journey.ts` takes the branch (`own-name` by default, so the own-name spec is unchanged) and asserts
+  each branch page's Back link, including `/legalrepresentative` going back to the consent letter on the on-behalf
+  trail and `/ajnewname` going back to `/legalrepresentative` on both. The two specs also assert the "Your details"
+  heading and answers on the summary, and the on-behalf one the consent letter's file name.
+  `yarn test:e2e --workers=1`: 26 passed (the six journey specs, all green). Run against this branch's mock on :3210
+  (`DEED_POLL_API_MOCK_PORT`, `DEED_POLL_API_URL`, `DEED_POLL_API_MOCK_URL`), because another worktree's long-running
+  mock held :3200, and with `AZURE_CONFIG_DIR` pointed at an empty directory: outside production
+  `getPropertiesVolumeSecrets` otherwise loads the AAT vault through the local Azure CLI login, injects `S2S_SECRET`
+  alone, and the app refuses to start on partial S2S configuration.
+  Conformance, run by hand with `--test-concurrency=1`. The package scripts run files concurrently as one seeded
+  citizen, and 33 parity rows then fail on sign-in (`/oauth2/callback 403`) rather than on the page. Parity is
+  76/136. Every row for the two pages is green: `F-3`..`F-6`, `C-3`, `C-4`, `P-3`, `P-3h`, `P-4`, `P-4h`, `E4`, `E5`,
+  and `J-adult-legal-rep` (14 pages) and `J-adult-on-behalf` (15 pages). Every remaining failure is the minor journey
+  (phase 2), plus `C-25` (check answers shows no rows for the harness's one-answer draft). Improvements is 20/29.
+  `D10` no longer returns early but still passes vacuously: its `?journey=change_name_legal_rep` is ignored, and the
+  harness draft has no email rows. `D9` also passes vacuously, because its "is this the minor page" guard matches
+  "adult or a minor?". Both are recorded in `docs/conformance.md`, and the harness itself is not changed here. No
+  README or CLAUDE.md text said these branches were unbuilt. The D9/D10 section of `docs/conformance.md` was the only
+  such text.
 
 ## Success criteria
 

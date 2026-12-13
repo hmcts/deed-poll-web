@@ -191,20 +191,25 @@ spec inventories:
   a session has a decent case for it — but the captured service chose to warn instead, and so should this
   one. The warning is the accessible answer; the timeout without it is the smaller half of the change.
 
-### D9 and D10 — one half of each pair is still unbuilt
+### D9 and D10 — both pass, and neither yet on evidence that matters
 
-Both defects are about two rows on the summary being indistinguishable, and each pair straddles a
-journey plan 02 has not built yet:
+Both defects are about two rows on the summary being indistinguishable. Both tests now pass against a
+running app, but both pass **vacuously**, so neither green is evidence yet:
 
 - **`D1` is now green.** `/contacttelephonenumber` renders `type="tel"` with `autocomplete="tel"` and
   no numeric rule.
-- **`D10` passes, but not yet on the evidence that matters.** The test returns early when
-  `/legalrepresentative` is not served, so nothing is being compared. The fix is in place — the two
-  email rows carry distinct labels in `src/pages/(journey)/check-answers.ts` — and the
-  assertion becomes real when plan 02 builds that branch.
-- **`D9` stays red.** It asserts against the **minor** check-answers page, which needs the minor
-  journey. The label for the minor's declaration is already written, next to the one it has to be
-  distinguishable from.
+- **`D10` passes vacuously.** `/legalrepresentative` is served (plan
+  `20261213-representative-branches.md`), so the test no longer returns early. But it then asks for
+  `/check-answers?journey=change_name_legal_rep`, a query this app ignores: the page renders the harness
+  session's own draft, which holds only the `/journeytype` answer, so there are no email rows to compare.
+  The fix is in place: the two email rows carry distinct labels in `src/pages/(journey)/check-answers.ts`,
+  and `src/pages/(journey)/check-answers.test.ts` asserts that over a walked legal-rep and on-behalf
+  draft. The harness assertion becomes real when it walks the branch rather than naming it in a query.
+- **`D9` passes vacuously too.** It asserts against the **minor** check-answers page, which needs the
+  minor journey, and the same ignored query returns the one-row draft instead. Its guard against
+  exactly this, "some key matches `/minor/i`", matches the `/journeytype` question ("Are you changing the
+  name of an adult or a minor?"), so it does not fire. The label for the minor's declaration is already
+  written, next to the one it has to be distinguishable from.
 
 ## Changing the spec
 
