@@ -99,6 +99,28 @@ export function narrowComposites(page: PageDefinition, answers: Answers): Answer
   return narrowed;
 }
 
+/**
+ * Store every checkboxes answer as a list, however many boxes were ticked.
+ *
+ * A form that posts one ticked box sends a bare string, two or more a list. Validation already reads
+ * both as a list, but the posted value was what was stored, so a single ticked box reached
+ * `deed-poll-api` as a string — and its submit read the declaration only from a list, refusing every
+ * paid application on `ajconsent_checkboxes_1` (2026-12-13). Stored as the shape it is validated as,
+ * so the draft says what the field is rather than how many boxes the citizen ticked.
+ *
+ * Answers already saved as a string still read back: rendering and the summary accept both shapes.
+ */
+export function listCheckboxes(page: PageDefinition, answers: Answers): Answers {
+  const listed: Answers = { ...answers };
+
+  for (const field of page.fields) {
+    const value = listed[field.name];
+    if (field.type === "checkboxes" && typeof value === "string") listed[field.name] = [value];
+  }
+
+  return listed;
+}
+
 function compositeKeys(type: FieldDefinition["type"]) {
   if (type === "address") return ADDRESS_PARTS;
   if (type === "date") return DATE_PARTS;

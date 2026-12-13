@@ -7,7 +7,7 @@
 import type { Session } from "express-session";
 import { type Answers, applyAnswers, getJourney, type JourneyState, markVisited, readPostedAnswers, takeReturnTo } from "./answer-store.js";
 import { refreshCitizenshipRecord } from "./citizenship-derivation.js";
-import { fieldNames, narrowComposites, type PageDefinition } from "./page-definition.js";
+import { fieldNames, listCheckboxes, narrowComposites, type PageDefinition } from "./page-definition.js";
 import { type ErrorEntry, type ErrorMessage, validatePage } from "./page-validation.js";
 import { heldUploadCounts } from "./uploads.js";
 
@@ -40,7 +40,7 @@ export function submitPage(page: PageDefinition, session: Session, body: Record<
   const state = getJourney(session);
   const names = fieldNames(page);
   // Narrowed before anything reads it, so the value that is validated is the value that is stored.
-  const posted = narrowComposites(page, readPostedAnswers(body, names));
+  const posted = listCheckboxes(page, narrowComposites(page, readPostedAnswers(body, names)));
 
   // Validate against what the submission WILL store: every other page's answers, plus this page's
   // fields taken only from the POST. Merging over the stored answers instead would let a cleared

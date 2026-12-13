@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { FIELD_BOUNDS, fieldByName, fieldNames, localisePage, narrowComposites, type PageDefinition, withDerivedFields } from "./page-definition.js";
+import {
+  FIELD_BOUNDS,
+  fieldByName,
+  fieldNames,
+  listCheckboxes,
+  localisePage,
+  narrowComposites,
+  type PageDefinition,
+  withDerivedFields
+} from "./page-definition.js";
+import { AJCONSENT_DECLARATION, ajconsent } from "./pages/ajconsent.js";
+import { journeytype } from "./pages/journeytype.js";
 
 const addressPage: PageDefinition = {
   id: "applicantsaddress",
@@ -133,6 +144,33 @@ describe("narrowComposites", () => {
     const answers = { journeytype_radios_1: "Adult", documents_checkboxes_1: ["Passport"] };
 
     expect(narrowComposites(addressPage, answers)).toEqual(answers);
+  });
+});
+
+describe("listCheckboxes", () => {
+  it("should store a single ticked box as a one-item list, the shape deed-poll-api reads the declaration in", () => {
+    const listed = listCheckboxes(ajconsent, { ajconsent_checkboxes_1: AJCONSENT_DECLARATION });
+
+    expect(listed.ajconsent_checkboxes_1).toEqual([AJCONSENT_DECLARATION]);
+  });
+
+  it("should keep a list of ticked boxes as it is", () => {
+    const listed = listCheckboxes(ajconsent, { ajconsent_checkboxes_1: [AJCONSENT_DECLARATION] });
+
+    expect(listed.ajconsent_checkboxes_1).toEqual([AJCONSENT_DECLARATION]);
+  });
+
+  it("should leave an unticked checkbox unanswered and every other field type alone", () => {
+    expect(listCheckboxes(ajconsent, {})).toEqual({});
+    expect(listCheckboxes(journeytype, { journeytype_radios_1: "Adult" })).toEqual({ journeytype_radios_1: "Adult" });
+  });
+
+  it("should not change the answers it was given", () => {
+    const answers = { ajconsent_checkboxes_1: AJCONSENT_DECLARATION };
+
+    listCheckboxes(ajconsent, answers);
+
+    expect(answers.ajconsent_checkboxes_1).toBe(AJCONSENT_DECLARATION);
   });
 });
 
