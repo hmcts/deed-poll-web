@@ -42,6 +42,11 @@ describe("checkUpload", () => {
     expect(checkUpload({ name: "big.pdf", mimeType: "application/pdf", size: MAX_UPLOAD_BYTES }, 0)).toBeNull();
   });
 
+  it("should accept RTF under either of its MIME names", () => {
+    expect(checkUpload({ name: "consent.rtf", mimeType: "application/rtf", size: 10 }, 0)).toBeNull();
+    expect(checkUpload({ name: "consent.rtf", mimeType: "text/rtf", size: 10 }, 0)).toBeNull();
+  });
+
   it("should refuse a disallowed MIME type", () => {
     expect(checkUpload({ name: "payload.exe", mimeType: "application/x-msdownload", size: 2 }, 0)).toBe("disallowed-type");
   });

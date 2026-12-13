@@ -116,11 +116,11 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: One upload handler
-- [ ] `src/journey/upload-page.ts`: the handler moved out of `src/pages/(journey)/ajuploadsupporting.ts`, taking the
+- [x] `src/journey/upload-page.ts`: the handler moved out of `src/pages/(journey)/ajuploadsupporting.ts`, taking the
   page id and field (decision 3); `ajuploadsupporting.ts` uses it.
-- [ ] `src/journey/upload-page.test.ts`: the handler for a second field name attaches, removes and refuses by that
+- [x] `src/journey/upload-page.test.ts`: the handler for a second field name attaches, removes and refuses by that
   field's own name. `src/pages/(journey)/ajuploadsupporting.test.ts` is not edited and passes.
-- [ ] `libs/deed-poll-journey/src/journey/uploads.ts`: `text/rtf` (decision 4), with a test in `uploads.test.ts`.
+- [x] `libs/deed-poll-journey/src/journey/uploads.ts`: `text/rtf` (decision 4), with a test in `uploads.test.ts`.
 
 ### Task 2: The consent letter page
 - [ ] `libs/deed-poll-journey/src/journey/pages/consentlettertolodgeonbehalfofanadult.ts` and `.test.ts` (decision 2).
