@@ -167,6 +167,46 @@ describe("payForJourney", () => {
     expect(outcome).toEqual({ status: "failed", error: { kind: "timeout", message: "slow" } });
   });
 
+  it("should report the api refusing to start a payment for a draft that would not become a case as a validation failure", async () => {
+    const refusal = {
+      kind: "validation",
+      status: 400,
+      message: "deed-poll-api answered 400",
+      fieldErrors: [{ field: "legalrepresentative_email_1", message: "required" }]
+    } as const;
+    vi.mocked(startPayment).mockResolvedValue({ ok: false, error: refusal });
+    const session = sessionWith({ ...completeJourney(), applicationId: "app-1" });
+
+    const outcome = await payForJourney(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "failed", error: refusal });
+    expect(getJourney(session).paymentHandedOver).toBeUndefined();
+  });
+
+  it.each([
+    ["legal-representative", "No, I am a legal representative changing a client's name", {}],
+    [
+      "on-behalf",
+      "No, I am completing this form on behalf of someone else, who is unable to complete the form",
+      { consentlettertolodgeonbehalfofanadult_multiupload_1: [{ id: "2", name: "consent.pdf", mimeType: "application/pdf", size: 1024, documentId: "doc-2" }] }
+    ]
+  ])("should start the payment on the %s branch once every held file is stored", async (_branch, ajyourself, consent) => {
+    const state = completeJourney();
+    state.answers = {
+      ...state.answers,
+      ajyourself_radios_1: ajyourself,
+      legalrepresentative_text_1: "Robin Counsel",
+      legalrepresentative_email_1: "rep@example.com",
+      legalrepresentative_address_1: { address_line_one: "2 Chambers Row", city: "Exampleton", postcode: "AA2 2AA", country: "United Kingdom" }
+    };
+    state.uploads = { ...state.uploads, ...consent };
+
+    const outcome = await payForJourney(sessionWith({ ...state, applicationId: "app-1" }), CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+    expect(startPayment).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
+  });
+
   it("should not call the api without a signed-in citizen", async () => {
     const session = { deedPollJourney: { ...completeJourney(), applicationId: "app-1" } } as unknown as Session;
 

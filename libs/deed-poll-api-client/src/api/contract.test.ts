@@ -114,7 +114,7 @@ describe("openapi.yaml and the wire schemas", () => {
     it("should document the payment and submit answers the journey branches on", () => {
       const codes = (operationName: string) => Object.keys(citizen.find(({ name }) => name === operationName)?.operation.responses ?? {});
 
-      expect(codes("POST /citizen/applications/{id}/payment")).toEqual(expect.arrayContaining(["200", "201", "404", "503"]));
+      expect(codes("POST /citizen/applications/{id}/payment")).toEqual(expect.arrayContaining(["200", "201", "400", "404", "503"]));
       expect(codes("GET /citizen/applications/{id}/payment")).toEqual(expect.arrayContaining(["200", "404", "503"]));
       expect(codes("POST /citizen/applications/{id}/submit")).toEqual(expect.arrayContaining(["200", "201", "400", "402", "404", "409", "503"]));
     });

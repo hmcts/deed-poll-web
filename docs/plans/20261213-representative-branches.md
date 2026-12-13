@@ -151,15 +151,23 @@ git diff --check
   template gives every address field.
 
 ### Task 4: Summary and payment start
-- [ ] `src/pages/(journey)/check-answers.ts`: the labels and section (decision 7), `en` and `cy`.
-- [ ] `libs/deed-poll-journey/src/journey/check-answers.test.ts`: both branches complete to `/check-answers` with
+- [x] `src/pages/(journey)/check-answers.ts`: the labels and section (decision 7), `en` and `cy`.
+- [x] `libs/deed-poll-journey/src/journey/check-answers.test.ts`: both branches complete to `/check-answers` with
   their pages in route order; `onRouteAnswers` holds the three "Your details" answers on both and none of them after
   a change of `/ajyourself` to own name; an on-behalf journey with no consent letter held is incomplete at
   `/consentlettertolodgeonbehalfofanadult`; an unstored consent letter makes `submissionBlocker` return
   `unstored-evidence` naming `/consentlettertolodgeonbehalfofanadult` (when the supporting documents are stored), and a
   consent letter held after switching `/ajyourself` to own name does not block.
-- [ ] `src/pages/(journey)/check-answers.test.ts`: every row shown on each branch is labelled.
-- [ ] `openapi.yaml` 400 on payment start, the contract test, and the pay-for-application test (decision 10).
+- [x] `src/pages/(journey)/check-answers.test.ts`: every row shown on each branch is labelled.
+- [x] `openapi.yaml` 400 on payment start, the contract test, and the pay-for-application test (decision 10).
+- Done as: the "Your details" rows sit under their `legalrepresentative` heading in the order the page asks them
+  (full name, email, address), and the consent letter row shows the file names. Welsh placeholders
+  (`// TODO(welsh)`, English text) in `src/pages/(journey)/check-answers.ts`: `rows.consentlettertolodgeonbehalfofanadult_multiupload_1`,
+  `rows.legalrepresentative_text_1`, `rows.legalrepresentative_address_1`, `sections.legalrepresentative`. The 400
+  is documented with the `ValidationProblem` schema; the adapter already read any 400 as `validation`, so it is
+  unchanged, and the in-memory mock does not yet refuse at payment start. `pay-for-application.test.ts` also shows
+  both branches start a payment with stored-file fixtures, and `check-answers.test.ts` shows a 400 renders the
+  `failures.validation` copy and does not redirect.
 
 ### Task 5: e2e and docs
 - [ ] `e2e-tests/tests/deed-poll/adult-legal-rep.spec.ts` and `adult-on-behalf.spec.ts`: walk each branch to check
