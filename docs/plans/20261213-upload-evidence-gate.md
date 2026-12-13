@@ -1,0 +1,137 @@
+# Plan: no payment or submission while uploaded evidence has not been stored
+
+## Overview
+
+Status: not started.
+
+The OWASP assessment of 2026-12-13 (finding D1, agreed by a Copilot review) found that uploaded evidence is accepted
+and then discarded:
+- `src/pages/(journey)/ajuploadsupporting.ts` keeps only each file's id, name, type and size. The comment says so, and
+  nothing calls the adapter's `uploadDocument`.
+- `libs/deed-poll-journey/src/journey/check-answers.ts` (`isAnswered`) counts an upload page as answered when it holds
+  a file.
+
+So check-answers, payment and submission all go ahead, and a paid application can be filed with no document content.
+The citizenship pages tell the applicant a caseworker will check the evidence they upload.
+
+`deed-poll-api` has no citizen upload route yet. The adapter's `uploadDocument` targets a legacy
+`/applications/{id}/documents` route with S2S only and no citizen bearer, so simply forwarding the bytes is not a fix.
+Building real uploads is a later api + web piece of work.
+
+Decisions (Steve, 2026-12-13). **Implement them; do not revisit.**
+
+1. **Gate now, build later.** An application whose route includes an upload page cannot start a payment, and cannot
+   be submitted, while any file held for that page has no stored document. Today nothing stores documents, so **every
+   application on a route with an upload page stops at check-answers**. That is intended. The web app is not live in
+   any environment that takes real payments, and the gate stays until real uploads exist.
+2. **The future upload sets the evidence of storage.** `HeldFile` gains an optional `documentId`, the reference the
+   api will return for a stored document. Nothing in this plan sets it; only the future upload will. A held file is
+   *stored* only when it has a non-empty `documentId`. Do not add a flag, config value or environment variable that
+   can switch the gate off: the only way past it is a stored document.
+3. **Fail closed everywhere the decision is made.** The gate is a new `SubmissionBlocker` kind, returned by
+   `submissionBlocker` (`check-answers.ts:93`), which `payForJourney` (`src/payment/pay-for-application.ts:34`)
+   already consults. The submit path (`src/submission/submit-application.ts`, `submitPaidApplication`) must also
+   refuse before calling the api, as a second check: a payment started before this change, or a crafted return
+   request, must not submit unstored evidence. The refusal there says that the application cannot be sent online
+   yet, logs no identifiers, and never calls `submitApplication`.
+4. **Tell the citizen plainly, in English and Welsh.**
+   - Check-answers shows the blocker as an error, with no way to pay. Its wording says that the service cannot
+     receive documents online yet, the application has not been sent, and no payment has been taken, and gives the
+     court's contact route in the service's existing contact copy.
+   - The two sentences that promise a caseworker will check uploaded evidence (`citizenshipsection.ts:15`,
+     `britishcitizen.ts:11`) are reworded so they no longer promise anything about uploaded files.
+   - Welsh: follow the repo's existing convention for new copy awaiting translation, if there is one. Otherwise put
+     the English text in `cy` with a `// TODO(welsh)` marker, and list every such string in the Done-as note.
+     `assertMirroredCopy` must still pass.
+5. **The upload pages stay.** Their limits and validation stay exactly as they are, so the future upload slots in
+   behind them.
+
+## Context
+
+Read first:
+- `libs/deed-poll-journey/src/journey/uploads.ts` (`HeldFile` at about line 119, `heldUploads`, `checkUpload`,
+  `addUpload`).
+- `libs/deed-poll-journey/src/journey/check-answers.ts` (`submissionBlocker`, `journeyRoute`, `isAnswered`, the
+  `SubmissionBlocker` type at about line 294).
+- `src/pages/(journey)/check-answers.ts` (how a blocker renders: `copy.blockers[kind]`, about line 227).
+- `src/payment/pay-for-application.ts` and `src/submission/submit-application.ts`.
+- `src/payment/payment-return.ts`: where `submitPaidApplication`'s outcomes become pages. Add the new outcome there.
+- `src/pages/(journey)/ajuploadsupporting.ts`, `citizenshipsection.ts`, `britishcitizen.ts`.
+- `e2e-tests/tests/deed-poll/adult-own-name.spec.ts` and `walk-journey.ts`: they walk to payment and will now stop at
+  check-answers.
+- `docs/conformance.md` and `test/conformance/`: parity with the captured MoJ form will drop where the journey now
+  stops. Record the divergence there as a deliberate one, as the doc already does for `/ajnationalityact`.
+
+## Acceptance criteria
+
+- `submissionBlocker` returns the new kind when a page on the current route holds a file without a `documentId`. It
+  returns null when every held file has one. A file held for an off-route page does not block.
+- `POST` on check-answers with unstored evidence makes no api call: no draft creation, no payment start. It renders
+  the error with no payment button.
+- `submitPaidApplication` with unstored evidence returns the new outcome and never calls `submitApplication`. The
+  payment-return route renders it as a page saying the application was not sent.
+- With `documentId` set on every held file (a test fixture only), payment and submission behave exactly as before.
+  Every existing payment and submission test still passes, given that fixture where it walks an upload route.
+- The reworded sentences no longer mention checking uploaded evidence.
+- `assertMirroredCopy` passes, and every Welsh placeholder is listed in the Done-as note.
+- The e2e specs that walked to payment now assert the stop at check-answers. Update them, but do not run e2e as part
+  of validation (see Constraints).
+- `docs/conformance.md` records the divergence. `CLAUDE.md` decision 1's sentence about uploads says submission is
+  gated until documents are stored.
+
+## Constraints
+
+- Run every `yarn` command in the **foreground**, never in the background, with a 600000 ms timeout. Never run two
+  builds or test runs at once: before starting one, check `pgrep -fa 'turbo|vitest|tsc'` and wait if one is running.
+- Do not start the dev servers, docker compose or Playwright. `yarn test:e2e` is run by hand afterwards.
+- No api change, and no change to `openapi.yaml` or the adapter's `uploadDocument`.
+- Never log personal data, file names, draft ids or tokens. Comments say why, not what.
+- Biome and TypeScript strict. No new dependency.
+- Never write the literal word used as ralphex's failure signal in any prose, even to say something did not occur.
+
+## Validation Commands
+
+Run from this repository root, in the foreground, one at a time. Green after every task.
+
+```bash
+yarn install --immutable
+yarn lint
+yarn build
+yarn test
+git diff --check
+```
+
+`yarn test` transpiles without type-checking, so `yarn build` is the type check. Test counts must not drop; record
+before and after in the Done-as note.
+
+## Implementation Steps
+
+### Task 1: The blocker
+
+- [ ] Add `documentId?: string` to `HeldFile`, and a lib function that says whether every file held for the current
+  route's upload pages is stored.
+- [ ] Add the blocker kind to `SubmissionBlocker` and return it from `submissionBlocker` after the existing checks.
+  Its `page` is the upload page with the first unstored file.
+- [ ] Unit tests:
+  - on-route unstored file blocks;
+  - all stored passes;
+  - off-route file does not block;
+  - no upload page on the route passes;
+  - empty `documentId` counts as unstored.
+
+### Task 2: Check-answers, payment and submit
+
+- [ ] Check-answers: render the blocker with its English and Welsh copy, and no payment button. Prove that no api call
+  is made.
+- [ ] `submitPaidApplication`: the second check and its new outcome. `payment-return.ts` renders it.
+- [ ] Update the existing payment and submission tests that walk an upload route to use stored files, and add the
+  refusal tests.
+
+### Task 3: Copy, e2e specs and docs
+
+- [ ] Reword the two sentences, in English and Welsh.
+- [ ] Update the e2e specs to stop at check-answers.
+- [ ] Update `docs/conformance.md` and `CLAUDE.md` as the acceptance criteria say.
+- [ ] Final gate: run the full validation commands. Write a "Done as" note per task: test counts before and after, the
+  Welsh placeholders, and any deviation. List for Steve: the e2e run to do by hand, and the later api + web upload
+  work this gate waits for.
