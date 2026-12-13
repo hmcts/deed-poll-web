@@ -80,7 +80,8 @@ const en = {
   blockers: {
     incomplete: "You have not answered every question. Answer the remaining questions before sending this application.",
     "no-citizenship-section":
-      "We have not worked out which section of the British Nationality Act 1981 applies to you. Answer the citizenship questions before sending this application."
+      "We have not worked out which section of the British Nationality Act 1981 applies to you. Answer the citizenship questions before sending this application.",
+    "unstored-evidence": "This service cannot receive documents online yet, so your application has not been sent and no payment has been taken."
   },
   // Failures are described by KIND, not by repeating what the API said: its messages are for logs and
   // are only ever in English, and this page has to read in the applicant's language.
@@ -149,7 +150,9 @@ const cy: typeof en = {
   blockers: {
     incomplete: "Nid ydych wedi ateb pob cwestiwn. Atebwch y cwestiynau sy'n weddill cyn anfon y cais hwn.",
     "no-citizenship-section":
-      "Nid ydym wedi gweithio allan pa adran o Ddeddf Cenedligrwydd Prydeinig 1981 sy'n berthnasol i chi. Atebwch y cwestiynau dinasyddiaeth cyn anfon y cais hwn."
+      "Nid ydym wedi gweithio allan pa adran o Ddeddf Cenedligrwydd Prydeinig 1981 sy'n berthnasol i chi. Atebwch y cwestiynau dinasyddiaeth cyn anfon y cais hwn.",
+    // TODO(welsh): English placeholder until translated.
+    "unstored-evidence": "This service cannot receive documents online yet, so your application has not been sent and no payment has been taken."
   },
   stale: "Mae'r cais hwn wedi'i newid mewn ffenestr arall ers i chi agor y dudalen hon. Gwiriwch yr atebion isod, yna anfonwch ef eto.",
   failures: {

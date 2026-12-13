@@ -6,6 +6,7 @@ import {
   checkUpload,
   heldUploadCounts,
   heldUploads,
+  isStored,
   MAX_UPLOAD_BYTES,
   MAX_UPLOAD_FILES,
   removeUpload
@@ -102,5 +103,18 @@ describe("the held-file store", () => {
     removeUpload(state, "consentlettertolodgeonbehalfofanadult_multiupload_1", "1");
 
     expect(heldUploads(state, FIELD)).toHaveLength(1);
+  });
+});
+
+describe("isStored", () => {
+  const FILE = { id: "1", name: "passport.pdf", mimeType: "application/pdf", size: 1 };
+
+  it("should treat a file with a document id as stored", () => {
+    expect(isStored({ ...FILE, documentId: "doc-1" })).toBe(true);
+  });
+
+  it("should treat a file with no document id, or an empty one, as unstored", () => {
+    expect(isStored(FILE)).toBe(false);
+    expect(isStored({ ...FILE, documentId: "" })).toBe(false);
   });
 });

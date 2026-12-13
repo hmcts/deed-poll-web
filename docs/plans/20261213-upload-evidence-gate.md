@@ -108,16 +108,22 @@ before and after in the Done-as note.
 
 ### Task 1: The blocker
 
-- [ ] Add `documentId?: string` to `HeldFile`, and a lib function that says whether every file held for the current
+- [x] Add `documentId?: string` to `HeldFile`, and a lib function that says whether every file held for the current
   route's upload pages is stored.
-- [ ] Add the blocker kind to `SubmissionBlocker` and return it from `submissionBlocker` after the existing checks.
+- [x] Add the blocker kind to `SubmissionBlocker` and return it from `submissionBlocker` after the existing checks.
   Its `page` is the upload page with the first unstored file.
-- [ ] Unit tests:
+- [x] Unit tests:
   - on-route unstored file blocks;
   - all stored passes;
   - off-route file does not block;
   - no upload page on the route passes;
   - empty `documentId` counts as unstored.
+
+Done as (Task 1): `HeldFile.documentId?`, `isStored` in `uploads.ts`; `unstoredEvidencePage` and the
+`unstored-evidence` kind in `check-answers.ts`, checked after completeness and the citizenship section. Tests 1667 →
+1676 (journey lib 305 → 314). Deviations, both to keep the build and suite green: the check-answers page copy gained
+an `unstored-evidence` blocker string now (Task 2 finishes it with the contact route), and its `cy` is an English
+placeholder marked `// TODO(welsh)`; the `pay-for-application.test.ts` fixture now holds a stored file.
 
 ### Task 2: Check-answers, payment and submit
 

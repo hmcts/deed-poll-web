@@ -15,7 +15,7 @@ import type { Answers, AnswerValue, JourneyState } from "./answer-store.js";
 import { CHECK_ANSWERS_PATH, JOURNEY_START_PATH } from "./journey-paths.js";
 import { ADDRESS_PARTS, type FieldDefinition, type PageDefinition } from "./page-definition.js";
 import { PAGES } from "./page-registry.js";
-import { heldUploads } from "./uploads.js";
+import { heldUploads, isStored } from "./uploads.js";
 
 /** The synthetic row for the section the service derived, keyed like a field so copy can name it. */
 export const CITIZENSHIP_SECTION_ROW = "citizenship_section";
@@ -94,6 +94,25 @@ export function submissionBlocker(state: JourneyState): SubmissionBlocker | null
   const { firstUnanswered } = journeyRoute(state);
   if (firstUnanswered !== null) return { kind: "incomplete", page: firstUnanswered };
   if (!state.citizenship) return { kind: "no-citizenship-section", page: "/citizenshipsection" };
+
+  const unstored = unstoredEvidencePage(state);
+  if (unstored !== null) return { kind: "unstored-evidence", page: unstored };
+
+  return null;
+}
+
+/**
+ * The first upload page on the current route holding a file the api has not stored, or null.
+ *
+ * Uploaded bytes are discarded today, so a paid application could otherwise be filed with none of the
+ * evidence the applicant was told a caseworker would check. Off-route uploads are ignored for the same
+ * reason `onRouteAnswers` ignores off-route answers: they are not part of what is sent.
+ */
+export function unstoredEvidencePage(state: JourneyState): string | null {
+  for (const page of journeyRoute(state).pages) {
+    const uploadFields = page.fields.filter((field) => field.type === "multiupload");
+    if (uploadFields.some((field) => heldUploads(state, field.name).some((file) => !isStored(file)))) return page.path;
+  }
 
   return null;
 }
@@ -291,7 +310,7 @@ export interface JourneyStatus {
 }
 
 export interface SubmissionBlocker {
-  kind: "incomplete" | "no-citizenship-section";
+  kind: "incomplete" | "no-citizenship-section" | "unstored-evidence";
   /** Where to send the applicant to clear the blocker. */
   page: string;
 }

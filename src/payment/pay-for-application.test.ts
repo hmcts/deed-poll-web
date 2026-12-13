@@ -207,7 +207,8 @@ function completeJourney(): JourneyState {
       contacttelephonenumber_number_1: "01632 960001"
     },
     visited: [],
-    uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 }] },
+    // Stored, as only the future upload will make a file: these tests are about payment, not the evidence gate.
+    uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048, documentId: "doc-1" }] },
     citizenship: { section: "Section 6 (1)", provenance: "derived" }
   };
 }
