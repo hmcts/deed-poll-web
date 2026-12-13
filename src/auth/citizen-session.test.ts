@@ -1,7 +1,10 @@
 import type { Request } from "express";
+import express from "express";
 import type { Session } from "express-session";
+import session, { MemoryStore } from "express-session";
+import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { endSession, signedInCitizen, signIn, startFlow, takeFlow, touchLastSeen } from "./citizen-session.js";
+import { endSession, signedInCitizen, signIn, startAfresh, startFlow, takeFlow, touchLastSeen } from "./citizen-session.js";
 
 const FLOW = { codeVerifier: "v", state: "s", returnTo: "/journeytype" };
 const CITIZEN = { uid: "uid-1", roles: ["citizen"], accessToken: "a", idToken: "i", expiresAt: 2_000 };
@@ -75,6 +78,66 @@ describe("signIn", () => {
   });
 });
 
+describe("startAfresh", () => {
+  const SIGNED_IN = { uid: "uid-1", accessToken: "a", expiresAt: 2_000, authenticatedAt: 1_000, lastSeenAt: 1_000 };
+
+  it("should start a new session holding only the citizen's sign-in", async () => {
+    const req = fakeRequest({
+      citizenSignIn: { citizen: SIGNED_IN, flow: { state: "s" } },
+      deedPollJourney: { answers: { ajnewname_text_1: "Ada" }, applicationId: "d-1", paymentHandedOver: { applicationId: "d-1", at: 1 } },
+      eligibility: { nationality: "British citizen" },
+      csrfToken: "old"
+    });
+
+    await startAfresh(req);
+
+    expect(req.regenerated).toBe(true);
+    expect(req.session).toEqual({ citizenSignIn: { citizen: SIGNED_IN } });
+    expect(req.saved).toBe(true);
+  });
+
+  it("should still leave only the sign-in, and resolve, when the session cannot be regenerated", async () => {
+    const logger = { error: vi.fn() };
+    const req = fakeRequest(
+      { citizenSignIn: { citizen: SIGNED_IN }, deedPollJourney: { answers: {}, applicationId: "d-1" }, eligibility: { nationality: "British citizen" } },
+      new Error("store down")
+    );
+
+    await expect(startAfresh(req, logger)).resolves.toBeUndefined();
+
+    expect(req.session).not.toHaveProperty("deedPollJourney");
+    expect(req.session).not.toHaveProperty("eligibility");
+    expect(signedInCitizen(req.session)).toEqual(SIGNED_IN);
+    expect(req.saved).toBe(true);
+    expect(logger.error).toHaveBeenCalledWith("Could not regenerate the session on starting again");
+  });
+
+  it("should give the browser a new session id and remove the old id's record", async () => {
+    const store = new MemoryStore();
+    const app = express();
+    app.use(session({ store, secret: "test", resave: false, saveUninitialized: false, name: "sid" }));
+    app.get("/sign-in", (req, res) => {
+      Object.assign(req.session, { citizenSignIn: { citizen: SIGNED_IN }, deedPollJourney: { answers: {}, visited: [], applicationId: "d-1" } });
+      res.end();
+    });
+    app.post("/start-again", async (req, res) => {
+      await startAfresh(req);
+      res.end();
+    });
+    const signedIn = await request(app).get("/sign-in");
+    const oldCookie = cookieOf(signedIn.headers["set-cookie"]);
+
+    const restarted = await request(app).post("/start-again").set("Cookie", oldCookie);
+
+    const newCookie = cookieOf(restarted.headers["set-cookie"]);
+    expect(newCookie).not.toBe(oldCookie);
+    const records = Object.values(await allRecords(store));
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ citizenSignIn: { citizen: SIGNED_IN } });
+    expect(records[0]).not.toHaveProperty("deedPollJourney");
+  });
+});
+
 describe("touchLastSeen and endSession", () => {
   it("should move only the activity time", async () => {
     const req = fakeRequest({});
@@ -122,4 +185,13 @@ function fakeRequest(contents: Record<string, unknown>, regenerateError?: Error)
   };
   req.session = withMethods(contents);
   return req;
+}
+
+function cookieOf(header: string | string[] | undefined): string {
+  const first = Array.isArray(header) ? header[0] : header;
+  return (first ?? "").split(";")[0] ?? "";
+}
+
+function allRecords(store: MemoryStore): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => store.all((error, sessions) => (error ? reject(error) : resolve(sessions ?? {}))));
 }

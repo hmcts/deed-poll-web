@@ -161,6 +161,26 @@ describe("settlePaymentReturn", () => {
       expect(outcome).toEqual({ kind: "redirect", path: "/payment-pending" });
     });
 
+    it("should not revive a hand-over marker left on a session that had lost its draft id", async () => {
+      givenPayment("started");
+      const session = sessionWith({ ...noDraft(), paymentHandedOver: { applicationId: "app-9", at: 1 } });
+
+      await settlePaymentReturn(session, "app-9", CONFIG);
+
+      expect(getJourney(session).applicationId).toBe("app-9");
+      expect(getJourney(session).paymentHandedOver).toBeUndefined();
+    });
+
+    it("should not revive a hand-over marker when the submit replay restores the draft", async () => {
+      vi.mocked(paymentStatus).mockResolvedValue({ ok: false, error: { kind: "not-found", status: 404, message: "no" } });
+      const session = sessionWith({ ...noDraft(), paymentHandedOver: { applicationId: "app-9", at: 1 } });
+
+      await settlePaymentReturn(session, "app-9", CONFIG);
+
+      expect(getJourney(session).reference).toBe(REFERENCE);
+      expect(getJourney(session).paymentHandedOver).toBeUndefined();
+    });
+
     it("should submit a restored draft whose payment succeeded, without reading the payment twice", async () => {
       givenPayment("success");
       const session = sessionWith(noDraft());

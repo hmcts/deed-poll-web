@@ -4,9 +4,10 @@
  * Under one key, as the journey keeps `deedPollJourney`, so nothing else in the session can be mistaken for a
  * sign-in. Tokens stay server-side here and never reach a cookie (plan decision 5).
  */
+import { clearJourney } from "@hmcts/deed-poll-journey";
 import type { Request } from "express";
 import type { Session } from "express-session";
-import { eligibilityNationality, recordEligibility } from "../eligibility/eligibility.js";
+import { clearEligibility, eligibilityNationality, recordEligibility } from "../eligibility/eligibility.js";
 import type { AuthFlowState, SignedInCitizen } from "./idam.js";
 
 const SESSION_KEY = "citizenSignIn";
@@ -63,6 +64,35 @@ export function signIn(req: Request, citizen: SignedInCitizen): Promise<void> {
       (req.session as CitizenSession)[SESSION_KEY] = { citizen: record };
       if (nationality) recordEligibility(req.session, nationality);
       req.session.save((saveError) => (saveError ? reject(saveError) : resolve()));
+    });
+  });
+}
+
+/**
+ * Give a signed-in citizen who is starting again a new session that holds only their sign-in.
+ *
+ * Clearing the journey on the same session was not enough: the store lets the last write win, so a slower request that
+ * had read the session before start-again could write the abandoned draft id and its payment hand-over marker back,
+ * and with them the slow-payer exception that skips IDAM's end-session (plan
+ * `docs/plans/20261213-start-again-stale-session.md`). Regenerating destroys the old record, and the guarded store
+ * refuses to recreate a record that is gone. Nothing else is carried, not even the eligibility answer, as before.
+ *
+ * Never rejects: the citizen asked to start again and an error page is not starting again. A failed regeneration
+ * still leaves a session holding only the sign-in, which is what the clear used to do.
+ */
+export function startAfresh(req: Request, logger: Pick<Console, "error"> = console): Promise<void> {
+  const citizen = signedInCitizen(req.session);
+
+  return new Promise((resolve) => {
+    req.session.regenerate((error) => {
+      if (error) logger.error("Could not regenerate the session on starting again");
+      clearJourney(req.session);
+      clearEligibility(req.session);
+      if (citizen) (req.session as CitizenSession)[SESSION_KEY] = { citizen };
+      req.session.save((saveError) => {
+        if (saveError) logger.error("Could not save the session on starting again");
+        resolve();
+      });
     });
   });
 }

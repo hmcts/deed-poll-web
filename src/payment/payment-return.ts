@@ -11,7 +11,7 @@
  * Nothing about the outcome is carried in the URL, so there is nothing in it to tamper with.
  */
 import { type ApiConfig, paymentStatus, submitApplication } from "@hmcts/deed-poll-api-client";
-import { CHECK_ANSWERS_PATH, getJourney, isSubmitted } from "@hmcts/deed-poll-journey";
+import { CHECK_ANSWERS_PATH, getJourney, isSubmitted, setApplicationId } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
@@ -62,7 +62,7 @@ async function restore(
   const result = await paymentStatus(draftId, accessToken, config);
   if (!result.ok) return result.error.kind === "not-found" ? replayed(session, draftId, accessToken, config) : "unanswered";
 
-  getJourney(session).applicationId = draftId;
+  setApplicationId(getJourney(session), draftId);
   return outcomeForState(result.data.state);
 }
 
@@ -95,7 +95,7 @@ async function replayed(
   }
 
   const state = getJourney(session);
-  state.applicationId = draftId;
+  setApplicationId(state, draftId);
   state.reference = replay.data.reference;
   return "replayed";
 }

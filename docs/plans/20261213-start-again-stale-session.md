@@ -94,19 +94,33 @@ drop; record before and after in the Done-as note.
 
 ### Task 1: Regenerate on start-again, carrying only the sign-in
 
-- [ ] Give the session code one way to regenerate carrying only named keys (a parameter on `regenerateSession`, or a
+- [x] Give the session code one way to regenerate carrying only named keys (a parameter on `regenerateSession`, or a
   small helper beside `signIn`), saved before it resolves, as `regenerateSession` already does. It keeps the
   never-rejects contract: a failed regeneration falls back to today's clear-and-save, and is logged without
   identifiers.
-- [ ] Use it in the signed-in branch of `start-again.ts` after a successful (or not-found) delete. Leave the
+- [x] Use it in the signed-in branch of `start-again.ts` after a successful (or not-found) delete. Leave the
   delete-failure branch as it is.
-- [ ] Clear `paymentHandedOver` wherever `applicationId` is replaced or cleared.
-- [ ] Tests:
+- [x] Clear `paymentHandedOver` wherever `applicationId` is replaced or cleared.
+- [x] Tests:
   - the new id;
   - what the new record holds and does not hold;
   - the old record gone;
   - the delete-failure branch unchanged;
   - the marker cleared on every `applicationId` change.
+
+Done as: `startAfresh` in `src/auth/citizen-session.ts`, beside `signIn`, regenerates and carries only
+`citizenSignIn.citizen` (not an in-progress flow, the journey or eligibility), and saves before resolving. It never
+rejects: on a regeneration error it logs without identifiers and still leaves `req.session` holding only the sign-in
+(express-session's own `regenerate` has already generated a fresh session by the time it reports a destroy error).
+`start-again.ts` calls it after a delete that succeeded or answered not-found; the delete-failure branch is untouched.
+`setApplicationId` in `answer-store.ts` drops `paymentHandedOver` whenever the id changes, including to or from none,
+and every assignment now goes through it: `payment-return.ts` (restore, replay), `pay-for-application.ts` (create),
+`draft-session.ts` (create/save, gone), `resume.ts` (set, rollback), `submit-application.ts` (latch winner).
+The latch-winner site writes the same id the session already holds, so it has no marker test of its own.
+Updated `start-again.test.ts`: the signed-in tests asserted the old same-session `save`; they now assert `startAfresh`
+is called (and called after the delete, and not called on a delete failure). The new id and the old record's removal
+are tested in `citizen-session.test.ts` against real express-session with its `MemoryStore`.
+Tests: web 847 -> 855, deed-poll-journey 305 -> 309; other workspaces unchanged.
 
 ### Task 2: The race and the timeout, end to end
 

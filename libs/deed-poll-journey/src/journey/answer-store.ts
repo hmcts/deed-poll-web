@@ -53,6 +53,20 @@ export function clearJourney(session: Session): void {
 }
 
 /**
+ * Point the journey at another draft, or at none.
+ *
+ * The payment hand-over marker only ever describes the journey's current draft: it is what lets a timed-out session
+ * skip IDAM's end-session on its way back from GOV.UK Pay, so a marker left behind by a replaced or forgotten draft
+ * would grant that to a draft it was never issued for (plan `docs/plans/20261213-start-again-stale-session.md`,
+ * decision 3). Every change of `applicationId` goes through here for that reason.
+ */
+export function setApplicationId(state: JourneyState, applicationId: string | undefined): void {
+  if (state.applicationId !== applicationId) delete state.paymentHandedOver;
+  if (applicationId === undefined) delete state.applicationId;
+  else state.applicationId = applicationId;
+}
+
+/**
  * A fresh journey, with its identity ALREADY minted.
  *
  * Minted here rather than at submission, because the double-submit latch keys on it and the latch has

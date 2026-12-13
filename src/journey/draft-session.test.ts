@@ -41,13 +41,14 @@ describe("openDraft", () => {
   });
 
   it("should forget the draft id when the api says the draft is gone", async () => {
-    const req = request({ applicationId: "d-1" });
+    const req = request({ applicationId: "d-1", paymentHandedOver: { applicationId: "d-1", at: 1 } });
     vi.mocked(getDraft).mockResolvedValue({ ok: false, error: { kind: "not-found", status: 404, message: "x" } });
 
     const outcome = await openDraft(req, CONFIG);
 
     expect(outcome).toEqual({ ok: false, failure: "gone" });
     expect(getJourney(req.session).applicationId).toBeUndefined();
+    expect(getJourney(req.session).paymentHandedOver).toBeUndefined();
   });
 
   it.each([
@@ -97,7 +98,7 @@ describe("saveDraftPage", () => {
   });
 
   it("should create the draft on the first save and keep only its id", async () => {
-    const req = request({});
+    const req = request({ paymentHandedOver: { applicationId: "d-0", at: 1 } });
     getJourney(req.session).answers = { ajnewname_text_1: "Ada" };
     getJourney(req.session).visited = ["/ajnewname"];
     vi.mocked(createDraft).mockResolvedValue({ ok: true, data: draft({ id: "d-9" }) });
@@ -107,6 +108,7 @@ describe("saveDraftPage", () => {
     expect(outcome).toEqual({ ok: true });
     expect(createDraft).toHaveBeenCalledWith({ answers: { ajnewname_text_1: "Ada" }, progress: ["/ajnewname"], citizenship: null }, TOKEN, CONFIG);
     expect(getJourney(req.session).applicationId).toBe("d-9");
+    expect(getJourney(req.session).paymentHandedOver).toBeUndefined();
   });
 
   it("should patch the page's fields with the revision just read, sending null for a field left blank", async () => {
@@ -180,7 +182,7 @@ describe("saveDraftPage", () => {
   });
 
   it("should forget the draft id when the api no longer has the draft", async () => {
-    const req = request({ applicationId: "d-1" });
+    const req = request({ applicationId: "d-1", paymentHandedOver: { applicationId: "d-1", at: 1 } });
     vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft() });
     await openDraft(req, CONFIG);
     vi.mocked(saveDraft).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "x" } });
@@ -189,6 +191,7 @@ describe("saveDraftPage", () => {
 
     expect(outcome).toEqual({ ok: false, failure: "gone" });
     expect(getJourney(req.session).applicationId).toBeUndefined();
+    expect(getJourney(req.session).paymentHandedOver).toBeUndefined();
   });
 
   it("should report the session over when there is no access token", async () => {
@@ -263,7 +266,7 @@ describe("draftContentNotKept", () => {
   });
 });
 
-function request(journey: { applicationId?: string; reference?: string }): Request {
+function request(journey: { applicationId?: string; reference?: string; paymentHandedOver?: { applicationId: string; at: number } }): Request {
   const session = { deedPollJourney: { ...emptyJourney(), ...journey }, citizenSignIn: { citizen: { uid: "u", accessToken: TOKEN } } };
   return { session } as unknown as Request;
 }

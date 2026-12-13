@@ -1,6 +1,6 @@
 import type { Session } from "express-session";
 import { describe, expect, it } from "vitest";
-import { applyAnswers, emptyJourney, ensureJourneyId, getAnswer, getJourney, markVisited, readPostedAnswers } from "./answer-store.js";
+import { applyAnswers, emptyJourney, ensureJourneyId, getAnswer, getJourney, markVisited, readPostedAnswers, setApplicationId } from "./answer-store.js";
 
 const fakeSession = (): Session => ({}) as unknown as Session;
 
@@ -41,6 +41,44 @@ describe("ensureJourneyId", () => {
 
     expect(first).toMatch(/^[0-9a-f-]{36}$/);
     expect(second).toBe(first);
+  });
+});
+
+describe("setApplicationId", () => {
+  const HANDED_OVER = { applicationId: "d-1", at: 1_000 };
+
+  it("should drop the payment hand-over marker when the journey moves to another draft", () => {
+    const state = { ...emptyJourney(), applicationId: "d-1", paymentHandedOver: HANDED_OVER };
+
+    setApplicationId(state, "d-2");
+
+    expect(state.applicationId).toBe("d-2");
+    expect(state).not.toHaveProperty("paymentHandedOver");
+  });
+
+  it("should drop the marker and the id when the draft is forgotten", () => {
+    const state = { ...emptyJourney(), applicationId: "d-1", paymentHandedOver: HANDED_OVER };
+
+    setApplicationId(state, undefined);
+
+    expect(state).not.toHaveProperty("applicationId");
+    expect(state).not.toHaveProperty("paymentHandedOver");
+  });
+
+  it("should drop a marker left with no draft when a draft is set", () => {
+    const state = { ...emptyJourney(), paymentHandedOver: HANDED_OVER };
+
+    setApplicationId(state, "d-1");
+
+    expect(state).not.toHaveProperty("paymentHandedOver");
+  });
+
+  it("should keep the marker when the id is set to the draft it already describes", () => {
+    const state = { ...emptyJourney(), applicationId: "d-1", paymentHandedOver: HANDED_OVER };
+
+    setApplicationId(state, "d-1");
+
+    expect(state.paymentHandedOver).toEqual(HANDED_OVER);
   });
 });
 

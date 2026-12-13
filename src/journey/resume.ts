@@ -5,7 +5,7 @@
  * phase 3's dashboard. Nothing here may fail a sign-in: when the api cannot say, the citizen goes where they were going.
  */
 import { type ApiConfig, getDraft, listDrafts } from "@hmcts/deed-poll-api-client";
-import { getJourney, nextUnansweredPath } from "@hmcts/deed-poll-journey";
+import { getJourney, nextUnansweredPath, setApplicationId } from "@hmcts/deed-poll-journey";
 import type { Request } from "express";
 import { apiConfig } from "../api/deed-poll-api.js";
 
@@ -28,12 +28,12 @@ export async function resumeSavedApplication(req: Request, accessToken: string, 
   }
 
   const state = getJourney(req.session);
-  state.applicationId = draft.data.id;
+  setApplicationId(state, draft.data.id);
   try {
     await new Promise<void>((resolve, reject) => req.session.save((error) => (error ? reject(error) : resolve())));
   } catch {
     // The draft is not open if the session could not say so, so the citizen goes where they were going.
-    delete state.applicationId;
+    setApplicationId(state, undefined);
     console.error("Could not save the session while resuming a saved application");
     return undefined;
   }
