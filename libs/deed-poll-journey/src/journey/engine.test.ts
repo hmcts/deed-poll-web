@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { getJourney, setReturnTo } from "./answer-store.js";
 import { getPageData, getPreviousPage, submitPage } from "./engine.js";
 import { type PageDefinition, withDerivedFields } from "./page-definition.js";
+import { AJCONSENT_DECLARATION, ajconsent } from "./pages/ajconsent.js";
 
 const fakeSession = (): Session => ({}) as unknown as Session;
 
@@ -65,6 +66,16 @@ describe("submitPage", () => {
     expect(result).toEqual({ valid: true, next: "/ajoldname" });
     expect(getJourney(session).answers).toEqual({ ajnewname_text_1: "Ada", ajnewname_text_3: "Lovelace" });
     expect(getJourney(session).visited).toEqual(["/ajnewname"]);
+  });
+
+  it("should store a single ticked declaration as a list, which is the shape deed-poll-api submits", () => {
+    const session = fakeSession();
+
+    // A form with one ticked box posts a bare string, exactly as a browser sends `/ajconsent`.
+    const result = submitPage(ajconsent, session, { answers: { ajconsent_checkboxes_1: AJCONSENT_DECLARATION } });
+
+    expect(result).toEqual({ valid: true, next: "/submittersemailaddress" });
+    expect(getJourney(session).answers.ajconsent_checkboxes_1).toEqual([AJCONSENT_DECLARATION]);
   });
 
   it("should resolve the branch the answers select", () => {
