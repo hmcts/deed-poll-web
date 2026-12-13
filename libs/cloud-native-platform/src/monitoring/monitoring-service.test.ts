@@ -1,6 +1,7 @@
 import * as appInsights from "applicationinsights";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type Logger, MonitoringService } from "./monitoring-service.js";
+import { queryRedactingSpanProcessor } from "./query-redacting-span-processor.js";
 
 vi.mock("applicationinsights", () => {
   const mockClient = {
@@ -24,6 +25,7 @@ vi.mock("applicationinsights", () => {
     setAutoCollectDependencies: vi.fn(() => mockSetup),
     setAutoCollectConsole: vi.fn(() => mockSetup),
     setUseDiskRetryCaching: vi.fn(() => mockSetup),
+    setAzureMonitorOptions: vi.fn(() => mockSetup),
     start: vi.fn(() => mockSetup)
   };
 
@@ -62,6 +64,14 @@ describe("MonitoringService", () => {
       expect(setupMock.setAutoCollectConsole).toHaveBeenCalledWith(true, true);
       expect(setupMock.setUseDiskRetryCaching).toHaveBeenCalledWith(true);
       expect(setupMock.start).toHaveBeenCalled();
+    });
+
+    it("should register the query-redacting span processor before starting", () => {
+      service = new MonitoringService(connectionString, "test-service", mockLogger);
+
+      const setupMock = vi.mocked(appInsights.setup)(connectionString);
+      expect(setupMock.setAzureMonitorOptions).toHaveBeenCalledWith({ spanProcessors: [queryRedactingSpanProcessor] });
+      expect(vi.mocked(setupMock.setAzureMonitorOptions).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(setupMock.start).mock.invocationCallOrder[0]);
     });
 
     it("should set cloud role name before starting", () => {

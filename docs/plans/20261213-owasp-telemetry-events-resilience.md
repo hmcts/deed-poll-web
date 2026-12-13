@@ -165,10 +165,18 @@ before and after in the Done-as note.
 
 ### Task 1: Telemetry redaction (D3)
 
-- [ ] Port admin's query-redacting span processor and its test into web's `cloud-native-platform`, and register it in
+- [x] Port admin's query-redacting span processor and its test into web's `cloud-native-platform`, and register it in
   `monitoring-service.ts` as admin does.
-- [ ] Make `monitoring-middleware.ts` track the path only.
-- [ ] Tests as in the acceptance criteria.
+- [x] Make `monitoring-middleware.ts` track the path only.
+- [x] Tests as in the acceptance criteria.
+
+Done as: `query-redacting-span-processor.ts` and `redact-url.ts` ported with their tests (the span test now covers a
+server span, a client span, a span with no URL and a URL with no query); registered through `setAzureMonitorOptions`
+before `start()`; the middleware's `trackRequest` sends `req.path`. Deviation: `@opentelemetry/sdk-trace-base` is
+declared as a direct dependency at `2.11.0`, as admin does, because the processor's type and the test's tracer come
+from it. It is the version the lockfile already resolved for applicationinsights, so no new package is installed;
+`yarn.lock` gains one line in the workspace entry. Test counts: cloud-native-platform 128 → 141; every other workspace
+unchanged (web 865).
 
 ### Task 2: Security events (D4)
 
