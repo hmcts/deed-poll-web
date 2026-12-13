@@ -151,6 +151,26 @@ rows the captured summary has, in order. `C-25` stays red.
 Every other parity row for the shared tail is green: `P-22`…`P-25` and `C-22`…`C-24` cover
 `/ajconsent`, `/submittersemailaddress`, `/contacttelephonenumber` and `/check-answers` itself.
 
+### A journey with uploaded evidence stops at check-answers
+
+The captured service accepts a supporting document on `/ajuploadsupporting` and lets the applicant send
+the application from `/check-answers`. This build does not yet store uploaded files: `deed-poll-api` has no
+citizen upload route, so the file is checked and then discarded. Sending an application whose evidence
+was never kept, and taking the fee for it, would be worse than not sending it at all.
+
+So `submissionBlocker` (`libs/deed-poll-journey/src/journey/check-answers.ts`) returns `unstored-evidence`
+for any route that holds a file without a stored document (`HeldFile.documentId`). Check-answers shows that as
+an error, with the service's contact details and no Submit button, and the payment-return route refuses to
+submit for the same reason (`/application-not-sent`). There is no setting that switches this off. Only a
+stored document gets past it. `/ajuploadsupporting` is reached by every branch and requires a file, so today **no online
+application can be sent**. See `docs/plans/20261213-upload-evidence-gate.md`.
+
+The consequence to expect in the scorecard: **none of the suites moves.** None of them walks past
+`/check-answers` or looks for its Submit button, and the upload pages keep their fields, limits and
+validation exactly as captured. The divergence is in what happens after the summary, and the suites do not
+measure that. It is recorded here so that a later suite that does measure it is not read as a regression.
+`e2e-tests/tests/deed-poll/adult-own-name.spec.ts` asserts the stop.
+
 ### The session times out at 24 minutes, but says nothing before it does
 
 `journey-map.md` §1 lists a session-timeout warning as **global page furniture**: a

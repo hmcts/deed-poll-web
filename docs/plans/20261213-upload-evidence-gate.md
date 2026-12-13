@@ -155,9 +155,38 @@ Welsh placeholders (English text in `cy`, marked `// TODO(welsh)`): check-answer
 
 ### Task 3: Copy, e2e specs and docs
 
-- [ ] Reword the two sentences, in English and Welsh.
-- [ ] Update the e2e specs to stop at check-answers.
-- [ ] Update `docs/conformance.md` and `CLAUDE.md` as the acceptance criteria say.
-- [ ] Final gate: run the full validation commands. Write a "Done as" note per task: test counts before and after, the
+- [x] Reword the two sentences, in English and Welsh.
+- [x] Update the e2e specs to stop at check-answers.
+- [x] Update `docs/conformance.md` and `CLAUDE.md` as the acceptance criteria say.
+- [x] Final gate: run the full validation commands. Write a "Done as" note per task: test counts before and after, the
   Welsh placeholders, and any deviation. List for Steve: the e2e run to do by hand, and the later api + web upload
   work this gate waits for.
+
+Done as (Task 3): the two sentences end at "your application can still continue" (`citizenshipsection.ts`
+`continueAnyway`, `britishcitizen.ts` hint). The Welsh is the existing translation cut at the same point, so it adds no
+new Welsh placeholder. A page test for each asserts that neither language mentions a caseworker or an upload.
+`walk-journey.ts` swaps `submitFromCheckAnswers` and `payAndReturn` for `expectStoppedAtCheckAnswers`, which checks the
+error summary, the "cannot send" heading and that there is no Submit button. `adult-own-name.spec.ts` is now one journey
+test: sign in, Welsh, walk, stop, reload, stop again, then direct visits to `/application-not-sent` and
+`/payment-problem` with axe. `docs/conformance.md` records the divergence. No suite walks past `/check-answers`, so
+the scorecard is not expected to move. `CLAUDE.md` decision 1 says payment and submission are gated until a held file
+has a stored `documentId`. Tests 1692 → 1694 (web 859 → 861). Lint, build, test and `git diff --check` all pass.
+
+Deviation: the pending, failed-and-retry and payments-unavailable e2e walks are removed rather than rewritten. Every
+branch reaches the required `/ajuploadsupporting`, so no browser journey can start a payment now. They come back from
+git history (3b5ca31) when uploads exist. Not part of this change: a standalone `tsc` over `walk-journey.ts` reports
+the existing `/placeofbirth` step's `selectOption` returning `string[]` where the step type wants `void`. Playwright
+does not type-check, so it does not block the run.
+
+All Welsh placeholders in this plan (English text in `cy`, marked `// TODO(welsh)`): check-answers
+`blockers["unstored-evidence"]`, `cannotSendHeading`, `cannotSendBody`; `application-not-sent` `title`, `body`,
+`doNotPayAgain`.
+
+For Steve:
+- Run `yarn test:e2e` by hand (with `deed-poll-idam` started). It should show `adult-own-name.spec.ts` stopping at
+  check-answers, and `save-and-return.spec.ts` unchanged.
+- The later work this gate waits for: a citizen upload route in `deed-poll-api` (citizen bearer + S2S, returning a
+  document id), then the web upload that sets `HeldFile.documentId` (replacing the discard in `ajuploadsupporting.ts`,
+  and the adapter's legacy `uploadDocument`). After that, restore the payment e2e walks. Also confirm that the api
+  answers the submit replay on the `replayed` return path only for a draft already submitted (Task 2 note).
+

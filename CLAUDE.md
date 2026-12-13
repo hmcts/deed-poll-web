@@ -21,7 +21,9 @@ measured.
    into the journey engine's state and each valid page is saved back. The session, in Redis, keeps only the sign-in and
    the id of the open draft. All persistence, fee resolution and payment state belong to `deed-poll-api`. There is no ORM
    schema, no database connection string and no database secret in the chart — do not add one, and do not add a
-   persistence layer here. Uploaded files are still discarded after the check: the api built no draft documents.
+   persistence layer here. Uploaded files are still discarded after the check: the api built no draft documents. Until
+   a held file carries a stored `documentId`, check-answers will not start a payment and the return route will not
+   submit (plan `docs/plans/20261213-upload-evidence-gate.md`); there is no switch to turn that off.
 2. **`deed-poll-api` serves the citizen draft operations** (`/citizen/applications`: create, list, read, save, delete),
    each call carrying the S2S token and the citizen's own IDAM bearer. The contract is restated here in
    `libs/deed-poll-api-client/openapi.yaml` (the published spec omits some error responses) and consumed through **one** adapter,

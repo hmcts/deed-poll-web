@@ -19,11 +19,9 @@ const CONTINUE = "Continue";
 
 export const CHECK_ANSWERS_PATH = "/check-answers";
 
-/** A `KBDP{year}-{serial}` reference, allocated by the API and never built in this repo. */
-export const REFERENCE_PATTERN = /^KBDP\d{4}-\d+$/;
-
-/** The return route GOV.UK Pay sends the citizen back to, with the draft's id. */
-const PAYMENT_RETURN_PATTERN = /^\/payment-return\/[^/]+$/;
+/** The check-answers blocker for a journey holding uploaded evidence the api has not stored. */
+const UNSTORED_EVIDENCE_ERROR =
+  "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply.";
 
 const NEW_FORENAMES = "Alex";
 const NEW_SURNAME = "Rivers";
@@ -141,37 +139,27 @@ export async function walkToCheckAnswers(page: Page): Promise<void> {
 }
 
 /**
- * Check the summary shows the answers given. Leaving it is `payAndReturn`'s, because Submit starts a payment.
+ * Check the summary shows the answers given, and that it offers no way to pay.
  *
  * Asserting the names rather than every row: the row set, its order and its labels are covered over HTTP
  * by the journey lib's own check-answers tests, and repeating that here would be a slower copy of them.
  * What only a browser can show is that the answers typed 18 pages ago survived the walk.
+ *
+ * The walk attaches a file, and nothing stores uploaded evidence yet, so the journey stops here: no Submit, and so no
+ * payment (`docs/plans/20261213-upload-evidence-gate.md`). When real uploads exist, the payment walks this replaced
+ * come back from git history.
  */
-export async function submitFromCheckAnswers(page: Page): Promise<void> {
+export async function expectStoppedAtCheckAnswers(page: Page): Promise<void> {
   await expect(page).toHaveURL(CHECK_ANSWERS_PATH);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Check your answers");
   await expect(page.getByText(NEW_FORENAMES, { exact: true })).toBeVisible();
   await expect(page.getByText(NEW_SURNAME, { exact: true })).toBeVisible();
   await expect(page.getByText(OLD_SURNAME, { exact: true })).toBeVisible();
+
+  await expect(page.getByRole("heading", { level: 2, name: "You cannot send this application online yet" })).toBeVisible();
+  await expect(page.locator(".govuk-error-summary").getByText(UNSTORED_EVIDENCE_ERROR)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit", exact: true })).toHaveCount(0);
   await expectNoAccessibilityViolations(page, CHECK_ANSWERS_PATH);
-}
-
-/**
- * Start a payment, go to the card page and come back.
- *
- * `button` is what starts it: Submit on check your answers, or Try again on the failed page. There is no fee page:
- * GOV.UK Pay shows the amount. The mock's stand-in card page is not a page at all — it sends the browser straight
- * back to `/payment-return/{draftId}`, as GOV.UK Pay does when the citizen finishes — so whether the payment
- * succeeded is decided by the mock's scenario and read back from the api, never from the page the browser was on.
- *
- * Where this lands is the caller's assertion, because that is the thing under test: a successful payment is
- * submitted and reaches the confirmation, a failed one the retry page and an unfinished one the holding page.
- */
-export async function payAndReturn(page: Page, button = "Submit"): Promise<void> {
-  const returned = page.waitForResponse((response) => PAYMENT_RETURN_PATTERN.test(new URL(response.url()).pathname));
-
-  await page.getByRole("button", { name: button, exact: true }).click();
-  await returned;
 }
 
 function checkRadio(page: Page, name: string): Promise<void> {
