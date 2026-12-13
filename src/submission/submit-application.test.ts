@@ -12,6 +12,7 @@ vi.mock("@hmcts/deed-poll-api-client", () => ({
 const CONFIG = { baseUrl: "http://deed-poll-api.test", timeoutMs: 500 };
 const REFERENCE = "KBDP2026-000123";
 const TOKEN = "citizen-access-token";
+const HELD_FILE = { id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 };
 
 describe("submitPaidApplication", () => {
   beforeEach(() => {
@@ -40,6 +41,34 @@ describe("submitPaidApplication", () => {
     const outcome = await submitPaidApplication(sessionWith({ ...emptyJourney(), answers: {}, visited: [] }), CONFIG);
 
     expect(outcome).toEqual({ status: "payment", outcome: "no-application" });
+  });
+
+  it("should refuse a journey holding evidence the api has not stored, without calling the api", async () => {
+    const session = sessionWith({ ...paidDraft(), uploads: { ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "" }] } });
+
+    const outcome = await submitPaidApplication(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "unstored-evidence" });
+    expect(submitApplication).not.toHaveBeenCalled();
+    expect(getJourney(session).reference).toBeUndefined();
+  });
+
+  it("should refuse a session with no record of its files, as one restored after signing in again is", async () => {
+    const { uploads: _, ...restored } = paidDraft();
+
+    const outcome = await submitPaidApplication(sessionWith(restored), CONFIG);
+
+    expect(outcome).toEqual({ status: "unstored-evidence" });
+    expect(submitApplication).not.toHaveBeenCalled();
+  });
+
+  it("should submit as before when every held file has been stored", async () => {
+    const session = sessionWith({ ...paidDraft(), uploads: { ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "doc-1" }] } });
+
+    const outcome = await submitPaidApplication(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "submitted", reference: REFERENCE });
+    expect(submitApplication).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
   });
 
   it("should submit once for two concurrent return pages, and give both the same reference", async () => {
@@ -154,7 +183,10 @@ function sessionWith(state: JourneyState): Session {
   return { deedPollJourney: state, citizenSignIn: { citizen: { accessToken: TOKEN } } } as unknown as Session;
 }
 
-/** Built on `emptyJourney` so the journey id the latch keys on comes from where production gets it. */
+/**
+ * Built on `emptyJourney` so the journey id the latch keys on comes from where production gets it. `uploads: {}` is
+ * what `payForJourney` records for a route holding no files before it hands over to payment.
+ */
 function paidDraft(): JourneyState {
-  return { ...emptyJourney(), answers: {}, visited: [], applicationId: "app-1" };
+  return { ...emptyJourney(), answers: {}, visited: [], applicationId: "app-1", uploads: {} };
 }

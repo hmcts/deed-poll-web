@@ -158,7 +158,10 @@ a fee, a key or a card.
 
 1. **Check your answers** (`POST`) runs the completeness check, creates the draft if there is none, and starts a
    payment with `POST /citizen/applications/{id}/payment` under the citizen's bearer
-   (`src/payment/pay-for-application.ts`). It does not submit.
+   (`src/payment/pay-for-application.ts`). It does not submit. An `unstored-evidence` blocker (a held file on the
+   route with no `documentId`) is shown on `GET` too, with the contact route in place of Submit, and no api call is
+   made. Once the draft has dropped its off-route answers, the session drops off-route held files too
+   (`onRouteUploads`).
 2. A `nextUrl` in the answer is checked by `approvePaymentRedirect` against `PAYMENT_REDIRECT_ORIGINS`
    (`src/payment/payment-origins.ts`) and answered with a `303` to it. An answer of `success` with no `nextUrl`
    means already paid and goes straight to the return route. `nextUrl` is never logged or stored.
@@ -174,7 +177,10 @@ a fee, a key or a card.
    the reference, regenerates the session and redirects to `/confirmation`. The api answers a replay with 200 and
    the same reference, so a refreshed return page never makes a second case. A 402 re-reads the payment; a
    `STALE_REVISION` is retried once; a 503 goes to `/payment-unavailable`; anything else unexpected goes to
-   `/payment-problem`.
+   `/payment-problem`. Before the latch, `submitPaidApplication` refuses a session holding an unstored file
+   (`hasUnstoredUpload`, route-blind because the return path never loads the answers) or holding no record of its
+   files at all, as a session restored after signing in again does. Either goes to `/application-not-sent`, and
+   the submit is never called (plan `docs/plans/20261213-upload-evidence-gate.md`).
 
 **The id in the return path is only a lookup key.** If the session holds a draft id, it wins over the path's. If
 it holds none (the session expired and the citizen signed in again — `src/auth/session-lifetime.ts` sends an
@@ -233,7 +239,7 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   every hand-over. The strict policy applies in `dev:nowatch` too, so the
   e2e suite runs under it.
 - **Rate limiting**: `src/security/rate-limit.ts`.
-- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return.
+- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return. Until a held file carries a stored `documentId`, which only a future citizen upload route will set, check your answers will not start a payment and the return route will not submit; no setting switches this off. Every branch reaches the required `/ajuploadsupporting`, so today no online application can be sent (plan `docs/plans/20261213-upload-evidence-gate.md`).
 - **Applicant data never leaves the API call and the draft it is saved in.** It is not logged, and
   `__conformance/` returns no `state.answers` and 404s under `NODE_ENV=production`.
 

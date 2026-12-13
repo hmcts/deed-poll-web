@@ -1,3 +1,4 @@
+import { createDraft, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
 import type { JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +9,9 @@ import { GET, POST } from "./check-answers.js";
 
 vi.mock("../../payment/pay-for-application.js", () => ({ payForJourney: vi.fn() }));
 
+// Only so the unstored-evidence test can run the real `payForJourney` and prove nothing reaches the api.
+vi.mock("@hmcts/deed-poll-api-client");
+
 vi.mock("../../journey/draft-session.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../journey/draft-session.js")>()),
   isPostedRevisionStale: vi.fn(() => false)
@@ -16,6 +20,9 @@ vi.mock("../../journey/draft-session.js", async (importOriginal) => ({
 vi.mock("../../auth/session-lifetime.js", () => ({ endAndLandOnTimedOut: vi.fn() }));
 
 const NEXT_URL = "https://card.payments.service.gov.uk/secure/abc";
+const HELD_FILE = { id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 };
+const UNSTORED_MESSAGE =
+  "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply.";
 
 describe("check-answers page", () => {
   beforeEach(() => {
@@ -183,6 +190,45 @@ describe("check-answers page", () => {
     expect(model(render).errors[0].text).toContain("British Nationality Act 1981");
   });
 
+  it("should show why there is no Submit, and the contact route instead, when the evidence has not been stored", async () => {
+    const { req, res, render } = context(withUnstoredEvidence());
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render)).toMatchObject({
+      complete: true,
+      evidenceErrors: [{ text: UNSTORED_MESSAGE, href: "/ajuploadsupporting" }],
+      cannotSendHeading: "You cannot send this application online yet",
+      sendMessage: "Send us a message"
+    });
+  });
+
+  it("should offer Submit, with no evidence error, once every held file has been stored", async () => {
+    const { req, res, render } = context(completeJourney());
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render)).toMatchObject({ evidenceErrors: [] });
+  });
+
+  it("should refuse unstored evidence on POST without calling the api, rendering the error with no way to pay", async () => {
+    const actual = await vi.importActual<typeof import("../../payment/pay-for-application.js")>("../../payment/pay-for-application.js");
+    vi.mocked(payForJourney).mockImplementationOnce(actual.payForJourney);
+    const { req, res, render, redirect } = context(withUnstoredEvidence());
+    // Signed in, so it is the gate and not the missing sign-in that stops the calls below.
+    Object.assign(req.session, { citizenSignIn: { citizen: { accessToken: "citizen-access-token" } } });
+
+    await POST(req, res, vi.fn());
+
+    expect(createDraft).not.toHaveBeenCalled();
+    expect(getDraft).not.toHaveBeenCalled();
+    expect(saveDraft).not.toHaveBeenCalled();
+    expect(startPayment).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+    expect(model(render).errors).toEqual([{ text: UNSTORED_MESSAGE, href: "/ajuploadsupporting" }]);
+    expect(model(render).evidenceErrors).toEqual([{ text: UNSTORED_MESSAGE, href: "/ajuploadsupporting" }]);
+  });
+
   it("should end the session rather than show a failure when the API refuses the citizen's token", async () => {
     vi.mocked(payForJourney).mockResolvedValue({ status: "failed", error: { kind: "unauthorized", message: "expired" } });
     const { req, res, render } = context(completeJourney());
@@ -283,8 +329,13 @@ interface ViewModel {
   errors: { text: string; href: string }[];
   groups: { heading: string | null; rows: SummaryRow[] }[];
   complete: boolean;
+  evidenceErrors: { text: string; href: string }[];
   nextPage: string | null;
   submitButton: string;
+}
+
+function withUnstoredEvidence(): JourneyState {
+  return { ...completeJourney(), uploads: { ajuploadsupporting_multiupload_1: [HELD_FILE] } };
 }
 
 /** The shortest complete adult own-name journey: an applicant holding a naturalisation certificate. */
@@ -308,7 +359,8 @@ function completeJourney(): JourneyState {
       contacttelephonenumber_number_1: "01632 960001"
     },
     visited: [],
-    uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 }] },
+    // Stored, as only the future upload will make a file: the evidence gate has its own tests here.
+    uploads: { ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "doc-1" }] },
     citizenship: { section: "Section 6 (1)", provenance: "derived" }
   };
 }

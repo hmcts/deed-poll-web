@@ -151,6 +151,26 @@ rows the captured summary has, in order. `C-25` stays red.
 Every other parity row for the shared tail is green: `P-22`…`P-25` and `C-22`…`C-24` cover
 `/ajconsent`, `/submittersemailaddress`, `/contacttelephonenumber` and `/check-answers` itself.
 
+### A journey with uploaded evidence stops at check-answers
+
+The captured service accepts a supporting document on `/ajuploadsupporting` and lets the applicant send
+the application from `/check-answers`. This build does not yet store uploaded files: `deed-poll-api` has no
+citizen upload route, so the file is checked and then discarded. Sending an application whose evidence
+was never kept, and taking the fee for it, would be worse than not sending it at all.
+
+So `submissionBlocker` (`libs/deed-poll-journey/src/journey/check-answers.ts`) returns `unstored-evidence`
+for any route that holds a file without a stored document (`HeldFile.documentId`). Check-answers shows that as
+an error, with the service's contact details and no Submit button, and the payment-return route refuses to
+submit for the same reason (`/application-not-sent`). There is no setting that switches this off. Only a
+stored document gets past it. `/ajuploadsupporting` is reached by every branch and requires a file, so today **no online
+application can be sent**. See `docs/plans/20261213-upload-evidence-gate.md`.
+
+The consequence to expect in the scorecard: **none of the suites moves.** None of them walks past
+`/check-answers` or looks for its Submit button, and the upload pages keep their fields, limits and
+validation exactly as captured. The divergence is in what happens after the summary, and the suites do not
+measure that. It is recorded here so that a later suite that does measure it is not read as a regression.
+`e2e-tests/tests/deed-poll/adult-own-name.spec.ts` asserts the stop.
+
 ### The session times out at 24 minutes, but says nothing before it does
 
 `journey-map.md` §1 lists a session-timeout warning as **global page furniture**: a
@@ -206,17 +226,19 @@ Declared rather than hidden; `report.js` prints these on every run.
   expected wait, and it is unanswered, so a wait time here would be a promise the service has not made.
 - **The whole payment leg.** `journey-map.md` mentions no fee, no card page and no payment at all: the
   capture stops at check-answers. `/pay` (POST only), `/payment-return/{draftId}`, `/payment-pending`,
-  `/payment-failed`, `/payment-unavailable`, `/payment-problem` and `/confirmation` are therefore designed against the GOV.UK Pay integration pattern rather than ported,
+  `/payment-failed`, `/payment-unavailable`, `/payment-problem`, `/application-not-sent` and `/confirmation` are therefore designed against the GOV.UK Pay integration pattern rather than ported,
   they earn no parity rows, and nothing in the conformance suites exercises them. They are measured by their own
-  page tests and by the e2e specs (plan 01 task 10), which walk a payment that succeeds immediately, one
-  still pending when the applicant returns, and one that fails and is retried — all against the mock API.
+  page tests. The e2e walks of a payment that succeeds, one still pending and one that fails and is retried were
+  removed by plan `20261213-upload-evidence-gate.md`, because no journey can reach payment while evidence is
+  unstored; `adult-own-name.spec.ts` visits `/application-not-sent` and `/payment-problem` directly for axe. The
+  walks come back from git history (3b5ca31) once uploads are stored.
 - **One WCAG rule, on one page.** `/payment-pending` carries a `<meta http-equiv="refresh">`, which
   axe-core's `meta-refresh` rule fails as WCAG 2.2.1. It is the only exclusion in the e2e accessibility
   gate (`expectNoAccessibilityViolations(page, "/payment-pending", ["meta-refresh"])`) and the only rule
   this service knowingly fails. The reasoning is in `src/pages/(payment)/payment-pending.ts`:
   nothing here is a time limit on the applicant's own input, the wait is capped at `MAX_PAYMENT_CHECKS`
   after which the refresh stops, and the manual "Check your payment again" link means the page works with
-  the refresh blocked or ignored — the e2e spec exercises that link rather than the refresh. **Confirm this
+  the refresh blocked or ignored — the page test covers that link; the e2e walk that exercised it is removed until uploads are stored. **Confirm this
   with an accessibility auditor before assessment**; the alternative is dropping the auto-refresh and
   leaving only the link, which costs nothing but convenience.
 - Error-state copy for every field.

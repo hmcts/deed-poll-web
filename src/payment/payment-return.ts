@@ -17,7 +17,7 @@ import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
 import { submitPaidApplication } from "../submission/submit-application.js";
 import { pageForOutcome } from "./payment-destination.js";
-import { CONFIRMATION_PATH, PAYMENT_PROBLEM_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "./payment-paths.js";
+import { APPLICATION_NOT_SENT_PATH, CONFIRMATION_PATH, PAYMENT_PROBLEM_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "./payment-paths.js";
 import { outcomeForState, type PaymentOutcome, paymentOutcome } from "./payment-status.js";
 
 /** Where a citizen with no draft the api will show them belongs: nothing is set, so the start. */
@@ -110,6 +110,8 @@ async function submit(session: Session, draftId: string, outcome: "paid" | "no-a
       return { kind: "signed-out" };
     case "unavailable":
       return { kind: "redirect", path: PAYMENT_UNAVAILABLE_PATH };
+    case "unstored-evidence":
+      return { kind: "redirect", path: APPLICATION_NOT_SENT_PATH };
     case "problem":
       // On the replay the payment was never confirmed `success`, so a refusal is a draft gone or unpaid, not a paid
       // one the api refused: there is nothing to tell the citizen not to pay again for.

@@ -8,7 +8,7 @@
  * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call.
  */
 import { type ApiConfig, type ApiResult, type SubmittedApplication, submitApplication } from "@hmcts/deed-poll-api-client";
-import { ensureJourneyId, getJourney, setApplicationId } from "@hmcts/deed-poll-journey";
+import { ensureJourneyId, getJourney, hasUnstoredUpload } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
@@ -25,6 +25,13 @@ export async function submitPaidApplication(session: Session, config: ApiConfig 
 
   if (state.reference) return { status: "submitted", reference: state.reference };
   if (!state.applicationId) return { status: "payment", outcome: "no-application" };
+
+  // A second check behind check-answers' (`docs/plans/20261213-upload-evidence-gate.md`, decision 3): a payment started
+  // before the gate, or a crafted return, must not file evidence nobody holds. Route-blind, because the answers that
+  // decide the route are not loaded here; payment drops an abandoned branch's files so that cannot strand a paid draft.
+  // No record of the files at all is a session restored after signing in again, which cannot show they were stored:
+  // `payForJourney` always records them before handing over to payment.
+  if (state.uploads === undefined || hasUnstoredUpload(state)) return { status: "unstored-evidence" };
 
   const accessToken = signedInCitizen(session)?.accessToken;
   if (!accessToken) return { status: "signed-out" };
@@ -99,10 +106,12 @@ async function settledAfterRefusal(session: Session, accessToken: string, config
  * - `problem` — a paid draft the api will not submit
  * - `unavailable` — the api cannot submit at the moment
  * - `signed-out` — the citizen's sign-in is over
+ * - `unstored-evidence` — the journey holds an uploaded file the api has not stored, so nothing was sent
  */
 export type SubmitOutcome =
   | { status: "submitted"; reference: string }
   | { status: "payment"; outcome: PaymentOutcome }
   | { status: "problem" }
   | { status: "unavailable" }
-  | { status: "signed-out" };
+  | { status: "signed-out" }
+  | { status: "unstored-evidence" };

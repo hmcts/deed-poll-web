@@ -8,7 +8,7 @@ const en = {
     britishcitizen_radios_1: {
       legend: "Are you a British citizen?",
       legendIsPageHeading: true,
-      hint: "If you are not sure, choose 'I don't know' — your application can still continue and a caseworker will check the evidence you upload.",
+      hint: "If you are not sure, choose 'I don't know' — your application can still continue.",
       errorMessage: "Select whether you are a British citizen",
       options: {
         Yes: { text: "Yes" },
@@ -25,7 +25,7 @@ const cy = {
     britishcitizen_radios_1: {
       legend: "A ydych yn ddinesydd Prydeinig?",
       legendIsPageHeading: true,
-      hint: "Os nad ydych yn siŵr, dewiswch 'Nid wyf yn gwybod' — gall eich cais barhau o hyd a bydd gweithiwr achos yn gwirio'r tystiolaeth a uwchlwythwch.",
+      hint: "Os nad ydych yn siŵr, dewiswch 'Nid wyf yn gwybod' — gall eich cais barhau o hyd.",
       errorMessage: "Dewiswch a ydych yn ddinesydd Prydeinig",
       options: {
         Yes: { text: "Ydw" },

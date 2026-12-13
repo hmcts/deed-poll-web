@@ -54,6 +54,19 @@ describe("citizenshipsection page", () => {
     expect(journey(req).citizenship?.provenance).toBe("awaiting-caseworker");
   });
 
+  // Nothing stores an uploaded file yet (docs/plans/20261213-upload-evidence-gate.md), so the copy must not promise a check.
+  it("should not promise that a caseworker will check uploaded evidence, in English or Welsh", async () => {
+    const undetermined = { placeofbirth_select_1: "Ukraine", dateofbirth_date_1: { day: "3", month: "6", year: "1990" } };
+    const english = context(undetermined);
+    const welsh = context(undetermined, { locale: "cy" });
+
+    await GET(english.req, english.res, vi.fn());
+    await GET(welsh.req, welsh.res, vi.fn());
+
+    expect(model(english.render).continueAnyway).not.toMatch(/caseworker|upload/i);
+    expect(model(welsh.render).continueAnyway).not.toMatch(/gweithiwr achos|uwchlwyth/i);
+  });
+
   it("should let an undetermined application continue to the supporting documents", async () => {
     const { req, res, redirect } = context({ journeytype_radios_1: "Adult" });
 
