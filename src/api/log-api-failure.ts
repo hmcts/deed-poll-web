@@ -8,6 +8,11 @@
  * the status. The message only where the adapter wrote it itself (a body that broke the contract names its field paths,
  * never their values; a timeout or a refused connection is fixed text). A message taken from an api refusal's body is
  * never written: a 400's names the fields the citizen answered.
+ *
+ * A 400's field NAMES are written, because they are the only record of why the api refused: on 2026-12-13 a paid
+ * demo application's submit was refused and neither service said which answer. A name is a journey field or a key
+ * this app saved (`ajnewname_text_3`, `answers.x`, `citizenship.section`), never something the citizen typed, and one
+ * that does not look like a key is written as `?` rather than trusted.
  */
 import type { ApiErrorKind, ApiFailure } from "@hmcts/deed-poll-api-client";
 
@@ -17,6 +22,12 @@ const EXPECTED: ReadonlySet<ApiErrorKind> = new Set(["not-found", "conflict", "u
 /** Kinds whose message the adapter composes itself rather than copying from a response body. */
 const OWN_MESSAGE: ReadonlySet<ApiErrorKind> = new Set(["invalid-response", "timeout"]);
 
+/** A key as the api and this app name fields: letters, digits and `_ . -`. Anything else is not written. */
+const FIELD_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/** Enough to name every refusal of one application, and a bound on a line a broken body could otherwise grow. */
+const MAX_FIELDS = 25;
+
 const ID_SEGMENT = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])/gi;
 
 export function logApiFailure({ method, path, error }: ApiFailure): void {
@@ -25,9 +36,19 @@ export function logApiFailure({ method, path, error }: ApiFailure): void {
   const status = error.status === undefined ? "" : ` (${error.status})`;
   // `unavailable` without a status is a connection the adapter could not make, whose message is its own fixed text.
   const ownMessage = OWN_MESSAGE.has(error.kind) || (error.kind === "unavailable" && error.status === undefined);
-  const detail = ownMessage ? `: ${withoutIds(error.message)}` : "";
+  const detail = ownMessage ? `: ${withoutIds(error.message)}` : refusedFields(error.fieldErrors);
 
   console.error(`deed-poll-api ${method} ${withoutIds(path)} failed: ${error.kind}${status}${detail}`);
+}
+
+function refusedFields(fieldErrors: ApiFailure["error"]["fieldErrors"]): string {
+  if (!fieldErrors?.length) return "";
+
+  const names = [...new Set(fieldErrors.map(({ field }) => (FIELD_NAME.test(field) ? field : "?")))];
+  const shown = names.slice(0, MAX_FIELDS);
+  const more = names.length > shown.length ? ` and ${names.length - shown.length} more` : "";
+
+  return `: fields ${shown.join(", ")}${more}`;
 }
 
 /** A draft's id in a URL is an unguessable key to the citizen's answers, so it is not put in a log either. */
