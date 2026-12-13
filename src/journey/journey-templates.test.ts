@@ -32,7 +32,15 @@ const VIEW_PATHS = [
  * Listed here because the distinction is an accessibility rule, not a style: a page asking ONE question
  * must not announce it twice, and a page asking several must not leave the fields headingless.
  */
-const OWN_HEADING = new Set(["ajnewname", "ajoldname", "ajuploadsupporting", "ajuploadsupportinginfo", "citizenshipsection", "cannot-use-this-service"]);
+const OWN_HEADING = new Set([
+  "ajnewname",
+  "ajoldname",
+  "ajuploadsupporting",
+  "ajuploadsupportinginfo",
+  "consentlettertolodgeonbehalfofanadult",
+  "citizenshipsection",
+  "cannot-use-this-service"
+]);
 
 /**
  * Template locals a page's `view` option supplies beyond its fields.
@@ -48,6 +56,21 @@ const EXTRAS: Record<string, Record<string, unknown>> = {
     formats: "Formats",
     namingHeading: "How to name documents",
     naming: "Naming",
+    filesHeading: "Files you have added",
+    files: [],
+    remaining: 7,
+    remainingText: "You can add 7 more files",
+    uploadButton: "Upload file",
+    removeButton: "Remove"
+  },
+  consentlettertolodgeonbehalfofanadult: {
+    intro: "Intro",
+    wholeLetter: "Whole letter",
+    quality: "Quality",
+    naming: "Naming",
+    returning: "Returning",
+    formatsHeading: "Document formats",
+    formats: "Formats",
     filesHeading: "Files you have added",
     files: [],
     remaining: 7,
@@ -100,6 +123,7 @@ describe("journey templates", () => {
     // `OWN_HEADING` below, which claimed a page-title heading the page did not have.
     "ajuploadsupportinginfo",
     "ajuploadsupporting",
+    "consentlettertolodgeonbehalfofanadult",
     "citizenshipsection",
     "cannot-use-this-service"
   ];

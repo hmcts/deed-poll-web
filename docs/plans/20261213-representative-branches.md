@@ -123,11 +123,15 @@ git diff --check
 - [x] `libs/deed-poll-journey/src/journey/uploads.ts`: `text/rtf` (decision 4), with a test in `uploads.test.ts`.
 
 ### Task 2: The consent letter page
-- [ ] `libs/deed-poll-journey/src/journey/pages/consentlettertolodgeonbehalfofanadult.ts` and `.test.ts` (decision 2).
-- [ ] Register it (decision 6); `page-registry.test.ts`.
-- [ ] `src/pages/(journey)/consentlettertolodgeonbehalfofanadult.ts`, `.njk` (modelled on `ajuploadsupporting.njk`),
+- [x] `libs/deed-poll-journey/src/journey/pages/consentlettertolodgeonbehalfofanadult.ts` and `.test.ts` (decision 2).
+- [x] Register it (decision 6); `page-registry.test.ts`.
+- [x] `src/pages/(journey)/consentlettertolodgeonbehalfofanadult.ts`, `.njk` (modelled on `ajuploadsupporting.njk`),
   `.test.ts`: renders the copy, attaches and removes a file, refuses Continue with nothing held, continues to
   `/legalrepresentative` with a file held, and the back link is `/ajyourself`.
+- Done as: the page carries `/ajuploadsupporting`'s label, limits, refusals and "choose your files again" line,
+  and those strings reuse its Welsh. Welsh placeholders (`// TODO(welsh)`, English text) in
+  `src/pages/(journey)/consentlettertolodgeonbehalfofanadult.ts`: `title`, `body.intro`, `body.wholeLetter`,
+  `body.naming`. The page is also added to `src/journey/journey-templates.test.ts` (compiled, h1 as the page title).
 
 ### Task 3: Your details
 - [ ] `libs/deed-poll-journey/src/journey/pages/legalrepresentative.ts` and `.test.ts` (decision 5).
