@@ -174,15 +174,15 @@ describe("settlePaymentReturn", () => {
       expect(outcome).toEqual({ kind: "redirect", path: "/payment-pending" });
     });
 
-    it("should submit a restored draft whose payment succeeded, without reading the payment twice", async () => {
+    it("should not submit a restored draft whose payment succeeded, because the new session cannot show its evidence was stored", async () => {
       givenPayment("success");
       const session = sessionWith(noDraft());
 
       const outcome = await settlePaymentReturn(session, "app-9", CONFIG);
 
-      expect(outcome).toEqual({ kind: "submitted" });
+      expect(outcome).toEqual({ kind: "redirect", path: "/application-not-sent" });
       expect(paymentStatus).toHaveBeenCalledTimes(1);
-      expect(submitApplication).toHaveBeenCalledWith("app-9", TOKEN, CONFIG);
+      expect(submitApplication).not.toHaveBeenCalled();
     });
 
     it("should send a 404 to the start page with nothing set, when the replay is refused too, because the draft is not this citizen's", async () => {
@@ -274,8 +274,9 @@ function sessionWith(state: JourneyState): Session {
   return { deedPollJourney: state, citizenSignIn: { citizen: { accessToken: TOKEN } } } as unknown as Session;
 }
 
+/** `uploads: {}` is what `payForJourney` records before it hands over to payment. */
 function draft(applicationId: string): JourneyState {
-  return { ...emptyJourney(), answers: {}, visited: [], applicationId };
+  return { ...emptyJourney(), answers: {}, visited: [], applicationId, uploads: {} };
 }
 
 function noDraft(): JourneyState {

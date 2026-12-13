@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: not started.
+Status: implemented; `yarn test:e2e` still to be run by hand.
 
 The OWASP assessment of 2026-12-13 (finding D1, agreed by a Copilot review) found that uploaded evidence is accepted
 and then discarded:
@@ -181,6 +181,15 @@ does not type-check, so it does not block the run.
 All Welsh placeholders in this plan (English text in `cy`, marked `// TODO(welsh)`): check-answers
 `blockers["unstored-evidence"]`, `cannotSendHeading`, `cannotSendBody`; `application-not-sent` `title`, `body`,
 `doNotPayAgain`.
+
+Review fixes: a session restored on the return route after signing in again holds no record of its files, so
+`hasUnstoredUpload` alone let it submit. `submitPaidApplication` now also refuses `state.uploads === undefined`;
+`payForJourney` always records the files before handing over to payment. `payForJourney` drops off-route files
+only after the draft has dropped its off-route answers, so a payment that fails to start leaves them in place.
+`cannotSendBody` (identical to the blocker string) and `isEvidenceUnstored` are gone: the "cannot send" section shows
+the blocker text and renders on `evidenceErrors`. The Welsh placeholders are now check-answers
+`blockers["unstored-evidence"]` and `cannotSendHeading`; `application-not-sent` `title`, `body` and `doNotPayAgain`.
+They are also listed in `docs/external-dependencies.md`. Tests 1694 → 1699 (journey lib 318 → 319, web 861 → 865).
 
 For Steve:
 - Run `yarn test:e2e` by hand (with `deed-poll-idam` started). It should show `adult-own-name.spec.ts` stopping at

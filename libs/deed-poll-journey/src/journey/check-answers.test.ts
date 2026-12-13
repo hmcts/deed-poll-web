@@ -183,6 +183,13 @@ describe("onRouteUploads", () => {
 
     expect(onRouteUploads(state)).toEqual({});
   });
+
+  it("should record no files for a journey that holds none", () => {
+    const state = ownNameJourney();
+    delete state.uploads;
+
+    expect(onRouteUploads(state)).toEqual({});
+  });
 });
 
 describe("answerGroups", () => {

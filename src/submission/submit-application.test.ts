@@ -53,6 +53,15 @@ describe("submitPaidApplication", () => {
     expect(getJourney(session).reference).toBeUndefined();
   });
 
+  it("should refuse a session with no record of its files, as one restored after signing in again is", async () => {
+    const { uploads: _, ...restored } = paidDraft();
+
+    const outcome = await submitPaidApplication(sessionWith(restored), CONFIG);
+
+    expect(outcome).toEqual({ status: "unstored-evidence" });
+    expect(submitApplication).not.toHaveBeenCalled();
+  });
+
   it("should submit as before when every held file has been stored", async () => {
     const session = sessionWith({ ...paidDraft(), uploads: { ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "doc-1" }] } });
 
@@ -174,7 +183,10 @@ function sessionWith(state: JourneyState): Session {
   return { deedPollJourney: state, citizenSignIn: { citizen: { accessToken: TOKEN } } } as unknown as Session;
 }
 
-/** Built on `emptyJourney` so the journey id the latch keys on comes from where production gets it. */
+/**
+ * Built on `emptyJourney` so the journey id the latch keys on comes from where production gets it. `uploads: {}` is
+ * what `payForJourney` records for a route holding no files before it hands over to payment.
+ */
 function paidDraft(): JourneyState {
-  return { ...emptyJourney(), answers: {}, visited: [], applicationId: "app-1" };
+  return { ...emptyJourney(), answers: {}, visited: [], applicationId: "app-1", uploads: {} };
 }

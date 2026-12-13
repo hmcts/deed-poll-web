@@ -29,7 +29,9 @@ export async function submitPaidApplication(session: Session, config: ApiConfig 
   // A second check behind check-answers' (`docs/plans/20261213-upload-evidence-gate.md`, decision 3): a payment started
   // before the gate, or a crafted return, must not file evidence nobody holds. Route-blind, because the answers that
   // decide the route are not loaded here; payment drops an abandoned branch's files so that cannot strand a paid draft.
-  if (hasUnstoredUpload(state)) return { status: "unstored-evidence" };
+  // No record of the files at all is a session restored after signing in again, which cannot show they were stored:
+  // `payForJourney` always records them before handing over to payment.
+  if (state.uploads === undefined || hasUnstoredUpload(state)) return { status: "unstored-evidence" };
 
   const accessToken = signedInCitizen(session)?.accessToken;
   if (!accessToken) return { status: "signed-out" };

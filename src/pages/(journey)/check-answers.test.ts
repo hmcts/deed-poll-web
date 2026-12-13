@@ -197,7 +197,6 @@ describe("check-answers page", () => {
 
     expect(model(render)).toMatchObject({
       complete: true,
-      isEvidenceUnstored: true,
       evidenceErrors: [{ text: UNSTORED_MESSAGE, href: "/ajuploadsupporting" }],
       cannotSendHeading: "You cannot send this application online yet",
       sendMessage: "Send us a message"
@@ -209,13 +208,15 @@ describe("check-answers page", () => {
 
     await GET(req, res, vi.fn());
 
-    expect(model(render)).toMatchObject({ isEvidenceUnstored: false, evidenceErrors: [] });
+    expect(model(render)).toMatchObject({ evidenceErrors: [] });
   });
 
   it("should refuse unstored evidence on POST without calling the api, rendering the error with no way to pay", async () => {
     const actual = await vi.importActual<typeof import("../../payment/pay-for-application.js")>("../../payment/pay-for-application.js");
     vi.mocked(payForJourney).mockImplementationOnce(actual.payForJourney);
     const { req, res, render, redirect } = context(withUnstoredEvidence());
+    // Signed in, so it is the gate and not the missing sign-in that stops the calls below.
+    Object.assign(req.session, { citizenSignIn: { citizen: { accessToken: "citizen-access-token" } } });
 
     await POST(req, res, vi.fn());
 
@@ -225,7 +226,7 @@ describe("check-answers page", () => {
     expect(startPayment).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
     expect(model(render).errors).toEqual([{ text: UNSTORED_MESSAGE, href: "/ajuploadsupporting" }]);
-    expect(model(render)).toMatchObject({ isEvidenceUnstored: true });
+    expect(model(render).evidenceErrors).toEqual([{ text: UNSTORED_MESSAGE, href: "/ajuploadsupporting" }]);
   });
 
   it("should end the session rather than show a failure when the API refuses the citizen's token", async () => {
@@ -328,7 +329,7 @@ interface ViewModel {
   errors: { text: string; href: string }[];
   groups: { heading: string | null; rows: SummaryRow[] }[];
   complete: boolean;
-  isEvidenceUnstored: boolean;
+  evidenceErrors: { text: string; href: string }[];
   nextPage: string | null;
   submitButton: string;
 }

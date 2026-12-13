@@ -1,9 +1,10 @@
 /**
  * `/application-not-sent` — the return route refused to submit, because the journey holds uploaded evidence the api
- * has not stored (`docs/plans/20261213-upload-evidence-gate.md`, decision 3).
+ * has not stored, or the session has no record of its files at all (`docs/plans/20261213-upload-evidence-gate.md`,
+ * decision 3).
  *
- * Check your answers stops this before payment, so only a payment started before the gate, or a crafted return,
- * lands here: the citizen may have paid. They are told nothing was sent, not to pay again, and how to reach the
+ * Check your answers stops this before payment, so only a payment started before the gate, a return after signing
+ * in again, or a crafted return lands here: the citizen may have paid. They are told nothing was sent, not to pay again, and how to reach the
  * service. The contact details are `serviceConfig`'s, as the contact page shows them.
  */
 import type { RequestHandler } from "express";

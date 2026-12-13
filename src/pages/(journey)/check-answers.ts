@@ -93,11 +93,9 @@ const en = {
     "unstored-evidence":
       "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply."
   },
-  // Shown in place of Submit while the journey holds evidence the api has not stored
-  // (`docs/plans/20261213-upload-evidence-gate.md`, decision 4). The contact details are `serviceConfig`'s.
+  // Shown in place of Submit, over the `unstored-evidence` blocker, while the journey holds evidence the api has not
+  // stored (`docs/plans/20261213-upload-evidence-gate.md`, decision 4). The contact details are `serviceConfig`'s.
   cannotSendHeading: "You cannot send this application online yet",
-  cannotSendBody:
-    "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply.",
   sendMessage: "Send us a message",
   telephone: "Telephone",
   // Failures are described by KIND, not by repeating what the API said: its messages are for logs and
@@ -172,10 +170,8 @@ const cy: typeof en = {
     "unstored-evidence":
       "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply."
   },
-  // TODO(welsh): `cannotSendHeading` and `cannotSendBody` are English placeholders until translated.
+  // TODO(welsh): `cannotSendHeading` is an English placeholder until translated.
   cannotSendHeading: "You cannot send this application online yet",
-  cannotSendBody:
-    "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply.",
   sendMessage: "Anfonwch neges atom",
   telephone: "Ffôn",
   stale: "Mae'r cais hwn wedi'i newid mewn ffenestr arall ers i chi agor y dudalen hon. Gwiriwch yr atebion isod, yna anfonwch ef eto.",
@@ -274,10 +270,8 @@ function summaryView(state: JourneyState, copy: typeof en): Record<string, unkno
     nextPage: status.nextPage,
     // Not `errors`: this is spread over the view model, and would hide a POST's own error. The template shows it
     // only when there is no other, so a GET says why there is no Submit without the citizen having to press it.
-    isEvidenceUnstored: unstoredPage !== null,
     evidenceErrors: unstoredPage === null ? [] : [{ text: copy.blockers["unstored-evidence"], href: unstoredPage }],
     cannotSendHeading: copy.cannotSendHeading,
-    cannotSendBody: copy.cannotSendBody,
     sendMessage: copy.sendMessage,
     telephone: copy.telephone,
     submitButtonId: SUBMIT_BUTTON_ID,

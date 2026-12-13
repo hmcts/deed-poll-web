@@ -42,9 +42,6 @@ export async function payForJourney(session: Session, config: ApiConfig = apiCon
   const blocker = submissionBlocker(state);
   if (blocker) return { status: "blocked", blocker };
 
-  // The submit path refuses any unstored file it holds, route or not, so an abandoned branch's files go now.
-  state.uploads = onRouteUploads(state);
-
   const accessToken = signedInCitizen(session)?.accessToken;
   if (!accessToken) return { status: "failed", error: { kind: "unauthorized", message: "no signed-in citizen on this session" } };
 
@@ -64,6 +61,10 @@ export async function payForJourney(session: Session, config: ApiConfig = apiCon
   const trimmed = await dropOffRouteAnswers(applicationId, state, onRoute, accessToken, config);
   // A conflict here is the citizen's own concurrent edit, not a payment, so it must not read as anything else.
   if (!trimmed.ok) return failure(trimmed.error.kind === "conflict" ? { kind: "unknown", message: trimmed.error.message } : trimmed.error);
+
+  // The submit path refuses any unstored file it holds, route or not, so an abandoned branch's files go once the
+  // draft has dropped its answers, and not before: a payment that fails to start leaves the session as it was.
+  state.uploads = onRouteUploads(state);
 
   const result = await startPayment(applicationId, accessToken, config);
   if (!result.ok) return failure(result.error);

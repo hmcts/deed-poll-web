@@ -35,9 +35,9 @@
     {{ govukSummaryList({ rows: group.rows }) }}
   {% endfor %}
 
-  {% if complete and isEvidenceUnstored %}
+  {% if evidenceErrors.length %}
     <h2 class="govuk-heading-m">{{ cannotSendHeading }}</h2>
-    <p class="govuk-body">{{ cannotSendBody }}</p>
+    <p class="govuk-body">{{ evidenceErrors[0].text }}</p>
 
     <p class="govuk-body">
       <a href="{{ serviceConfig.contactFormUrl }}" class="govuk-link">{{ sendMessage }}</a>
