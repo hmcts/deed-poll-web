@@ -20,6 +20,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import rateLimit from "express-rate-limit";
 import { assertMirroredCopy, localeCopy } from "../journey/page-copy.js";
+import { recordSecurityEvent } from "./security-event.js";
 
 /**
  * 300 posts per quarter of an hour, per address.
@@ -62,15 +63,15 @@ const cy: typeof en = {
 };
 
 export function rateLimitPosts(limit = POST_LIMIT): RequestHandler {
-  return limiter(limit, (req) => SAFE_METHODS.has(req.method));
+  return limiter(limit, "posts", (req) => SAFE_METHODS.has(req.method));
 }
 
 /** Cap the page views one address can cause, and so the session records it can leave in Redis. */
 export function rateLimitPageViews(limit = GET_LIMIT): RequestHandler {
-  return limiter(limit, (req) => !SAFE_METHODS.has(req.method));
+  return limiter(limit, "page-views", (req) => !SAFE_METHODS.has(req.method));
 }
 
-function limiter(limit: number, skip: (req: Request) => boolean): RequestHandler {
+function limiter(limit: number, counted: "posts" | "page-views", skip: (req: Request) => boolean): RequestHandler {
   assertMirroredCopy("too-many-requests", { en, cy });
 
   return rateLimit({
@@ -90,7 +91,8 @@ function limiter(limit: number, skip: (req: Request) => boolean): RequestHandler
      * replica count. That is the honest trade against putting a Redis round trip in front of every POST,
      * and it is recorded rather than hidden — a service under real abuse needs the shared store.
      */
-    handler: (_req: Request, res: Response, _next: NextFunction) => {
+    handler: (req: Request, res: Response, _next: NextFunction) => {
+      recordSecurityEvent({ name: "rate-limited", reason: counted }, req.route?.path);
       const copy = localeCopy({ en, cy }, res);
       res.status(429).render("too-many-requests", copy);
     }

@@ -180,9 +180,32 @@ unchanged (web 865).
 
 ### Task 2: Security events (D4)
 
-- [ ] Add the one event function and its fixed vocabulary.
-- [ ] Call it on each path in decision 2.
-- [ ] Tests per event, including the no-personal-data assertions.
+- [x] Add the one event function and its fixed vocabulary.
+- [x] Call it on each path in decision 2.
+- [x] Tests per event, including the no-personal-data assertions.
+
+Done as: `src/security/security-event.ts` exports `recordSecurityEvent(event, route)`. The event is a typed union,
+so each name accepts only its own reasons. It writes one JSON `console.info` line (`securityEvent`, `reason`,
+`route`), not `trackEvent`: web's App Insights default client is not reachable from `src/` (and, per Task 1's note,
+not set under its `import *`), and automatic console collection already ships the line. The route is
+`req.route?.path`. Middleware runs before routing, so CSRF, rate-limit and lifetime events log `unrouted`, never the
+raw URL. `submitPaidApplication` takes a session, not a request, so it names its one route
+(`/payment-return/:draftId`) itself, and it emits at the decisive points, so a concurrent reload or an
+already-referenced session logs no second submission. Reasons:
+- sign-in: citizen / no-citizen-role
+- sign-in-refused: cancelled / idam-error / code-exchange-failed / state-mismatch / no-flow / cookies-not-kept
+- sign-out: requested
+- session-timeout: idle-limit / absolute-limit / slow-payer-return / token-refused
+- csrf-refused: missing-token / wrong-token
+- rate-limited: posts / page-views
+- payment-started: handed-over / already-paid (check-answers and `/pay`)
+- submitted: api-accepted
+- submission-refused: unstored-evidence / payment-required / api-refused / api-unavailable / signed-out
+
+Deviation: `endAndLandOnTimedOut` gains a required `reason` argument. Two existing tests (`journey-page.test.ts`,
+`check-answers.test.ts`) asserted the old two-argument call, so they now expect `"token-refused"`. New
+`sign-out.test.ts`, as there was none. None of PR #131's files were touched. Test counts: web 865 → 905; every other
+workspace unchanged (cloud-native-platform 141).
 
 ### Task 3: Failure handling (D5)
 

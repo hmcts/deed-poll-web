@@ -136,6 +136,30 @@ describe("pay", () => {
   });
 });
 
+describe("pay payment-started events", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.mocked(paymentOutcome).mockResolvedValue("not-paid");
+    vi.mocked(openDraft).mockResolvedValue({ ok: true });
+  });
+
+  it.each([
+    ["handed-over", { status: "redirect", nextUrl: NEXT_URL } as const],
+    ["already-paid", { status: "already-paid", applicationId: "app-1" } as const]
+  ])("should log one %s payment start naming the route, and neither the draft, the card page nor the token", async (reason, outcome) => {
+    vi.mocked(payForJourney).mockResolvedValue(outcome);
+    const { req, res } = context(unpaid());
+    Object.assign(req, { route: { path: "/pay" } });
+
+    await POST(req, res, vi.fn());
+
+    expect(vi.mocked(console.info).mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([{ securityEvent: "payment-started", reason, route: "/pay" }]);
+    const logged = JSON.stringify(vi.mocked(console.info).mock.calls);
+    for (const value of ["app-1", "card.test", "RC-1", "citizen-token"]) expect(logged).not.toContain(value);
+  });
+});
+
 function context(state: JourneyState) {
   const render = vi.fn();
   const redirect = vi.fn();

@@ -14,6 +14,7 @@ import { createJourneyPage, renderJourneyPage } from "../../journey/journey-page
 import { payForJourney } from "../../payment/pay-for-application.js";
 import { CONFIRMATION_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "../../payment/payment-paths.js";
 import { resetPaymentChecks } from "../../payment/payment-status.js";
+import { recordSecurityEvent } from "../../security/security-event.js";
 
 const ID = "check-answers";
 
@@ -224,9 +225,11 @@ export const { GET, POST } = createJourneyPage(
         case "redirect":
           // A new attempt gets the holding page's full allowance of checks back.
           resetPaymentChecks(getJourney(req.session));
+          recordSecurityEvent({ name: "payment-started", reason: "handed-over" }, req.route?.path);
           res.redirect(303, outcome.nextUrl);
           return true;
         case "already-paid":
+          recordSecurityEvent({ name: "payment-started", reason: "already-paid" }, req.route?.path);
           res.redirect(303, paymentReturnPath(outcome.applicationId));
           return true;
         case "submitted":
@@ -242,7 +245,7 @@ export const { GET, POST } = createJourneyPage(
 
       // A 401 means the citizen's sign-in is over, which a page-save treats the same way (decision 4 of the save-and-return plan).
       if (outcome.status === "failed" && outcome.error.kind === "unauthorized") {
-        await endAndLandOnTimedOut(req, res);
+        await endAndLandOnTimedOut(req, res, "token-refused");
         return true;
       }
 

@@ -96,7 +96,7 @@ describe("createJourneyPage with a saved application", () => {
 
     await createJourneyPage("journeytype", COPY).GET(req, res, vi.fn());
 
-    expect(endAndLandOnTimedOut).toHaveBeenCalledWith(req, res);
+    expect(endAndLandOnTimedOut).toHaveBeenCalledWith(req, res, "token-refused");
     expect(redirect).not.toHaveBeenCalled();
   });
 

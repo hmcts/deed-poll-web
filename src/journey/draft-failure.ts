@@ -46,7 +46,7 @@ export async function respondToDraftFailure(failure: DraftFailure, req: Request,
 
   switch (failure) {
     case "session-over":
-      await endAndLandOnTimedOut(req, res);
+      await endAndLandOnTimedOut(req, res, "token-refused");
       return;
     case "gone":
       res.render("draft-notice", { title: copy.gone.title, body: copy.gone.body, actionText: copy.gone.action, startAgainPath: START_AGAIN_PATH });

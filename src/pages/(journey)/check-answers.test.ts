@@ -235,7 +235,7 @@ describe("check-answers page", () => {
 
     await POST(req, res, vi.fn());
 
-    expect(endAndLandOnTimedOut).toHaveBeenCalledWith(req, res);
+    expect(endAndLandOnTimedOut).toHaveBeenCalledWith(req, res, "token-refused");
     expect(render).not.toHaveBeenCalled();
   });
 
@@ -293,6 +293,41 @@ describe("check-answers page", () => {
 
     expect(rows(render)).toEqual([]);
     expect(model(render)).toMatchObject({ complete: false, nextPage: "/journeytype" });
+  });
+});
+
+describe("check-answers payment-started events", () => {
+  const PERSONAL = ["applicant@example.com", "01632 960001", "AA1 1AA", "Sample", "app-1", "card.payments.service.gov.uk", "secure/abc", "citizen-token"];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "info").mockImplementation(() => {});
+  });
+
+  it.each([
+    ["handed-over", { status: "redirect", nextUrl: NEXT_URL } as const],
+    ["already-paid", { status: "already-paid", applicationId: "app-1" } as const]
+  ])("should log one %s payment start naming the route, and none of the answers, the draft or the card page", async (reason, outcome) => {
+    vi.mocked(payForJourney).mockResolvedValue(outcome);
+    const { req, res } = context(completeJourney());
+    Object.assign(req, { route: { path: "/check-answers" } });
+
+    await POST(req, res, vi.fn());
+
+    expect(vi.mocked(console.info).mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
+      { securityEvent: "payment-started", reason, route: "/check-answers" }
+    ]);
+    const logged = JSON.stringify(vi.mocked(console.info).mock.calls);
+    for (const value of PERSONAL) expect(logged).not.toContain(value);
+  });
+
+  it("should log no payment start when the payment could not be started", async () => {
+    vi.mocked(payForJourney).mockResolvedValue({ status: "unavailable" });
+    const { req, res } = context(completeJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(console.info).not.toHaveBeenCalled();
   });
 });
 

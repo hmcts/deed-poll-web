@@ -12,8 +12,13 @@ import { ensureJourneyId, getJourney, hasUnstoredUpload } from "@hmcts/deed-poll
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
+import { PAYMENT_RETURN_PATH } from "../payment/payment-paths.js";
 import { type PaymentOutcome, paymentOutcome } from "../payment/payment-status.js";
+import { recordSecurityEvent, type SecurityEvent } from "../security/security-event.js";
 import { awaitSubmission, claimSubmission } from "./submit-once.js";
+
+/** The one route that submits: this takes a session, not a request, so it names the route itself. */
+const SUBMITTING_ROUTE = `${PAYMENT_RETURN_PATH}/:draftId`;
 
 /**
  * Submit the session's draft, or say where the citizen belongs instead.
@@ -31,10 +36,10 @@ export async function submitPaidApplication(session: Session, config: ApiConfig 
   // decide the route are not loaded here; payment drops an abandoned branch's files so that cannot strand a paid draft.
   // No record of the files at all is a session restored after signing in again, which cannot show they were stored:
   // `payForJourney` always records them before handing over to payment.
-  if (state.uploads === undefined || hasUnstoredUpload(state)) return { status: "unstored-evidence" };
+  if (state.uploads === undefined || hasUnstoredUpload(state)) return refused("unstored-evidence", { status: "unstored-evidence" });
 
   const accessToken = signedInCitizen(session)?.accessToken;
-  if (!accessToken) return { status: "signed-out" };
+  if (!accessToken) return refused("signed-out", { status: "signed-out" });
 
   const journeyId = ensureJourneyId(state);
   const decision = claimSubmission(journeyId);
@@ -58,6 +63,7 @@ export async function submitPaidApplication(session: Session, config: ApiConfig 
     if (submitted.ok) {
       state.reference = submitted.data.reference;
       decision.claim.settle({ applicationId, reference: submitted.data.reference });
+      recordSecurityEvent({ name: "submitted", reason: "api-accepted" }, SUBMITTING_ROUTE);
       return { status: "submitted", reference: submitted.data.reference };
     }
 
@@ -65,17 +71,17 @@ export async function submitPaidApplication(session: Session, config: ApiConfig 
       case "payment-required":
         // The body never says why, so ask the payment. A `paid` answer to that, after a 402, is the api
         // disagreeing with itself: wait and ask again rather than submit in a loop.
-        return { status: "payment", outcome: await settledAfterRefusal(session, accessToken, config) };
+        return refused("payment-required", { status: "payment", outcome: await settledAfterRefusal(session, accessToken, config) });
       case "conflict":
       case "validation":
       case "not-found":
         // `PAYMENT_ALREADY_USED`, a second `STALE_REVISION`, 400 or 404: none is reachable through the pages, and
         // the citizen has paid, so they are told not to pay again.
-        return { status: "problem" };
+        return refused("api-refused", { status: "problem" });
       case "unavailable":
-        return { status: "unavailable" };
+        return refused("api-unavailable", { status: "unavailable" });
       case "unauthorized":
-        return { status: "signed-out" };
+        return refused("signed-out", { status: "signed-out" });
       default:
         // A timeout, or an answer this app could not read, may be a submit the api committed. The holding page
         // asks again, and the submit replay reads the reference back.
@@ -85,6 +91,11 @@ export async function submitPaidApplication(session: Session, config: ApiConfig 
     // `fail()` after `settle()` is a no-op, so this releases the latch on every path that did not settle it.
     decision.claim.fail();
   }
+}
+
+function refused(reason: Extract<SecurityEvent, { name: "submission-refused" }>["reason"], outcome: SubmitOutcome): SubmitOutcome {
+  recordSecurityEvent({ name: "submission-refused", reason }, SUBMITTING_ROUTE);
+  return outcome;
 }
 
 /** A `STALE_REVISION` is a page save that landed between the read and the submit: submit once more. */
