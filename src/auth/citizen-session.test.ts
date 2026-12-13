@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { endSession, signedInCitizen, signIn, startAfresh, startFlow, takeFlow, touchLastSeen } from "./citizen-session.js";
 
 const FLOW = { codeVerifier: "v", state: "s", returnTo: "/journeytype" };
+const SIGNED_IN = { uid: "uid-1", accessToken: "a", expiresAt: 2_000, authenticatedAt: 1_000, lastSeenAt: 1_000 };
 const CITIZEN = { uid: "uid-1", roles: ["citizen"], accessToken: "a", idToken: "i", expiresAt: 2_000 };
 
 afterEach(() => {
@@ -79,8 +80,6 @@ describe("signIn", () => {
 });
 
 describe("startAfresh", () => {
-  const SIGNED_IN = { uid: "uid-1", accessToken: "a", expiresAt: 2_000, authenticatedAt: 1_000, lastSeenAt: 1_000 };
-
   it("should start a new session holding only the citizen's sign-in", async () => {
     const req = fakeRequest({
       citizenSignIn: { citizen: SIGNED_IN, flow: { state: "s" } },
@@ -96,20 +95,37 @@ describe("startAfresh", () => {
     expect(req.saved).toBe(true);
   });
 
-  it("should still leave only the sign-in, and resolve, when the session cannot be regenerated", async () => {
+  it("should clear the old record to the sign-in, and resolve, when the store cannot destroy it", async () => {
     const logger = { error: vi.fn() };
-    const req = fakeRequest(
-      { citizenSignIn: { citizen: SIGNED_IN }, deedPollJourney: { answers: {}, applicationId: "d-1" }, eligibility: { nationality: "British citizen" } },
-      new Error("store down")
-    );
+    const store = new MemoryStore();
+    store.destroy = (_sid, callback) => callback?.(new Error("store down"));
+    const { app, oldCookie } = await signedInApp(store, (req) => startAfresh(req, logger));
 
-    await expect(startAfresh(req, logger)).resolves.toBeUndefined();
+    const restarted = await request(app).post("/start-again").set("Cookie", oldCookie);
 
-    expect(req.session).not.toHaveProperty("deedPollJourney");
-    expect(req.session).not.toHaveProperty("eligibility");
-    expect(signedInCitizen(req.session)).toEqual(SIGNED_IN);
-    expect(req.saved).toBe(true);
+    expect(restarted.status).toBe(200);
+    const records = Object.values(await allRecords(store));
+    expect(records).toHaveLength(2);
+    for (const record of records) {
+      expect(record).toMatchObject({ citizenSignIn: { citizen: SIGNED_IN } });
+      expect(record).not.toHaveProperty("deedPollJourney");
+      expect(record).not.toHaveProperty("eligibility");
+    }
     expect(logger.error).toHaveBeenCalledWith("Could not regenerate the session on starting again");
+  });
+
+  it("should still resolve, and log, when the new session cannot be saved", async () => {
+    const logger = { error: vi.fn() };
+    const store = new MemoryStore();
+    const { app, oldCookie } = await signedInApp(store, (req) => {
+      store.set = (_sid, _session, callback) => callback?.(new Error("store down"));
+      return startAfresh(req, logger);
+    });
+
+    const restarted = await request(app).post("/start-again").set("Cookie", oldCookie);
+
+    expect(restarted.status).toBe(200);
+    expect(logger.error).toHaveBeenCalledWith("Could not save the session on starting again");
   });
 
   it("should give the browser a new session id and remove the old id's record", async () => {
@@ -185,6 +201,26 @@ function fakeRequest(contents: Record<string, unknown>, regenerateError?: Error)
   };
   req.session = withMethods(contents);
   return req;
+}
+
+/** An app whose `/sign-in` leaves a signed-in session holding a draft and its hand-over marker. */
+async function signedInApp(store: MemoryStore, onStartAgain: (req: Request) => Promise<void>) {
+  const app = express();
+  app.use(session({ store, secret: "test", resave: false, saveUninitialized: false, name: "sid" }));
+  app.get("/sign-in", (req, res) => {
+    Object.assign(req.session, {
+      citizenSignIn: { citizen: SIGNED_IN },
+      deedPollJourney: { answers: {}, visited: [], applicationId: "d-1", paymentHandedOver: { applicationId: "d-1", at: 1 } },
+      eligibility: { nationality: "British citizen" }
+    });
+    res.end();
+  });
+  app.post("/start-again", async (req, res) => {
+    await onStartAgain(req);
+    res.end();
+  });
+  const signedIn = await request(app).get("/sign-in");
+  return { app, oldCookie: cookieOf(signedIn.headers["set-cookie"]) };
 }
 
 function cookieOf(header: string | string[] | undefined): string {

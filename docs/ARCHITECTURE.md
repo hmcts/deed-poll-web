@@ -220,7 +220,9 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   `src/auth/`); every journey and payment page is behind an allowlist gate (`src/auth/require-citizen.ts`).
   The session ends after 24 idle minutes, 8 hours or the token's expiry, decided from its own timestamps
   (`src/auth/session-lifetime.ts`), and ending it here ends it at IDAM (ADR-0012). The store is
-  deed-poll-admin's guarded one, so a request in flight cannot write a session back after it ended. The
+  deed-poll-admin's guarded one, so a request in flight cannot write a session back after it ended. The one
+  exception to ending at IDAM, a citizen returning late from GOV.UK Pay, applies only to the draft that was handed
+  over: every change of the draft id goes through `setApplicationId`, which drops the hand-over marker. The
   deployed cookie is `__Host-connect.sid`. Drafts are owned by the IDAM `uid`, which the api takes from the
   bearer and this repo never sends. Application ids from the API must
   be unguessable — the contract says so — because `GET /citizen/applications/{id}` returns personal data.

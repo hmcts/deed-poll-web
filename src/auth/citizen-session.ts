@@ -77,22 +77,25 @@ export function signIn(req: Request, citizen: SignedInCitizen): Promise<void> {
  * `docs/plans/20261213-start-again-stale-session.md`). Regenerating destroys the old record, and the guarded store
  * refuses to recreate a record that is gone. Nothing else is carried, not even the eligibility answer, as before.
  *
- * Never rejects: the citizen asked to start again and an error page is not starting again. A failed regeneration
- * still leaves a session holding only the sign-in, which is what the clear used to do.
+ * Never rejects: the citizen asked to start again and an error page is not starting again. express-session's
+ * `regenerate` generates the new session even when destroying the old record fails, so on that error the old record is
+ * still in the store with the abandoned draft: it is cleared to the sign-in and saved under its own id, which is what
+ * the clear used to do, before the new session is saved.
  */
 export function startAfresh(req: Request, logger: Pick<Console, "error"> = console): Promise<void> {
   const citizen = signedInCitizen(req.session);
+  const previous = req.session;
 
   return new Promise((resolve) => {
-    req.session.regenerate((error) => {
-      if (error) logger.error("Could not regenerate the session on starting again");
-      clearJourney(req.session);
-      clearEligibility(req.session);
-      if (citizen) (req.session as CitizenSession)[SESSION_KEY] = { citizen };
-      req.session.save((saveError) => {
-        if (saveError) logger.error("Could not save the session on starting again");
-        resolve();
-      });
+    req.session.regenerate(async (error) => {
+      if (error) {
+        logger.error("Could not regenerate the session on starting again");
+        leaveOnlySignIn(previous, citizen);
+        await saveSession(previous, logger);
+      }
+      leaveOnlySignIn(req.session, citizen);
+      await saveSession(req.session, logger);
+      resolve();
     });
   });
 }
@@ -113,6 +116,22 @@ export function endSession(req: Request): Promise<string | undefined> {
 
   return new Promise((resolve, reject) => {
     req.session.destroy((error) => (error ? reject(error) : resolve(idToken)));
+  });
+}
+
+function leaveOnlySignIn(session: Session, citizen: SessionCitizen | undefined): void {
+  clearJourney(session);
+  clearEligibility(session);
+  if (citizen) (session as CitizenSession)[SESSION_KEY] = { citizen };
+  else delete (session as CitizenSession)[SESSION_KEY];
+}
+
+function saveSession(session: Session, logger: Pick<Console, "error">): Promise<void> {
+  return new Promise((resolve) => {
+    session.save((error) => {
+      if (error) logger.error("Could not save the session on starting again");
+      resolve();
+    });
   });
 }
 
