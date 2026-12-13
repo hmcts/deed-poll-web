@@ -62,12 +62,12 @@ export async function payForJourney(session: Session, config: ApiConfig = apiCon
   // A conflict here is the citizen's own concurrent edit, not a payment, so it must not read as anything else.
   if (!trimmed.ok) return failure(trimmed.error.kind === "conflict" ? { kind: "unknown", message: trimmed.error.message } : trimmed.error);
 
-  // The submit path refuses any unstored file it holds, route or not, so an abandoned branch's files go once the
-  // draft has dropped its answers, and not before: a payment that fails to start leaves the session as it was.
-  state.uploads = onRouteUploads(state);
-
   const result = await startPayment(applicationId, accessToken, config);
   if (!result.ok) return failure(result.error);
+
+  // The submit path refuses any unstored file it holds, route or not, so an abandoned branch's files go once the api
+  // has started (or already taken) the payment, and not before: a payment that fails to start leaves them in place.
+  state.uploads = onRouteUploads(state);
 
   const { nextUrl } = result.data;
   // No `nextUrl` is a payment that has already succeeded: the return route reads it again and submits.

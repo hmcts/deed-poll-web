@@ -177,13 +177,15 @@ describe("payForJourney", () => {
   });
 
   it("should keep an abandoned branch's files when the payment does not start", async () => {
+    vi.mocked(startPayment).mockResolvedValue({ ok: false, error: { kind: "unavailable", status: 503, message: "pay is down" } });
     const abandoned = { consentlettertolodgeonbehalfofanadult_multiupload_1: [{ id: "2", name: "letter.pdf", mimeType: "application/pdf", size: 1 }] };
     const state = { ...completeJourney(), applicationId: "app-1" };
     state.uploads = { ...state.uploads, ...abandoned };
-    const session = { deedPollJourney: state } as unknown as Session;
 
-    await payForJourney(session, CONFIG);
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
 
+    expect(outcome).toEqual({ status: "unavailable" });
+    expect(startPayment).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
     expect(state.uploads).toMatchObject(abandoned);
   });
 
