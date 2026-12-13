@@ -124,11 +124,24 @@ Tests: web 847 -> 855, deed-poll-journey 305 -> 309; other workspaces unchanged.
 
 ### Task 2: The race and the timeout, end to end
 
-- [ ] Add the race test from the acceptance criteria against the real `GuardedSessionStore`, running in `yarn test`
+- [x] Add the race test from the acceptance criteria against the real `GuardedSessionStore`, running in `yarn test`
   without a real Redis.
-- [ ] Add the idle-return test: after start-again and the delayed write, an idle request to `/payment-return/<old id>`
+- [x] Add the idle-return test: after start-again and the delayed write, an idle request to `/payment-return/<old id>`
   takes the timed-out path that ends the IDAM session.
-- [ ] Add the old-cookie test: treated as signed out.
+- [x] Add the old-cookie test: treated as signed out.
+
+Done as: `src/pages/(journey)/start-again.session-race.test.ts`, in `yarn test` with no Redis. It mounts the real
+`express-session` (with `sessionSettings`), the real `GuardedSessionStore` over an in-process double of the six scripts
+it sends, `sessionWriteRefusals`, `sessionLifetime` and `requireCitizen`, in `app.ts`'s order, plus the real start-again
+`POST` with `deleteDraft` mocked. A gated `/slow` request reads the session, start-again completes, then `/slow`
+changes the session and is saved: afterwards the old key is gone and no record holds the old draft id or
+`paymentHandedOver`, and the new record holds only the sign-in. The old cookie is redirected to `/login` and not
+served. An idle navigation to `/payment-return/<old id>` on the new cookie goes to IDAM's end-session URL and
+destroys the record. A control test shows the same idle return on the session that handed the draft over still takes
+the slow-payer path, so the test can tell the two apart. I checked it by mutation: with start-again put back to
+clear-and-save on the same session, the three race tests fail. Stand-ins: `/payment-return/:id` is a stub,
+since `sessionLifetime` decides before the real route runs, and IDAM's `endSessionUrl` and settings are mocked.
+Tests: web 855 -> 859; other workspaces unchanged.
 
 ### Task 3: Docs and the final gate
 
