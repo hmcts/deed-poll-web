@@ -8,9 +8,16 @@
  * shared or library machine was unusable for the next person. It is also what the 403 page's "Start again"
  * has always claimed to offer.
  *
- * A POST, not a link. It destroys the session, and a GET that changes what the service holds can be fired
+ * A POST, not a link. It discards the session, and a GET that changes what the service holds can be fired
  * by an `<img src>` on any other site — which would discard a stranger's part-finished application. The
  * CSRF token makes it the applicant's own decision.
+ *
+ * Neither branch keeps the old session record. A visitor who is not signed in has it destroyed. A signed-in
+ * citizen stays signed in, but on a new session id carrying only the sign-in: clearing the journey on the
+ * same record let a slower request write the abandoned draft id and its payment hand-over marker back,
+ * which reopened the slow-payer exception to the idle timeout (OWASP finding D2, plan
+ * `docs/plans/20261213-start-again-stale-session.md`). A delayed write to the old id is refused by the store,
+ * and the old cookie then reads as signed out.
  *
  * No template: it always redirects.
  */

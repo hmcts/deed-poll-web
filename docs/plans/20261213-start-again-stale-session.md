@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: not started.
+Status: done (2026-12-13).
 
 The OWASP assessment of 2026-12-13 (finding D2, confirmed by a Copilot review that reproduced it in memory) found a
 session-lifecycle gap. A signed-in citizen's `POST /start-again` deletes the draft and clears the journey, but keeps
@@ -145,7 +145,16 @@ Tests: web 855 -> 859; other workspaces unchanged.
 
 ### Task 3: Docs and the final gate
 
-- [ ] Update the comment block at the top of `start-again.ts`, and any `CLAUDE.md` or docs line that describes
+- [x] Update the comment block at the top of `start-again.ts`, and any `CLAUDE.md` or docs line that describes
   start-again as keeping the session.
-- [ ] Final gate: run the full validation commands. Write a "Done as" note per task, giving test counts before and
+- [x] Final gate: run the full validation commands. Write a "Done as" note per task, giving test counts before and
   after and any deviation.
+
+Done as: the header of `start-again.ts` now says neither branch keeps the old session record, and why the signed-in
+branch moves to a new id (finding D2). `docs/ARCHITECTURE.md`, "State", says the same in one sentence with a link here.
+No `CLAUDE.md` or `.claude/rules` line described start-again's session handling. `docs/plans/20261201-citizen-sign-in.md`
+still says start-again "clears only the journey"; it is left as the record of that plan, and is still true of what the
+citizen sees (signed in, journey cleared). Final gate: install, lint, build, `yarn test` and `git diff --check` pass.
+Test counts after all three tasks: web 847 -> 859, deed-poll-journey 305 -> 309, deed-poll-api-client 163,
+express-govuk-starter 134, cloud-native-platform 128, simple-router 43, express-session-postgres 40,
+express-session-redis 7. This task added no tests (comment and docs only).

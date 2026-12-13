@@ -140,7 +140,8 @@ sent with the S2S token and the citizen's own bearer. Authenticating this app **
 Answers live in the citizen's draft at `deed-poll-api` (`src/journey/draft-session.ts`): the first valid page creates it,
 each later page merges into it with the revision it read, and a draft is kept for the period a Delivery Manager sets (30
 days to start). Failures are shown as copy (`src/journey/draft-failure.ts`); only a 401 ends the session. Start again
-deletes the draft. The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
+deletes the draft and, for a signed-in citizen, moves them to a new session id carrying only the sign-in, so a delayed
+write cannot put the abandoned draft back (plan [`plans/20261213-start-again-stale-session.md`](plans/20261213-start-again-stale-session.md)). The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
 `SESSION_SECRET`, ending after 24 idle minutes, 8 hours or the access token's expiry (see "Security posture" below). Consequences worth stating:
 
 - **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks.
