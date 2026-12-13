@@ -1,0 +1,8 @@
+{# More than one question on the page, so the page title is the h1 and each field keeps its own label. #}
+{% extends "journey-question.njk" %}
+
+{% block page_heading %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ intro }}</p>
+{% endblock %}

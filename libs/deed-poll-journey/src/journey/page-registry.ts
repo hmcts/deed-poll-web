@@ -35,6 +35,7 @@ import { consentlettertolodgeonbehalfofanadult } from "./pages/consentlettertolo
 import { contacttelephonenumber } from "./pages/contacttelephonenumber.js";
 import { dateofbirth } from "./pages/dateofbirth.js";
 import { journeytype } from "./pages/journeytype.js";
+import { legalrepresentative } from "./pages/legalrepresentative.js";
 import { naturalisation } from "./pages/naturalisation.js";
 import { parentstatusatbirth } from "./pages/parentstatusatbirth.js";
 import { placeofbirth } from "./pages/placeofbirth.js";
@@ -44,6 +45,7 @@ const DEFINITIONS: readonly PageDefinition[] = [
   journeytype,
   ajyourself,
   consentlettertolodgeonbehalfofanadult,
+  legalrepresentative,
   ajnewname,
   ajoldname,
   applicantsaddress,

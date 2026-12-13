@@ -134,12 +134,21 @@ git diff --check
   `body.naming`. The page is also added to `src/journey/journey-templates.test.ts` (compiled, h1 as the page title).
 
 ### Task 3: Your details
-- [ ] `libs/deed-poll-journey/src/journey/pages/legalrepresentative.ts` and `.test.ts` (decision 5).
-- [ ] Register it (decision 6); `page-registry.test.ts`.
-- [ ] `src/pages/(journey)/legalrepresentative.ts`, `.njk`, `.test.ts`: renders "Your details"; refuses each field
+- [x] `libs/deed-poll-journey/src/journey/pages/legalrepresentative.ts` and `.test.ts` (decision 5).
+- [x] Register it (decision 6); `page-registry.test.ts`.
+- [x] `src/pages/(journey)/legalrepresentative.ts`, `.njk`, `.test.ts`: renders "Your details"; refuses each field
   empty, an email over 256 characters or malformed, an address missing a part or with a bad UK postcode; continues to
   `/ajnewname`; the back link is `/ajyourself` on the legal-rep trail and `/consentlettertolodgeonbehalfofanadult` on
   the on-behalf trail; `/ajnewname`'s back link is `/legalrepresentative` on both.
+- Done as: the page also carries the captured intro line ("Enter your details as the legal representative or person
+  completing this form…"), which the spec table omits; it is passed to the template through `view`. Strings shared
+  with `/submittersemailaddress` (the "Email address" label, format and length errors) and `/applicantsaddress` (part
+  labels, missing-part, part-length and postcode errors) carry their Welsh. Welsh placeholders (`// TODO(welsh)`,
+  English text) in `src/pages/(journey)/legalrepresentative.ts`: `title`, `intro`, `legalrepresentative_text_1`
+  `label`, `errorMessage`, `errors.tooLong`; `legalrepresentative_email_1` `hint`, `errorMessage`;
+  `legalrepresentative_address_1` `legend`, `errorMessage`. The page is added to `src/journey/journey-templates.test.ts`
+  (compiled, h1 as the page title). The address legend keeps the shared `--l` legend size under the page h1, as the
+  template gives every address field.
 
 ### Task 4: Summary and payment start
 - [ ] `src/pages/(journey)/check-answers.ts`: the labels and section (decision 7), `en` and `cy`.

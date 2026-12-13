@@ -20,9 +20,9 @@ describe("pageForId", () => {
     expect(new Set(PAGES.map((page) => page.path)).size).toBe(PAGES.length);
   });
 
-  it("should hold the on-behalf consent letter page between /ajyourself and /ajnewname, in spec order", () => {
+  it("should hold the consent letter and your details pages between /ajyourself and /ajnewname, in spec order", () => {
     const ids = PAGES.map((page) => page.id);
 
-    expect(ids.slice(0, 4)).toEqual(["journeytype", "ajyourself", "consentlettertolodgeonbehalfofanadult", "ajnewname"]);
+    expect(ids.slice(0, 5)).toEqual(["journeytype", "ajyourself", "consentlettertolodgeonbehalfofanadult", "legalrepresentative", "ajnewname"]);
   });
 });

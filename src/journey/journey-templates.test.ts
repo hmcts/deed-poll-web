@@ -34,6 +34,7 @@ const VIEW_PATHS = [
  */
 const OWN_HEADING = new Set([
   "ajnewname",
+  "legalrepresentative",
   "ajoldname",
   "ajuploadsupporting",
   "ajuploadsupportinginfo",
@@ -63,6 +64,7 @@ const EXTRAS: Record<string, Record<string, unknown>> = {
     uploadButton: "Upload file",
     removeButton: "Remove"
   },
+  legalrepresentative: { intro: "Intro" },
   consentlettertolodgeonbehalfofanadult: {
     intro: "Intro",
     wholeLetter: "Whole letter",
@@ -105,6 +107,7 @@ describe("journey templates", () => {
   const ids = [
     "journeytype",
     "ajyourself",
+    "legalrepresentative",
     "ajnewname",
     "ajoldname",
     "applicantsaddress",
