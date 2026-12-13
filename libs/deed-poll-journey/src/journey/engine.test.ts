@@ -122,6 +122,24 @@ describe("submitPage", () => {
     expect(getJourney(session).answers).toEqual({ ajnewname_text_1: "Ada", ajnewname_text_3: "Lovelace" });
   });
 
+  it("should never store a posted value for an upload field when a crafted POST supplies one", () => {
+    const session = fakeSession();
+    const state = getJourney(session);
+    state.uploads = { evidence_multiupload_1: [{ id: "1", name: "letter.pdf", mimeType: "application/pdf", size: 10 }] };
+    const uploadPage = withDerivedFields({
+      id: "evidence",
+      path: "/evidence",
+      backLink: "/ajyourself",
+      next: () => "/ajnewname",
+      fields: [{ name: "evidence_multiupload_1", type: "multiupload", required: true }]
+    } satisfies PageDefinition);
+
+    const result = submitPage(uploadPage, session, { answers: { evidence_multiupload_1: "not a file" } });
+
+    expect(result).toEqual({ valid: true, next: "/ajnewname" });
+    expect(state.answers).toEqual({});
+  });
+
   it("should delete an optional answer the applicant has withdrawn", () => {
     const session = fakeSession();
     submitPage(newNamePage, session, { answers: { ajnewname_text_1: "Ada", ajnewname_text_2: "Byron", ajnewname_text_3: "Lovelace" } });

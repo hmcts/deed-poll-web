@@ -38,7 +38,9 @@ export function getPageData(page: PageDefinition, session: Session): PageViewMod
  */
 export function submitPage(page: PageDefinition, session: Session, body: Record<string, unknown> | undefined): SubmitResult {
   const state = getJourney(session);
-  const names = fieldNames(page);
+  // An upload field's answer is the files held in `state.uploads`, never a posted value: read it from the body
+  // and a crafted POST stores arbitrary text under it, which the draft save then sends to deed-poll-api.
+  const names = page.fields.filter((field) => field.type !== "multiupload").map((field) => field.name);
   // Narrowed before anything reads it, so the value that is validated is the value that is stored.
   const posted = listCheckboxes(page, narrowComposites(page, readPostedAnswers(body, names)));
 
