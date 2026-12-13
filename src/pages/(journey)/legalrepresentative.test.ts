@@ -9,8 +9,18 @@ const COMPLETE = {
   legalrepresentative_email_1: "rep@example.com",
   legalrepresentative_address_1: ADDRESS
 };
-const LEGAL_REP_TRAIL = ["/journeytype", "/ajyourself"];
-const ON_BEHALF_TRAIL = ["/journeytype", "/ajyourself", "/consentlettertolodgeonbehalfofanadult"];
+// Each trail carries its branch's `/ajyourself` answer: back links follow the route the answers take.
+const LEGAL_REP_TRAIL = {
+  visited: ["/journeytype", "/ajyourself"],
+  answers: { journeytype_radios_1: "Adult", ajyourself_radios_1: "No, I am a legal representative changing a client's name" }
+};
+const ON_BEHALF_TRAIL = {
+  visited: ["/journeytype", "/ajyourself", "/consentlettertolodgeonbehalfofanadult"],
+  answers: {
+    journeytype_radios_1: "Adult",
+    ajyourself_radios_1: "No, I am completing this form on behalf of someone else, who is unable to complete the form"
+  }
+};
 
 describe("legalrepresentative page", () => {
   it("should render 'Your details' as the heading, with the captured intro and a label on each field", async () => {
@@ -128,7 +138,7 @@ describe("legalrepresentative page", () => {
   });
 
   it("should back-link to /ajyourself on the legal-rep trail", async () => {
-    const { req, res, render } = context({ visited: LEGAL_REP_TRAIL });
+    const { req, res, render } = context(LEGAL_REP_TRAIL);
 
     await GET(req, res, vi.fn());
 
@@ -136,7 +146,7 @@ describe("legalrepresentative page", () => {
   });
 
   it("should back-link to the consent letter on the on-behalf trail", async () => {
-    const { req, res, render } = context({ visited: ON_BEHALF_TRAIL });
+    const { req, res, render } = context(ON_BEHALF_TRAIL);
 
     await GET(req, res, vi.fn());
 
@@ -145,7 +155,7 @@ describe("legalrepresentative page", () => {
 
   it("should give /ajnewname a back link to this page on both branches", async () => {
     for (const trail of [LEGAL_REP_TRAIL, ON_BEHALF_TRAIL]) {
-      const { req, res, render } = context({ visited: [...trail, "/legalrepresentative"] });
+      const { req, res, render } = context({ ...trail, visited: [...trail.visited, "/legalrepresentative"] });
 
       await getNewName(req, res, vi.fn());
 
@@ -154,10 +164,10 @@ describe("legalrepresentative page", () => {
   });
 });
 
-function context(journey: { visited?: string[] } = {}, locals: Record<string, unknown> = {}) {
+function context(journey: { visited?: string[]; answers?: Record<string, string> } = {}, locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
-  const session = journey.visited ? { deedPollJourney: { answers: {}, visited: [...journey.visited] } } : {};
+  const session = journey.visited ? { deedPollJourney: { answers: { ...journey.answers }, visited: [...journey.visited] } } : {};
   const req = { session, body: {}, query: {} } as unknown as Request;
   const res = { render, redirect, locals } as unknown as Response;
   return { req, res, render, redirect };
