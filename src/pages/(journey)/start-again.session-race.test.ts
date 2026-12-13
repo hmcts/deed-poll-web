@@ -3,7 +3,7 @@
  * (plan `docs/plans/20261213-start-again-stale-session.md`, OWASP finding D2).
  *
  * `guarded-session-store.test.ts` needs a real Redis and skips without one; this must run in `yarn test` everywhere,
- * so the store talks to an in-process double that implements only the six scripts it sends. The double restates the
+ * so the store talks to an in-process double that implements only the seven scripts it sends. The double restates the
  * Lua's outcomes, not Redis's atomicity: what is under test is the session lifecycle above the store.
  */
 import { randomUUID } from "node:crypto";
@@ -80,6 +80,32 @@ describe("start-again and a request still holding the old session", () => {
     expect(record?.citizenSignIn?.citizen?.uid).toBe("citizen-1");
     expect(record?.deedPollJourney).toBeUndefined();
     expect(record?.eligibility).toBeUndefined();
+  });
+
+  it("should refuse a delayed save of the old session even when the store cannot destroy its record", async () => {
+    const app = testApp();
+    const oldCookie = await signInWithHandedOverDraft(app);
+    const oldSid = sidOf(oldCookie);
+    const slow = request(app)
+      .get("/slow")
+      .set("Cookie", oldCookie)
+      .then((response) => response);
+    await gate.reached;
+    // Both regenerate's destroy and start-again's second try fail, so the old record is kept, emptied.
+    redis.failDeletes(2);
+
+    const started = await request(app).post("/start-again").set("Cookie", oldCookie);
+    gate.release();
+    await slow;
+
+    expect(started.status).toBe(303);
+    expect(sidOf(sessionCookie(started.headers["set-cookie"]))).not.toBe(oldSid);
+    expect(redis.has(oldSid)).toBe(true);
+    expect(redis.session(oldSid)?.citizenSignIn).toBeUndefined();
+    const afterwards = await request(app).get(paymentReturnPath(OLD_DRAFT)).set("Cookie", oldCookie).set("sec-fetch-mode", "navigate");
+    expect(afterwards.status).toBe(302);
+    expect(afterwards.headers.location).toBe(`/login?returnTo=${encodeURIComponent(paymentReturnPath(OLD_DRAFT))}`);
+    expect(redis.allBodies().some((body) => body.includes(OLD_DRAFT) || body.includes("paymentHandedOver"))).toBe(false);
   });
 
   it("should treat the old cookie as signed out afterwards, never as either citizen", async () => {
@@ -205,6 +231,7 @@ function slowRequestGate(): SlowRequestGate {
  */
 function fakeSessionRedis(): FakeSessionRedis {
   const records = new Map<string, { inc: string; rev: number; sess: string }>();
+  let deletesToFail = 0;
 
   const client: SessionRedis = {
     async eval(script, { keys, arguments: args }) {
@@ -215,13 +242,25 @@ function fakeSessionRedis(): FakeSessionRedis {
         records.set(key, { inc: args[0] as string, rev: 1, sess: args[1] as string });
         return 1;
       }
+      if (script.includes("'inc', ARGV[2]")) {
+        if (!current) return -1;
+        if (current.inc !== args[0]) return -2;
+        records.set(key, { inc: args[1] as string, rev: current.rev + 1, sess: args[2] as string });
+        return current.rev + 1;
+      }
       if (script.includes("HINCRBY")) {
         if (!current) return -1;
         if (current.inc !== args[0]) return -2;
         records.set(key, { ...current, rev: current.rev + 1, sess: args[2] as string });
         return current.rev + 1;
       }
-      if (script.includes("'DEL'")) return records.delete(key) ? 1 : 0;
+      if (script.includes("'DEL'")) {
+        if (deletesToFail > 0) {
+          deletesToFail -= 1;
+          throw new Error("store blip");
+        }
+        return records.delete(key) ? 1 : 0;
+      }
       if (script.includes("if not inc then return -1")) {
         if (!current) return -1;
         return current.inc === args[0] ? 1 : -2;
@@ -234,6 +273,9 @@ function fakeSessionRedis(): FakeSessionRedis {
 
   return {
     ...client,
+    failDeletes: (count) => {
+      deletesToFail = count;
+    },
     has: (sid) => records.has(PREFIX + sid),
     session: (sid) => {
       const record = records.get(PREFIX + sid);
@@ -257,6 +299,7 @@ interface StoredSession {
 }
 
 interface FakeSessionRedis extends SessionRedis {
+  failDeletes(count: number): void;
   has(sid: string): boolean;
   session(sid: string): StoredSession | undefined;
   allBodies(): string[];

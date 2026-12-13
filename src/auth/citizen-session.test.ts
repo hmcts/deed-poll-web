@@ -95,7 +95,31 @@ describe("startAfresh", () => {
     expect(req.saved).toBe(true);
   });
 
-  it("should clear the old record to the sign-in, and resolve, when the store cannot destroy it", async () => {
+  it("should destroy the old record on a second try when the first destroy fails", async () => {
+    const logger = { error: vi.fn() };
+    const store = new MemoryStore();
+    const destroy = store.destroy.bind(store);
+    let attempts = 0;
+    store.destroy = (sid, callback) => {
+      attempts += 1;
+      if (attempts === 1) return callback?.(new Error("store blip"));
+      destroy(sid, callback);
+    };
+    const { app, oldCookie } = await signedInApp(store, (req) => startAfresh(req, logger));
+
+    const restarted = await request(app).post("/start-again").set("Cookie", oldCookie);
+
+    expect(restarted.status).toBe(200);
+    expect(attempts).toBe(2);
+    const records = Object.values(await allRecords(store));
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ citizenSignIn: { citizen: SIGNED_IN } });
+    expect(records[0]).not.toHaveProperty("deedPollJourney");
+    expect(logger.error).toHaveBeenCalledWith("Could not regenerate the session on starting again");
+    expect(logger.error).not.toHaveBeenCalledWith("Could not destroy the old session on starting again");
+  });
+
+  it("should empty the old record, sign-in included, and resolve, when the store cannot destroy it", async () => {
     const logger = { error: vi.fn() };
     const store = new MemoryStore();
     store.destroy = (_sid, callback) => callback?.(new Error("store down"));
@@ -106,12 +130,15 @@ describe("startAfresh", () => {
     expect(restarted.status).toBe(200);
     const records = Object.values(await allRecords(store));
     expect(records).toHaveLength(2);
+    expect(records.filter((record) => Object.hasOwn(record as object, "citizenSignIn"))).toEqual([
+      expect.objectContaining({ citizenSignIn: { citizen: SIGNED_IN } })
+    ]);
     for (const record of records) {
-      expect(record).toMatchObject({ citizenSignIn: { citizen: SIGNED_IN } });
       expect(record).not.toHaveProperty("deedPollJourney");
       expect(record).not.toHaveProperty("eligibility");
     }
     expect(logger.error).toHaveBeenCalledWith("Could not regenerate the session on starting again");
+    expect(logger.error).toHaveBeenCalledWith("Could not destroy the old session on starting again");
   });
 
   it("should still resolve, and log, when the new session cannot be saved", async () => {
