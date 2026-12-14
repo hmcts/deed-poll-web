@@ -437,20 +437,20 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@biomejs/biome@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/biome@npm:2.6.10"
+"@biomejs/biome@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/biome@npm:2.6.11"
   dependencies:
-    "@biomejs/cli-android-arm64": "npm:2.6.10"
-    "@biomejs/cli-android-x64": "npm:2.6.10"
-    "@biomejs/cli-darwin-arm64": "npm:2.6.10"
-    "@biomejs/cli-darwin-x64": "npm:2.6.10"
-    "@biomejs/cli-linux-arm64": "npm:2.6.10"
-    "@biomejs/cli-linux-arm64-musl": "npm:2.6.10"
-    "@biomejs/cli-linux-x64": "npm:2.6.10"
-    "@biomejs/cli-linux-x64-musl": "npm:2.6.10"
-    "@biomejs/cli-win32-arm64": "npm:2.6.10"
-    "@biomejs/cli-win32-x64": "npm:2.6.10"
+    "@biomejs/cli-android-arm64": "npm:2.6.11"
+    "@biomejs/cli-android-x64": "npm:2.6.11"
+    "@biomejs/cli-darwin-arm64": "npm:2.6.11"
+    "@biomejs/cli-darwin-x64": "npm:2.6.11"
+    "@biomejs/cli-linux-arm64": "npm:2.6.11"
+    "@biomejs/cli-linux-arm64-musl": "npm:2.6.11"
+    "@biomejs/cli-linux-x64": "npm:2.6.11"
+    "@biomejs/cli-linux-x64-musl": "npm:2.6.11"
+    "@biomejs/cli-win32-arm64": "npm:2.6.11"
+    "@biomejs/cli-win32-x64": "npm:2.6.11"
   dependenciesMeta:
     "@biomejs/cli-android-arm64":
       optional: true
@@ -474,76 +474,76 @@ __metadata:
       optional: true
   bin:
     biome: bin/biome
-  checksum: 10c0/6094875df6d15893c6acab6d0c271e483400c85a8756a17712221f213d864a9c7e5b7024930d686e4ff2773bb011dfdde892d770aaabbbf548a937abc8798fcc
+  checksum: 10c0/46388f83afe07d91bfd4e5c83e21bc3c44bc2294d3e09b5b83d67877ed4a2f7ebb67220c8bacb17f56ec2dabdb1bd2baf5a141040b306dcc14486c6921d41168
   languageName: node
   linkType: hard
 
-"@biomejs/cli-android-arm64@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/cli-android-arm64@npm:2.6.10"
+"@biomejs/cli-android-arm64@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/cli-android-arm64@npm:2.6.11"
   conditions: os=android & cpu=arm64
   languageName: node
   linkType: hard
 
-"@biomejs/cli-android-x64@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/cli-android-x64@npm:2.6.10"
+"@biomejs/cli-android-x64@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/cli-android-x64@npm:2.6.11"
   conditions: os=android & cpu=x64
   languageName: node
   linkType: hard
 
-"@biomejs/cli-darwin-arm64@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/cli-darwin-arm64@npm:2.6.10"
+"@biomejs/cli-darwin-arm64@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/cli-darwin-arm64@npm:2.6.11"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@biomejs/cli-darwin-x64@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/cli-darwin-x64@npm:2.6.10"
+"@biomejs/cli-darwin-x64@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/cli-darwin-x64@npm:2.6.11"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@biomejs/cli-linux-arm64-musl@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/cli-linux-arm64-musl@npm:2.6.10"
+"@biomejs/cli-linux-arm64-musl@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/cli-linux-arm64-musl@npm:2.6.11"
   conditions: os=linux & cpu=arm64 & libc=musl
   languageName: node
   linkType: hard
 
-"@biomejs/cli-linux-arm64@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/cli-linux-arm64@npm:2.6.10"
+"@biomejs/cli-linux-arm64@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/cli-linux-arm64@npm:2.6.11"
   conditions: os=linux & cpu=arm64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@biomejs/cli-linux-x64-musl@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/cli-linux-x64-musl@npm:2.6.10"
+"@biomejs/cli-linux-x64-musl@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/cli-linux-x64-musl@npm:2.6.11"
   conditions: os=linux & cpu=x64 & libc=musl
   languageName: node
   linkType: hard
 
-"@biomejs/cli-linux-x64@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/cli-linux-x64@npm:2.6.10"
+"@biomejs/cli-linux-x64@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/cli-linux-x64@npm:2.6.11"
   conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@biomejs/cli-win32-arm64@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/cli-win32-arm64@npm:2.6.10"
+"@biomejs/cli-win32-arm64@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/cli-win32-arm64@npm:2.6.11"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@biomejs/cli-win32-x64@npm:2.6.10":
-  version: 2.6.10
-  resolution: "@biomejs/cli-win32-x64@npm:2.6.10"
+"@biomejs/cli-win32-x64@npm:2.6.11":
+  version: 2.6.11
+  resolution: "@biomejs/cli-win32-x64@npm:2.6.11"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -876,7 +876,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@hmcts/deed-poll-api-client@workspace:libs/deed-poll-api-client"
   dependencies:
-    "@types/node": "npm:24.19.4"
+    "@types/node": "npm:24.19.5"
     tsx: "npm:4.23.15"
     typescript: "npm:6.0.3"
     yaml: "npm:2.9.1"
@@ -2504,12 +2504,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:24.19.4":
-  version: 24.19.4
-  resolution: "@types/node@npm:24.19.4"
+"@types/node@npm:24.19.5":
+  version: 24.19.5
+  resolution: "@types/node@npm:24.19.5"
   dependencies:
     undici-types: "npm:>=7.24.0 <7.24.7"
-  checksum: 10c0/3fce002ce5d6baa78be1b03f24ef676a12d14ef22a600ad07e78308d10ae62fb10d8ac18a67bcdcdd631a6f1de2129cb9e0c1d2badab85e36fc075d319191d99
+  checksum: 10c0/3f58465bcb7d413f0d1677a1d32b42a786e4649d02f0aeea185ba99b7cdfa881c1f491121ed05c57df1372249a26428a55d0f647fe60d6faacb394b659ce969a
   languageName: node
   linkType: hard
 
@@ -3347,7 +3347,7 @@ __metadata:
   resolution: "deed-poll-web@workspace:."
   dependencies:
     "@axe-core/playwright": "npm:4.14.1"
-    "@biomejs/biome": "npm:2.6.10"
+    "@biomejs/biome": "npm:2.6.11"
     "@hmcts-cft/cloud-native-platform": "workspace:*"
     "@hmcts-cft/express-govuk-starter": "workspace:*"
     "@hmcts-cft/express-session-redis": "workspace:*"
@@ -3362,7 +3362,7 @@ __metadata:
     "@types/govuk-frontend": "npm:5.12.0"
     "@types/js-yaml": "npm:4.0.9"
     "@types/multer": "npm:2.3.0"
-    "@types/node": "npm:24.19.4"
+    "@types/node": "npm:24.19.5"
     "@types/nunjucks": "npm:3.2.6"
     "@types/supertest": "npm:7.2.1"
     "@vitest/coverage-v8": "npm:4.1.12"
