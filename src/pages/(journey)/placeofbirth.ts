@@ -35,4 +35,30 @@ const cy = {
   }
 };
 
-export const { GET, POST } = createJourneyPage("placeofbirth", { en, cy });
+// On the minor route the question is about the minor, not the person answering (spec defect D6), worded as
+// `.business_context/MoJ_forms/minor-journey-nationality-redesign.md` §4.1 proposes. Laid over the copy above when the
+// journey type is Minor; option values are untouched.
+const minorEn = {
+  title: "Which country was the minor born in?",
+  fields: {
+    placeofbirth_select_1: {
+      label: "Which country was the minor born in?",
+      hint: "If the country's name has changed since the minor was born, choose the name it has now.",
+      errorMessage: "Select the country the minor was born in"
+    }
+  }
+};
+
+// TODO(welsh): English placeholders awaiting translation.
+const minorCy = {
+  title: "Which country was the minor born in?",
+  fields: {
+    placeofbirth_select_1: {
+      label: "Which country was the minor born in?",
+      hint: "If the country's name has changed since the minor was born, choose the name it has now.",
+      errorMessage: "Select the country the minor was born in"
+    }
+  }
+};
+
+export const { GET, POST } = createJourneyPage("placeofbirth", { en, cy }, { minorCopy: { en: minorEn, cy: minorCy } });

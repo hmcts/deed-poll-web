@@ -31,15 +31,68 @@ export function assertMirroredCopy(id: string, copy: LocalisedCopy<unknown>): vo
   }
 }
 
+/**
+ * Throw unless every path `override` names is a path `base` has.
+ *
+ * A minor copy override is a partial of the page's own copy, so the mirror check alone would accept a
+ * misspelt field name and the minor would silently read the adult wording. Called at module load, so
+ * the typo fails on boot. A plain object recurses; anything else (a string, a function, an array) is a
+ * leaf that replaces the base's whole.
+ */
+export function assertOverridesBase(id: string, base: unknown, override: unknown): void {
+  const unknownPaths = overridePaths(base, override);
+  if (unknownPaths.length) {
+    throw new Error(`Page "${id}" minor copy overrides paths its copy does not have: ${unknownPaths.join(", ")}.`);
+  }
+}
+
+/** `base` with `override` laid over it: plain objects merge per key, every other value replaces. */
+export function withOverride<T>(base: T, override: CopyOverride<T>): T {
+  if (!isPlainObject(base) || !isPlainObject(override)) return override as T;
+
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(override)) {
+    if (value !== undefined) merged[key] = withOverride(base[key], value as CopyOverride<unknown>);
+  }
+  return merged as T;
+}
+
 /** The copy object for this request's language. `res.locals.locale` is set by the starter's i18n. */
 export function localeCopy<C>(copy: LocalisedCopy<C>, res: Response): C {
   return res.locals.locale === "cy" ? copy.cy : copy.en;
+}
+
+function overridePaths(base: unknown, override: unknown, prefix = ""): string[] {
+  if (!isPlainObject(override)) return [];
+  if (!isPlainObject(base)) return [prefix];
+
+  return Object.entries(override).flatMap(([key, child]) => {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (!(key in base)) return [path];
+    return overridePaths(base[key], child, path);
+  });
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function copyPaths(value: unknown, prefix = ""): string[] {
   if (value === null || typeof value !== "object") return [prefix];
   return Object.entries(value).flatMap(([key, child]) => copyPaths(child, prefix ? `${prefix}.${key}` : key));
 }
+
+/**
+ * A deep partial of a copy object. Functions and arrays replace whole: a sentence-builder or a list of
+ * paragraphs is one piece of copy, and merging a list by index would leave the adult's last line behind.
+ */
+export type CopyOverride<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly unknown[]
+    ? T
+    : T extends object
+      ? { [K in keyof T]?: CopyOverride<T[K]> }
+      : T;
 
 /** A page's copy in both languages. Identical in structure, by `assertMirroredCopy`. */
 export interface LocalisedCopy<C> {

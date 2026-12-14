@@ -3,9 +3,9 @@ import { createJourneyPage } from "../../journey/journey-page.js";
 // Not a captured page. Reached only by an applicant the date and place of birth already make a
 // section 1(1) candidate, so it is never asked of someone it cannot help.
 //
-// Framed around the applicant's own birth, which is what the adult path is about. The minor path needs
+// Framed around the applicant's own birth, which is what the adult path is about. The minor path asks
 // the same question framed around the minor's birth — a question the answering parent can actually
-// remember (MIN-8) — and that fork is plan 02's.
+// remember (MIN-8) — through the minor copy below.
 const en = {
   title: "When you were born, was either of your parents a British citizen, or settled in the UK or in the country where you were born?",
   fields: {
@@ -40,4 +40,29 @@ const cy = {
   }
 };
 
-export const { GET, POST } = createJourneyPage("parentstatusatbirth", { en, cy });
+// On the minor route the question is about the minor, not the person answering (spec defect D6), worded as
+// `.business_context/MoJ_forms/minor-journey-nationality-redesign.md` §4.1 proposes. Laid over the copy above when the
+// journey type is Minor; option values are untouched.
+// The hint names no one's birth, so it stays as it is.
+const minorEn = {
+  title: "When the minor was born, was either of their parents a British citizen, or settled in the UK or in the country where the minor was born?",
+  fields: {
+    parentstatusatbirth_radios_1: {
+      legend: "When the minor was born, was either of their parents a British citizen, or settled in the UK or in the country where the minor was born?",
+      errorMessage: "Select whether either of the minor's parents was a British citizen or settled"
+    }
+  }
+};
+
+// TODO(welsh): English placeholders awaiting translation.
+const minorCy = {
+  title: "When the minor was born, was either of their parents a British citizen, or settled in the UK or in the country where the minor was born?",
+  fields: {
+    parentstatusatbirth_radios_1: {
+      legend: "When the minor was born, was either of their parents a British citizen, or settled in the UK or in the country where the minor was born?",
+      errorMessage: "Select whether either of the minor's parents was a British citizen or settled"
+    }
+  }
+};
+
+export const { GET, POST } = createJourneyPage("parentstatusatbirth", { en, cy }, { minorCopy: { en: minorEn, cy: minorCy } });

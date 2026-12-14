@@ -10,6 +10,7 @@ import {
   submissionBlocker,
   unstoredEvidencePage
 } from "./check-answers.js";
+import { pageForPath } from "./page-registry.js";
 
 /**
  * Copy stands in for a page file's `en` object. Deliberately terse: what is under test is which rows
@@ -190,6 +191,70 @@ describe("the minor's consent letter", () => {
     delete state.uploads?.[MINOR_CONSENT_FIELD];
 
     expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/minorsconsentletter" });
+  });
+});
+
+describe("the minor through the citizenship chain", () => {
+  const CHAIN_END = "/onbehalfofminordeclaration";
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("should go from /ajnationality through /parentstatusatbirth to the minor's declaration for a minor born in England in 2015", () => {
+    const state = minorChainJourney({ placeofbirth_select_1: "England", parentstatusatbirth_radios_1: "Yes" });
+
+    expect(chainFrom(state)).toEqual(["/ajnationality", "/naturalisation", "/placeofbirth", "/parentstatusatbirth", "/citizenshipsection", CHAIN_END]);
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: CHAIN_END });
+  });
+
+  it("should ask the parent's status of a minor born in Gibraltar, a territory, after 2002", () => {
+    const state = minorChainJourney({ placeofbirth_select_1: "Gibraltar", parentstatusatbirth_radios_1: "No" });
+
+    expect(chainFrom(state)).toEqual(["/ajnationality", "/naturalisation", "/placeofbirth", "/parentstatusatbirth", "/citizenshipsection", CHAIN_END]);
+  });
+
+  it("should reach /cannot-use-this-service for a minor born outside every recognised category", () => {
+    const state = minorChainJourney({ placeofbirth_select_1: "France" });
+
+    expect(chainFrom(state)).toEqual(["/ajnationality", "/naturalisation", "/placeofbirth", "/cannot-use-this-service", "/citizenshipsection", CHAIN_END]);
+  });
+
+  it("should go straight to the section for a minor holding a naturalisation certificate", () => {
+    const state = minorChainJourney({ naturalisation_radios_1: "Yes" });
+
+    expect(chainFrom(state)).toEqual(["/ajnationality", "/naturalisation", "/citizenshipsection", CHAIN_END]);
+  });
+
+  it("should go to /cannot-use-this-service from /ajnationality when the minor's nationality is none of these", () => {
+    const state = minorChainJourney({ ajnationality_radios_1: "None of these" });
+
+    expect(chainFrom(state)).toEqual(["/ajnationality", "/cannot-use-this-service", "/citizenshipsection", CHAIN_END]);
+  });
+
+  it("should never ask a minor /dateofbirth or /britishcitizen on any of those routes", () => {
+    const states = [
+      minorChainJourney({ placeofbirth_select_1: "England", parentstatusatbirth_radios_1: "Yes" }),
+      minorChainJourney({ placeofbirth_select_1: "Jamaica", parentstatusatbirth_radios_1: "Yes" }),
+      minorChainJourney({ placeofbirth_select_1: "France" })
+    ];
+
+    for (const state of states) {
+      expect(chainFrom(state)).not.toContain("/dateofbirth");
+      expect(chainFrom(state)).not.toContain("/britishcitizen");
+    }
+  });
+
+  it("should still ask an adult /dateofbirth after /placeofbirth", () => {
+    const state = ownNameJourney();
+    state.answers = { ...state.answers, naturalisation_radios_1: "No", placeofbirth_select_1: "England" };
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/dateofbirth" });
   });
 });
 
@@ -483,6 +548,27 @@ describe("the legal-representative and on-behalf branches", () => {
     expect(submissionBlocker(onBehalfJourney())).toBeNull();
   });
 });
+
+/** The pages from `/ajnationality` on, by following each page's `next` until a page the registry does not hold yet. */
+function chainFrom(state: JourneyState): string[] {
+  const paths: string[] = [];
+  let path: string | undefined = "/ajnationality";
+  while (path) {
+    paths.push(path);
+    path = pageForPath(path)?.next(state.answers);
+  }
+  return paths;
+}
+
+/** An under-16 minor (born 1 June 2015) with the citizenship chain answered as `answers` says, otherwise British and not naturalised. */
+function minorChainJourney(answers: JourneyState["answers"]): JourneyState {
+  const state = minorJourney("2015");
+  return {
+    ...state,
+    answers: { ...state.answers, naturalisation_radios_1: "No", ...answers },
+    uploads: {}
+  };
+}
 
 /** The pages the summary links back to, in order: one per page on the route that recorded something. */
 function routePages(state: JourneyState): string[] {

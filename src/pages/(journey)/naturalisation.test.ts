@@ -70,6 +70,34 @@ describe("naturalisation page", () => {
   });
 });
 
+describe("naturalisation page on a minor's journey", () => {
+  it("should ask whether the minor has a certificate and name no applicant when the journey is a minor's", async () => {
+    const { req, res, render } = minorContext();
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).title).toBe("Does the minor have a certificate of naturalisation or registration?");
+    expect(renderedText(render)).toContain("confirming the minor became a British citizen");
+    expect(renderedText(render)).not.toMatch(/applicant|you were born|your nationality/i);
+  });
+
+  it("should refuse an empty answer with the minor's error when the journey is a minor's", async () => {
+    const { req, res, render } = minorContext();
+
+    await POST(req, res, vi.fn());
+
+    expect(model(render).errors[0].text).toBe("Select whether the minor has a certificate of naturalisation or registration");
+  });
+
+  it("should keep the adult copy when the journey is an adult's", async () => {
+    const { req, res, render } = minorContext({ journeytype_radios_1: "Adult" });
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).title).toBe(LEGEND);
+  });
+});
+
 function context(locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
@@ -81,6 +109,24 @@ function context(locals: Record<string, unknown> = {}) {
 /** The view model handed to Nunjucks by the most recent render. */
 function model(render: ReturnType<typeof vi.fn>): ViewModel {
   return render.mock.calls.at(-1)?.[1] as ViewModel;
+}
+
+/** A request on a minor's journey, with `answers` beside the journey type. */
+function minorContext(answers: Record<string, unknown> = {}, locals: Record<string, unknown> = {}) {
+  const render = vi.fn();
+  const redirect = vi.fn();
+  const req = {
+    session: { deedPollJourney: { answers: { journeytype_radios_1: "Minor", ...answers }, visited: [] } },
+    body: {},
+    query: {}
+  } as unknown as Request;
+  const res = { render, redirect, locals } as unknown as Response;
+  return { req, res, render, redirect };
+}
+
+/** Everything the most recent render handed the template, as text, to search for wording that names the wrong person. */
+function renderedText(render: ReturnType<typeof vi.fn>): string {
+  return JSON.stringify(render.mock.calls.at(-1)?.[1]);
 }
 
 interface ViewModel {

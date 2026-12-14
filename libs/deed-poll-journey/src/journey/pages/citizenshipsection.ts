@@ -15,8 +15,8 @@ import type { PageDefinition } from "../page-definition.js";
 export const citizenshipsection: PageDefinition = {
   id: "citizenshipsection",
   path: "/citizenshipsection",
-  // Reached from four different pages depending on which limb applied, so the visited trail resolves
-  // the real back link; this is only the fallback for a deep link.
+  // Reached from several pages depending on which limb applied, and on the minor route from `/placeofbirth` itself, so
+  // the route walk resolves the real back link; this is only the fallback for a deep link.
   backLink: "/dateofbirth",
   fields: [],
   next: (answers: Answers) => (isMinorJourney(answers) ? "/onbehalfofminordeclaration" : "/ajuploadsupportinginfo")

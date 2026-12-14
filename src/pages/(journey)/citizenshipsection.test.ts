@@ -86,6 +86,49 @@ describe("citizenshipsection page", () => {
   });
 });
 
+describe("citizenshipsection page on a minor's journey", () => {
+  const MINOR_BORN_IN_ENGLAND_2015 = {
+    minorsdateofbirthandstatus_date_1: { day: "1", month: "6", year: "2015" },
+    ajnationality_radios_1: "British citizen",
+    naturalisation_radios_1: "No",
+    placeofbirth_select_1: "England",
+    parentstatusatbirth_radios_1: "Yes"
+  };
+
+  it("should derive Section 1 (1) from the minor's date of birth and explain it about the minor", async () => {
+    const { req, res, render } = minorContext(MINOR_BORN_IN_ENGLAND_2015);
+
+    await GET(req, res, vi.fn());
+
+    const view = model(render);
+    expect(view.title).toBe("The minor's citizenship under the British Nationality Act 1981");
+    expect(view.summary).toBe("Based on your answers, the application will record Section 1 (1) of the British Nationality Act 1981.");
+    expect(view.basis).toEqual([
+      "The minor was born in England.",
+      "The minor's date of birth is 1 June 2015.",
+      "When the minor was born, either of their parents was a British citizen or settled."
+    ]);
+    expect(renderedText(render)).not.toMatch(/applicant|you were born|your nationality/i);
+  });
+
+  it("should record the minor's section on POST and continue to the minor's declaration", async () => {
+    const { req, res, redirect } = minorContext(MINOR_BORN_IN_ENGLAND_2015);
+
+    await POST(req, res, vi.fn());
+
+    expect(journey(req).citizenship).toEqual({ section: "Section 1 (1)", provenance: "derived" });
+    expect(redirect).toHaveBeenCalledWith("/onbehalfofminordeclaration");
+  });
+
+  it("should say no section applies to the minor when none could be worked out", async () => {
+    const { req, res, render } = minorContext({ ...MINOR_BORN_IN_ENGLAND_2015, placeofbirth_select_1: "France", parentstatusatbirth_radios_1: undefined });
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).summary).toBe("Based on your answers, we could not work out which section of the British Nationality Act 1981 applies to the minor.");
+  });
+});
+
 function context(answers: Record<string, unknown> = {}, locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
@@ -101,6 +144,24 @@ function model(render: ReturnType<typeof vi.fn>): ViewModel {
 
 function journey(req: Request): { citizenship?: { section: string | null; provenance: string } } {
   return (req.session as unknown as Record<string, never>).deedPollJourney;
+}
+
+/** A request on a minor's journey, with `answers` beside the journey type. */
+function minorContext(answers: Record<string, unknown> = {}, locals: Record<string, unknown> = {}) {
+  const render = vi.fn();
+  const redirect = vi.fn();
+  const req = {
+    session: { deedPollJourney: { answers: { journeytype_radios_1: "Minor", ...answers }, visited: [] } },
+    body: {},
+    query: {}
+  } as unknown as Request;
+  const res = { render, redirect, locals } as unknown as Response;
+  return { req, res, render, redirect };
+}
+
+/** Everything the most recent render handed the template, as text, to search for wording that names the wrong person. */
+function renderedText(render: ReturnType<typeof vi.fn>): string {
+  return JSON.stringify(render.mock.calls.at(-1)?.[1]);
 }
 
 interface ViewModel {

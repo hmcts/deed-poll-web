@@ -432,15 +432,15 @@ other refusals and the format heading carry that page's Welsh). Test counts: dee
 2283 → 2331.
 
 ### Task 5: The minor through the citizenship chain, with minor copy
-- [ ] `page-copy.ts`: `CopyOverride<T>`, `withOverride`, `assertOverridesBase` (decision 3). `journey-page.ts`:
+- [x] `page-copy.ts`: `CopyOverride<T>`, `withOverride`, `assertOverridesBase` (decision 3). `journey-page.ts`:
   `JourneyPageOptions.minorCopy`, the load-time checks, `copyFor`, and the GET/POST resolving copy after `openDraft`.
   Tests in `journey-page.test.ts` and a new `page-copy.test.ts`: a Minor journey renders the override and an Adult one
   the base; the override reaches `view` and `post`; a `minorCopy.cy` that does not mirror its `en` throws at
   `createJourneyPage`; an override path absent from the base throws; option values are unchanged by an override; the
   failed-`openDraft` POST path still renders with the base copy.
-- [ ] `placeofbirth.ts` `next` (decision 6). Back links need no change (`parentstatusatbirth`, `cannot-use-this-service`
+- [x] `placeofbirth.ts` `next` (decision 6). Back links need no change (`parentstatusatbirth`, `cannot-use-this-service`
   and `citizenshipsection` resolve by route); update their fallback comments.
-- [ ] Minor overrides (all `cy` English placeholders, `// TODO(welsh)`), wording from `minor-journey-nationality-redesign.md` §4.1:
+- [x] Minor overrides (all `cy` English placeholders, `// TODO(welsh)`), wording from `minor-journey-nationality-redesign.md` §4.1:
   - `ajnationality.ts`: title/legend "What is the minor's nationality?", error "Select the minor's nationality".
   - `naturalisation.ts`: "Does the minor have a certificate of naturalisation or registration?", hint "This is a
     document issued by the Home Office confirming the minor became a British citizen. You will need to upload a copy of
@@ -456,12 +456,28 @@ other refusals and the format heading carry that page's Welsh). Test counts: dee
     on your answers, the application will record …"; `undetermined` "… applies to the minor."; every `basis` sentence
     in the third person ("The minor has a certificate…", "The minor was born in …", "The minor's date of birth is …",
     "When the minor was born, either of their parents was…", "We need the minor's date of birth…", …).
-- [ ] Tests: the lib's route for a Minor journey born in England in 2015 goes `/ajnationality` → `/naturalisation` →
+- [x] Tests: the lib's route for a Minor journey born in England in 2015 goes `/ajnationality` → `/naturalisation` →
   `/placeofbirth` → `/parentstatusatbirth` → `/citizenshipsection` → `/onbehalfofminordeclaration` and never
   `/dateofbirth` or `/britishcitizen` (also for a Gibraltar birth, an "elsewhere" birth reaching
   `/cannot-use-this-service`, a "Yes" naturalisation and "None of these"); the adult route is unchanged; each route page
   test renders its minor copy on a Minor journey and contains no "applicant"/"you were born" text there (D6, MIN-1,
   MIN-8); `citizenshipsection` derives Section 1 (1) from the minor's date and records it on POST.
+
+Done as: as planned, with these choices. `minorCopy` is typed `LocalisedCopy<CopyOverride<NoInfer<C>>>`: without
+`NoInfer` TypeScript inferred the page's copy type from the partial override and lost the base's keys. `withOverride`
+treats arrays and functions as leaves, so `/cannot-use-this-service`'s `body` is replaced whole (its first line is
+restated in the override, with the page's own Welsh); `assertOverridesBase` reports every unknown path and a nested
+object laid over a leaf. The POST resolves the base copy only on the failed-`openDraft` path; `showWithMessage` now takes
+the localised copy it renders with. `/parentstatusatbirth`'s hint names no one's birth, so it has no override; the
+citizenship page's `continueAnyway`, `detailsSummary`, `detailsIntro` and `months` address the person answering and are
+not overridden. The lib's chain tests walk each page's `next` from `/ajnationality` (the route still ends unregistered at
+`/onbehalfofminordeclaration` until Task 6), over England, Gibraltar, Jamaica, France, a "Yes" naturalisation and "None
+of these". `// TODO(welsh)` placeholders added (all English): the minor copy on `/ajnationality` (title, legend,
+errorMessage), `/naturalisation` (title, legend, hint, errorMessage), `/placeofbirth` (title, label, hint,
+errorMessage), `/parentstatusatbirth` (title, legend, errorMessage), `/cannot-use-this-service` (`body[1]`) and
+`/citizenshipsection` (title, determined, undetermined, the thirteen `basis` sentences). Test counts: deed-poll-journey
+436 → 445 (seven chain tests in `check-answers.test.ts`, two in `placeofbirth.test.ts`), web 1267 → 1304 (new
+`page-copy.test.ts` 9, nine in `journey-page.test.ts`, 19 across the six route tests); 2331 → 2377.
 
 ### Task 6: The minor's declaration and supporting documents
 - [ ] `pages/onbehalfofminordeclaration.ts` (decision 11), exported `ONBEHALFOFMINOR_DECLARATION` from the lib index;

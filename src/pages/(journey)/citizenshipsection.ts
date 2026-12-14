@@ -58,10 +58,58 @@ const cy: typeof en = {
   }
 };
 
+// On the minor route the section is the minor's, not the person answering's (spec defect D6), worded as
+// `.business_context/MoJ_forms/minor-journey-nationality-redesign.md` §4.1 proposes. "You told us" and "Your application
+// can still continue" address the person answering, so they stay. Every sentence is replaced, since every one names its
+// subject.
+const minorEn = {
+  title: "The minor's citizenship under the British Nationality Act 1981",
+  determined: (section: string) => `Based on your answers, the application will record ${section} of the British Nationality Act 1981.`,
+  undetermined: "Based on your answers, we could not work out which section of the British Nationality Act 1981 applies to the minor.",
+  basis: {
+    naturalisation: () => "The minor has a certificate of naturalisation or registration.",
+    "place-of-birth": (place: string) => `The minor was born in ${place}.`,
+    "date-of-birth": (date: string) => `The minor's date of birth is ${date}.`,
+    "parent-was-british": () => "When the minor was born, either of their parents was a British citizen or settled.",
+    "parent-was-not-british": () => "When the minor was born, neither of their parents was a British citizen or settled.",
+    "is-british-citizen": () => "The minor is a British citizen.",
+    "is-not-british-citizen": () => "The minor is not a British citizen.",
+    "born-in-territory": (place: string) => `The minor was born in ${place}, which is a British overseas territory.`,
+    "born-in-commonwealth": (place: string) => `The minor was born in ${place}, which is a Commonwealth country.`,
+    "no-date-of-birth": () => "We need the minor's date of birth to work out which section applies.",
+    "parent-status-unknown": () => "You do not know whether either of the minor's parents was a British citizen or settled when the minor was born.",
+    "british-citizen-unknown": () => "You do not know whether the minor is a British citizen.",
+    "born-elsewhere": (place: string) => `The minor was born in ${place}, which is not the UK, a British overseas territory or a Commonwealth country.`
+  }
+};
+
+// TODO(welsh): English placeholders awaiting translation.
+const minorCy: typeof minorEn = {
+  title: "The minor's citizenship under the British Nationality Act 1981",
+  determined: (section: string) => `Based on your answers, the application will record ${section} of the British Nationality Act 1981.`,
+  undetermined: "Based on your answers, we could not work out which section of the British Nationality Act 1981 applies to the minor.",
+  basis: {
+    naturalisation: () => "The minor has a certificate of naturalisation or registration.",
+    "place-of-birth": (place: string) => `The minor was born in ${place}.`,
+    "date-of-birth": (date: string) => `The minor's date of birth is ${date}.`,
+    "parent-was-british": () => "When the minor was born, either of their parents was a British citizen or settled.",
+    "parent-was-not-british": () => "When the minor was born, neither of their parents was a British citizen or settled.",
+    "is-british-citizen": () => "The minor is a British citizen.",
+    "is-not-british-citizen": () => "The minor is not a British citizen.",
+    "born-in-territory": (place: string) => `The minor was born in ${place}, which is a British overseas territory.`,
+    "born-in-commonwealth": (place: string) => `The minor was born in ${place}, which is a Commonwealth country.`,
+    "no-date-of-birth": () => "We need the minor's date of birth to work out which section applies.",
+    "parent-status-unknown": () => "You do not know whether either of the minor's parents was a British citizen or settled when the minor was born.",
+    "british-citizen-unknown": () => "You do not know whether the minor is a British citizen.",
+    "born-elsewhere": (place: string) => `The minor was born in ${place}, which is not the UK, a British overseas territory or a Commonwealth country.`
+  }
+};
+
 export const { GET, POST } = createJourneyPage(
   "citizenshipsection",
   { en, cy },
   {
+    minorCopy: { en: minorEn, cy: minorCy },
     // The record is part of the draft, which each request reads afresh, so a record set while the page was SHOWN would be
     // gone by the time Continue is posted. Recording it here, before the page's save, is what puts it in the draft.
     post: async ({ req }) => {

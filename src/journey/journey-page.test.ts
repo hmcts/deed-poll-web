@@ -430,6 +430,119 @@ describe("createJourneyPage", () => {
   });
 });
 
+describe("createJourneyPage with a minor copy override", () => {
+  const BASE = {
+    en: {
+      title: "Applicant's nationality",
+      fields: { ajnationality_radios_1: { legend: "Applicant's nationality", options: { "British citizen": { text: "British citizen" } } } }
+    },
+    cy: {
+      title: "Cenedligrwydd y ceisydd",
+      fields: { ajnationality_radios_1: { legend: "Cenedligrwydd y ceisydd", options: { "British citizen": { text: "Dinesydd Prydeinig" } } } }
+    }
+  };
+  const MINOR = {
+    en: {
+      title: "What is the minor's nationality?",
+      fields: { ajnationality_radios_1: { legend: "What is the minor's nationality?", options: { "British citizen": { text: "A British citizen" } } } }
+    },
+    cy: {
+      title: "Minor cy title",
+      fields: { ajnationality_radios_1: { legend: "Minor cy legend", options: { "British citizen": { text: "Minor cy option" } } } }
+    }
+  };
+
+  beforeEach(() => {
+    vi.mocked(openDraft).mockResolvedValue({ ok: true });
+    vi.mocked(saveDraftPage).mockResolvedValue({ ok: true });
+  });
+
+  it("should render the minor copy when the journey is a minor's", async () => {
+    const { req, res, render } = context();
+    req.session = sessionWith("Minor");
+
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR }).GET(req, res, vi.fn());
+
+    expect(model(render)).toMatchObject({ title: "What is the minor's nationality?", fields: [{ legend: "What is the minor's nationality?" }] });
+  });
+
+  it("should render the base copy when the journey is an adult's", async () => {
+    const { req, res, render } = context();
+    req.session = sessionWith("Adult");
+
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR }).GET(req, res, vi.fn());
+
+    expect(model(render)).toMatchObject({ title: "Applicant's nationality", fields: [{ legend: "Applicant's nationality" }] });
+  });
+
+  it("should render the minor's cy copy when a minor's journey is viewed in Welsh", async () => {
+    const { req, res, render } = context({ locale: "cy" });
+    req.session = sessionWith("Minor");
+
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR }).GET(req, res, vi.fn());
+
+    expect(model(render)).toMatchObject({ title: "Minor cy title", fields: [{ legend: "Minor cy legend" }] });
+  });
+
+  it("should keep the option values when an override changes the option text", async () => {
+    const { req, res, render } = context();
+    req.session = sessionWith("Minor");
+
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR }).GET(req, res, vi.fn());
+
+    expect(model(render).fields[0].items?.[0]).toMatchObject({ value: "British citizen", text: "A British citizen" });
+  });
+
+  it("should hand the minor copy to view and post when the journey is a minor's", async () => {
+    const { req, res } = context();
+    req.session = sessionWith("Minor");
+    req.body = { answers: { ajnationality_radios_1: "British citizen" } };
+    const view = vi.fn(() => ({}));
+    const post = vi.fn(() => false);
+
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR, view, post }).POST(req, res, vi.fn());
+
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ copy: expect.objectContaining({ title: "What is the minor's nationality?" }) }));
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR, view }).GET(req, res, vi.fn());
+    expect(view).toHaveBeenCalledWith(expect.objectContaining({ copy: expect.objectContaining({ title: "What is the minor's nationality?" }) }));
+  });
+
+  it("should render the minor copy on a refused POST when the journey is a minor's", async () => {
+    const { req, res, render } = context();
+    req.session = sessionWith("Minor");
+
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR }).POST(req, res, vi.fn());
+
+    expect(model(render).title).toBe("What is the minor's nationality?");
+  });
+
+  it("should render the base copy when the draft cannot be read on a POST, since there are no answers to choose by", async () => {
+    const { req, res, render } = context();
+    req.session = sessionWith("Minor");
+    req.body = { answers: { ajnationality_radios_1: "British citizen" } };
+    vi.mocked(openDraft).mockResolvedValue({ ok: false, failure: "unavailable" });
+
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR }).POST(req, res, vi.fn());
+
+    expect(model(render).title).toBe("Applicant's nationality");
+  });
+
+  it("should throw at load when the minor copy's cy does not mirror its en", () => {
+    const minorCopy = { en: { title: "Minor title", fields: { ajnationality_radios_1: { legend: "Minor legend" } } }, cy: { title: "Minor cy title" } };
+
+    expect(() => createJourneyPage("ajnationality", BASE, { minorCopy })).toThrow('Page "ajnationality (minor)" cy copy does not mirror en.');
+  });
+
+  it("should throw at load when the minor copy names a path the page's copy does not have", () => {
+    const minorCopy = {
+      en: { fields: { ajnationality_radio_1: { legend: "Minor legend" } } },
+      cy: { fields: { ajnationality_radio_1: { legend: "Minor legend" } } }
+    };
+
+    expect(() => createJourneyPage("ajnationality", BASE, { minorCopy })).toThrow("fields.ajnationality_radio_1");
+  });
+});
+
 function context(locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
@@ -444,6 +557,11 @@ function submittedSession(): Request["session"] {
   return {
     deedPollJourney: { ...emptyJourney(), answers: { journeytype_radios_1: "Adult" }, applicationId: "app-1", reference: "KBDP2026-000123" }
   } as unknown as Request["session"];
+}
+
+/** A session whose open journey is of the given type. */
+function sessionWith(journeyType: string): Request["session"] {
+  return { deedPollJourney: { ...emptyJourney(), answers: { journeytype_radios_1: journeyType } } } as unknown as Request["session"];
 }
 
 /** The view model handed to Nunjucks by the most recent render. */

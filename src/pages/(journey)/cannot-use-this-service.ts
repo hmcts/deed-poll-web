@@ -33,4 +33,22 @@ const cy: typeof en = {
   ]
 };
 
-export const { GET, POST } = createJourneyPage("cannot-use-this-service", { en, cy }, { view: ({ copy }) => copy });
+// On the minor route the question is about the minor, not the person answering (spec defect D6), worded as
+// `.business_context/MoJ_forms/minor-journey-nationality-redesign.md` §4.1 proposes. Laid over the copy above when the
+// journey type is Minor; option values are untouched.
+const minorEn = {
+  body: [
+    "This service is for people who are British citizens, citizens of a British overseas territory, or Commonwealth citizens.",
+    "From what you have told us about where and when the minor was born, the minor may not be in one of those groups."
+  ]
+};
+
+// TODO(welsh): the second line is an English placeholder awaiting translation; the first is the page's own Welsh.
+const minorCy = {
+  body: [
+    "Mae'r gwasanaeth hwn ar gyfer pobl sy'n ddinasyddion Prydeinig, yn ddinasyddion tiriogaeth dramor Brydeinig, neu'n ddinasyddion y Gymanwlad.",
+    "From what you have told us about where and when the minor was born, the minor may not be in one of those groups."
+  ]
+};
+
+export const { GET, POST } = createJourneyPage("cannot-use-this-service", { en, cy }, { minorCopy: { en: minorEn, cy: minorCy }, view: ({ copy }) => copy });
