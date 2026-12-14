@@ -97,8 +97,9 @@ Components are reusable parts of the user interface.
 
 ## Journey Pages — read this before the Page Controller Pattern below
 
-The 25 pages of the applicant journey do **not** use the hand-written controller pattern below. They are
-data plus copy:
+The 31 pages of the applicant journey (the spec's 25, less `/ajnationalityact`, plus the seven citizenship
+derivation pages; every page in `page-registry.ts`) do **not** use the hand-written controller pattern below.
+They are data plus copy:
 
 1. **Page definition** in `libs/deed-poll-journey/src/journey/pages/<id>.ts` — field names, types,
    `required`, options, and a `next(answers)` returning a URL path. **No citizen-facing copy.**
@@ -116,6 +117,12 @@ A page with a `multiupload` field passes `uploadPage(FIELD)` from `src/journey/u
 `upload-button.njk`. Do not write a per-page upload POST or copy the file list: the upload pages share one
 handler and one markup so they cannot drift. A page needing template copy beyond its fields passes
 `{ view: ({ copy }) => ({ … }) }` instead, as `legalrepresentative.ts` does.
+
+A page shared by the adult and minor journeys passes `{ minorCopy: { en, cy } }`: a deep partial of its own copy,
+laid over it when `journeytype_radios_1` is Minor (`withOverride` in `src/journey/page-copy.ts`). Functions and arrays
+replace whole; option text may change, option values never do. The override must mirror in `cy` and may only name
+paths the base copy has, or `assertOverridesBase` throws at load. Do not fork a page for the minor (there is no
+`/minorsnationality`) or branch on the journey type in a template; see `ajnationality.ts` and `citizenshipsection.ts`.
 
 Shared helpers must live **outside** `pages/` — `simple-router` mounts every `.ts` under `pages/` as a
 URL. `src/journey/` is where they go.

@@ -11,6 +11,8 @@ import type { PageDefinition } from "../page-definition.js";
 export const parentstatusatbirth: PageDefinition = {
   id: "parentstatusatbirth",
   path: "/parentstatusatbirth",
+  // The fallback for a deep link only: the route walk gives `/dateofbirth` on the adult route and `/placeofbirth` on the
+  // minor's, which never asks `/dateofbirth`.
   backLink: "/dateofbirth",
   fields: [
     {

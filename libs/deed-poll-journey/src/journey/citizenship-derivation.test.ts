@@ -103,14 +103,30 @@ describe("deriveCitizenshipSection", () => {
     expect(result).toMatchObject({ section: "Section 37 (1)", provenance: "derived" });
   });
 
-  it("should read the minor's date of birth field in preference to the adult one", () => {
+  it("should use the minor's date of birth when the journey is a Minor one", () => {
     const result = deriveCitizenshipSection({
+      journeytype_radios_1: "Minor",
       placeofbirth_select_1: "England",
       minorsdateofbirthandstatus_date_1: IN_1990,
+      dateofbirth_date_1: IN_1975,
       parentstatusatbirth_radios_1: "Yes"
     });
 
     expect(result.section).toBe("Section 1 (1)");
+  });
+
+  it("should use dateofbirth_date_1 on an Adult journey even when a minor's date is left over", () => {
+    // Answers are kept when a branch is abandoned, so a minor's date can sit beside the adult's.
+    const result = deriveCitizenshipSection({
+      journeytype_radios_1: "Adult",
+      placeofbirth_select_1: "England",
+      minorsdateofbirthandstatus_date_1: IN_1990,
+      dateofbirth_date_1: IN_1975,
+      britishcitizen_radios_1: "Yes",
+      parentstatusatbirth_radios_1: "Yes"
+    });
+
+    expect(result.section).toBe("Section 11 (1)");
   });
 
   it("should quote the place and date back, so the explanation names what the applicant told us", () => {

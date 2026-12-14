@@ -1,7 +1,8 @@
 import { deleteDraft } from "@hmcts/deed-poll-api-client";
+import { getJourney } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { startAfresh } from "../../auth/citizen-session.js";
+import { signedInCitizen, startAfresh } from "../../auth/citizen-session.js";
 import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
 import { POST } from "./start-again.js";
 
@@ -76,6 +77,33 @@ describe("start-again", () => {
 
     expect(startAfresh).toHaveBeenCalledWith(req);
     expect(redirect).toHaveBeenCalledWith(303, "/journeytype");
+  });
+
+  it("should delete a married minor's draft and start a new journey holding no answers when posted from /apply-as-an-adult", async () => {
+    // The exit page's form posts no `_keepDraft`, so this is the ordinary signed-in branch. The real `startAfresh`
+    // runs here, over a session double whose `regenerate` hands back an empty record as express-session does.
+    const actual = await vi.importActual<typeof import("../../auth/citizen-session.js")>("../../auth/citizen-session.js");
+    vi.mocked(startAfresh).mockImplementationOnce((request) => actual.startAfresh(request));
+    vi.mocked(deleteDraft).mockResolvedValue({ ok: true, data: undefined });
+    const minorAnswers = { journeytype_radios_1: "Minor", minorsnewname_text_1: "Ada", minorsmaritalstatus_radios_1: "Yes" };
+    const { req, res, redirect, session } = context({ answers: minorAnswers, visited: [], applicationId: "d-1" });
+    Object.assign(session, {
+      citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } },
+      regenerate: (callback: (error?: Error) => void) => {
+        Object.assign(req, { session: { save: (done: (error?: Error) => void) => done() } });
+        callback();
+      }
+    });
+    Object.assign(req, { body: { _csrf: "token" } });
+
+    await POST(req, res, vi.fn());
+
+    expect(deleteDraft).toHaveBeenCalledWith("d-1", "tok", expect.anything());
+    expect(redirect).toHaveBeenCalledWith(303, "/journeytype");
+    expect(req.session).not.toBe(session);
+    expect(getJourney(req.session).answers).toEqual({});
+    expect(getJourney(req.session).applicationId).toBeUndefined();
+    expect(signedInCitizen(req.session)?.uid).toBe("u");
   });
 
   it("should keep the open draft but start afresh when the dashboard asks to start a new application", async () => {

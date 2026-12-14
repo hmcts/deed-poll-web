@@ -36,9 +36,16 @@ const OWN_HEADING = new Set([
   "ajnewname",
   "legalrepresentative",
   "ajoldname",
+  "parentsdetails",
+  "additionalparentdetails",
+  "minorsnewname",
+  "minorsoldname",
   "ajuploadsupporting",
   "ajuploadsupportinginfo",
+  "supporting-documents-if-applying-to-change-the-name-of-a-minor",
+  "onbehalfofminordeclaration",
   "consentlettertolodgeonbehalfofanadult",
+  "minorsconsentletter",
   "citizenshipsection",
   "cannot-use-this-service"
 ]);
@@ -65,8 +72,24 @@ const EXTRAS: Record<string, Record<string, unknown>> = {
     removeButton: "Remove"
   },
   legalrepresentative: { intro: "Intro" },
+  parentsdetails: { intro: "Intro" },
   consentlettertolodgeonbehalfofanadult: {
     intro: "Intro",
+    wholeLetter: "Whole letter",
+    quality: "Quality",
+    naming: "Naming",
+    formatsHeading: "Document formats",
+    formats: "Formats",
+    filesHeading: "Files you have added",
+    files: [],
+    remaining: 7,
+    remainingText: "You can add 7 more files",
+    uploadButton: "Upload file",
+    removeButton: "Remove"
+  },
+  minorsconsentletter: {
+    intro: "Intro",
+    witness: "Witness",
     wholeLetter: "Whole letter",
     quality: "Quality",
     naming: "Naming",
@@ -86,6 +109,19 @@ const EXTRAS: Record<string, Record<string, unknown>> = {
     translations: "Translations copy",
     privacy: "Privacy"
   },
+  "supporting-documents-if-applying-to-change-the-name-of-a-minor": {
+    intro: "Intro",
+    documentsHeading: "Supporting documents",
+    documentsIntro: "Documents intro",
+    documents: ["A document"],
+    statusHeading: "Marital or relationship status",
+    statusIntro: "Status intro",
+    statusDocuments: ["A status document"],
+    translationsHeading: "Translations",
+    translations: "Translations copy",
+    privacy: "Privacy"
+  },
+  onbehalfofminordeclaration: { statements: ["A statement"] },
   citizenshipsection: {
     summary: "Summary",
     isUndetermined: false,
@@ -111,12 +147,19 @@ describe("journey templates", () => {
     "ajoldname",
     "applicantsaddress",
     "ajcurrentstatus",
+    "parentsdetails",
+    "additionalparentdetails",
+    "minorsnewname",
+    "minorsoldname",
+    "minorsmaritalstatus",
+    "minorsdateofbirthandstatus",
     "ajnationality",
     "naturalisation",
     "placeofbirth",
     "dateofbirth",
     "parentstatusatbirth",
     "britishcitizen",
+    "onbehalfofminordeclaration",
     "ajconsent",
     "submittersemailaddress",
     "contacttelephonenumber",
@@ -124,8 +167,10 @@ describe("journey templates", () => {
     // `ajuploadsupporting` shipped its h1 after three h2s and nothing noticed — including
     // `OWN_HEADING` below, which claimed a page-title heading the page did not have.
     "ajuploadsupportinginfo",
+    "supporting-documents-if-applying-to-change-the-name-of-a-minor",
     "ajuploadsupporting",
     "consentlettertolodgeonbehalfofanadult",
+    "minorsconsentletter",
     "citizenshipsection",
     "cannot-use-this-service"
   ];
@@ -182,7 +227,7 @@ describe("journey templates", () => {
  * The held-file list renders only with a file held, so the loop above (`files: []`) never compiles it. Both
  * upload pages share it through `upload-file-list.njk`.
  */
-describe.each(["ajuploadsupporting", "consentlettertolodgeonbehalfofanadult"])("%s with a file held", (id) => {
+describe.each(["ajuploadsupporting", "consentlettertolodgeonbehalfofanadult", "minorsconsentletter"])("%s with a file held", (id) => {
   const html = env.render(`${id}.njk`, { ...model(id), files: [{ id: "file-1", name: "letter.pdf", sizeMb: "0.1" }] });
 
   it("should list the file with a remove form of its own, each form carrying the CSRF field", () => {

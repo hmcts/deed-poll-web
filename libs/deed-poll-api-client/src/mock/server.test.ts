@@ -205,6 +205,21 @@ describe("GET /citizen/applications", () => {
     expect(draft).toMatchObject({ kind: "minor", title: null });
   });
 
+  it("should title a minor draft by the minor's new name when the journey type is Minor", async () => {
+    await fetch(`${mock.url}/citizen/applications`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...AS_ADA },
+      body: JSON.stringify({
+        answers: { journeytype_radios_1: "Minor", minorsnewname_text_1: "Robin", minorsnewname_text_3: "Ash", ajnewname_text_1: "Ada" },
+        citizenship: null
+      })
+    });
+
+    const [draft] = await listAs(AS_ADA);
+
+    expect(draft).toMatchObject({ kind: "minor", title: "Robin Ash" });
+  });
+
   it("should describe a paid draft as paid and not deletable", async () => {
     await seed(["paid-draft"]);
 
@@ -703,6 +718,7 @@ describe("the citizen operations", () => {
 describe("the citizen document operations", () => {
   const SUPPORTING = "ajuploadsupporting_multiupload_1";
   const CONSENT = "consentlettertolodgeonbehalfofanadult_multiupload_1";
+  const MINOR_CONSENT = "minorsconsentletter_multiupload_1";
 
   function upload(id: string, options: UploadOptions = {}): Promise<Response> {
     const form = new FormData();
@@ -777,6 +793,16 @@ describe("the citizen document operations", () => {
     expect((await list(id, AS_GRACE)).status).toBe(404);
     expect((await remove(id, documentId, AS_GRACE)).status).toBe(404);
     expect(await (await list(id)).json()).toHaveLength(1);
+  });
+
+  it("should store and list a file under the minor's consent letter field", async () => {
+    const id = await draftId();
+
+    const stored = await upload(id, { field: MINOR_CONSENT, name: "minor-consent.pdf" });
+    const listed = await (await list(id)).json();
+
+    expect(stored.status).toBe(201);
+    expect(listed).toEqual([expect.objectContaining({ field: MINOR_CONSENT, name: "minor-consent.pdf" })]);
   });
 
   it("should refuse a submitted application's documents with 404", async () => {

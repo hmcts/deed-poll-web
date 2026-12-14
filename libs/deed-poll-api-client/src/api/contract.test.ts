@@ -130,7 +130,11 @@ describe("openapi.yaml and the wire schemas", () => {
 
       expect(parameters).toContainEqual(expect.objectContaining({ name: "Idempotency-Key", in: "header", required: true }));
       expect(body?.required).toEqual(["field", "file"]);
-      expect(body?.properties.field.enum).toEqual(["ajuploadsupporting_multiupload_1", "consentlettertolodgeonbehalfofanadult_multiupload_1"]);
+      expect(body?.properties.field.enum).toEqual([
+        "ajuploadsupporting_multiupload_1",
+        "consentlettertolodgeonbehalfofanadult_multiupload_1",
+        "minorsconsentletter_multiupload_1"
+      ]);
     });
 
     it("should offer the list's include parameter with submitted as its only value", () => {

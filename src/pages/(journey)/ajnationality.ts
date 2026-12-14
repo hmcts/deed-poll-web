@@ -43,11 +43,36 @@ const cy = {
   }
 };
 
+// On the minor route the question is about the minor, not the person answering (spec defect D6), worded as
+// `.business_context/MoJ_forms/minor-journey-nationality-redesign.md` §4.1 proposes. Laid over the copy above when the
+// journey type is Minor; option values are untouched.
+const minorEn = {
+  title: "What is the minor's nationality?",
+  fields: {
+    ajnationality_radios_1: {
+      legend: "What is the minor's nationality?",
+      errorMessage: "Select the minor's nationality"
+    }
+  }
+};
+
+// TODO(welsh): English placeholders awaiting translation.
+const minorCy = {
+  title: "What is the minor's nationality?",
+  fields: {
+    ajnationality_radios_1: {
+      legend: "What is the minor's nationality?",
+      errorMessage: "Select the minor's nationality"
+    }
+  }
+};
+
 // The answer to the eligibility check before sign-in, suggested so nobody is asked twice (plan decision 3).
 export const { GET, POST } = createJourneyPage(
   "ajnationality",
   { en, cy },
   {
+    minorCopy: { en: minorEn, cy: minorCy },
     prefill: (req) => {
       const nationality = eligibilityNationality(req.session);
       return nationality ? { [NATIONALITY_FIELD]: nationality } : undefined;

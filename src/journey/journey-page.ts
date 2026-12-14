@@ -23,6 +23,7 @@ import {
   getJourney,
   getPageData,
   heldUploads,
+  isMinorJourney,
   isParts,
   isSubmitted,
   type JourneyState,
@@ -41,17 +42,22 @@ import { signOut } from "../auth/sign-out.js";
 import { CONFIRMATION_PATH } from "../payment/payment-paths.js";
 import { respondToDraftFailure } from "./draft-failure.js";
 import { type DraftOutcome, isPostedForAnotherDraft, openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
-import { assertMirroredCopy, type LocalisedCopy, localeCopy } from "./page-copy.js";
+import { assertMirroredCopy, assertOverridesBase, type CopyOverride, type LocalisedCopy, localeCopy, withOverride } from "./page-copy.js";
 import { isSaveAndSignOut, showSavedUntil } from "./saved-until.js";
 
 /**
  * Handlers for one journey page. `id` is both the registry id and the template name.
  *
  * Throws at module load if `cy` does not mirror `en`, so a page whose Welsh is missing a label
- * fails on boot rather than rendering English to a Welsh applicant.
+ * fails on boot rather than rendering English to a Welsh applicant. A `minorCopy` override is held to
+ * the same rule, and to naming only paths the page's copy has.
  */
 export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyPageCopy<C>, options: JourneyPageOptions<C> = {}): JourneyPageHandlers {
   assertMirroredCopy(id, copy);
+  if (options.minorCopy) {
+    assertMirroredCopy(`${id} (minor)`, options.minorCopy);
+    assertOverridesBase(id, copy.en, options.minorCopy.en);
+  }
 
   const GET: RequestHandler = async (req, res) => {
     if (lockedAfterSubmission(req, res, 302)) return;
@@ -64,7 +70,7 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
 
     showSavedUntil(req, res);
     showDraftRevision(req, res);
-    const localised = localiseFor(id, copy, res);
+    const localised = localiseFor(id, copyFor(copy, options, getJourney(req.session)), res);
     noteChangeLink(req);
     render(res, id, withPrefill(getPageData(localised.page, req.session), options.prefill?.(req)), extras(options, req, localised));
   };
@@ -72,29 +78,31 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
   const POST: RequestHandler = async (req, res) => {
     if (lockedAfterSubmission(req, res, 303)) return;
 
-    const localised = localiseFor(id, copy, res);
-    const showWithMessage = (model: PageViewModel) => (message: string) =>
-      render(res, id, { ...model, errors: [{ text: message, href: `#${fieldNames(localised.page)[0] ?? ""}` }] }, extras(options, req, localised));
+    const showWithMessage = (localisedFor: LocalisedPage<C>, model: PageViewModel) => (message: string) =>
+      render(res, id, { ...model, errors: [{ text: message, href: `#${fieldNames(localisedFor.page)[0] ?? ""}` }] }, extras(options, req, localisedFor));
 
     const opened = await openDraft(req);
     showDraftRevision(req, res);
     if (!opened.ok) {
-      // Nothing was read, so the page is shown from what was posted: the citizen keeps their input.
+      // Nothing was read, so the page is shown from what was posted: the citizen keeps their input. With no answers there
+      // is no journey type to choose a copy by, so this is the base copy.
+      const base = localiseFor(id, copy, res);
       const posted = {
-        page: localised.page,
-        values: readPostedAnswers(req.body, fieldNames(localised.page)),
-        backLink: localised.page.backLink,
+        page: base.page,
+        values: readPostedAnswers(req.body, fieldNames(base.page)),
+        backLink: base.page.backLink,
         errors: [],
         fieldErrors: {}
       };
-      return respondToDraftFailure(opened.failure, req, res, showWithMessage(posted));
+      return respondToDraftFailure(opened.failure, req, res, showWithMessage(base, posted));
     }
     showSavedUntil(req, res);
+    const localised = localiseFor(id, copyFor(copy, options, getJourney(req.session)), res);
 
     // Before a page's own POST, which may change what the session holds (the upload page's files): a form left open while
     // "Your applications" opened another draft must touch neither.
     if (isPostedForAnotherDraft(req)) {
-      return respondToDraftFailure("stale", req, res, showWithMessage(getPageData(localised.page, req.session)));
+      return respondToDraftFailure("stale", req, res, showWithMessage(localised, getPageData(localised.page, req.session)));
     }
 
     // No re-render on a failed load: nothing the citizen posted is at fault, and the page cannot be shown without it.
@@ -122,7 +130,7 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
     if (!saved.ok) {
       // Not saved, so the change link has not been followed: the next post still returns to the summary.
       if (returnTo) setReturnTo(state, returnTo);
-      return respondToDraftFailure(saved.failure, req, res, showWithMessage(getPageData(localised.page, req.session)));
+      return respondToDraftFailure(saved.failure, req, res, showWithMessage(localised, getPageData(localised.page, req.session)));
     }
 
     if (signingOut) return signOut(req, res);
@@ -146,6 +154,16 @@ export function renderJourneyPage(res: Response, id: string, model: PageViewMode
 export function localiseFor<C extends PageCopy>(id: string, copy: JourneyPageCopy<C>, res: Response): LocalisedPage<C> {
   const resolved = localeCopy(copy, res);
   return { page: localisePage(pageForId(id), resolved), copy: resolved };
+}
+
+/**
+ * The copy for this journey: the minor override laid over the page's own when the journey is a minor's
+ * (plan `docs/plans/20261214-citizen-minor-journey.md`, decision 3). Read from the answers, so it must
+ * run after `openDraft`.
+ */
+function copyFor<C extends PageCopy>(copy: JourneyPageCopy<C>, options: JourneyPageOptions<C>, state: JourneyState): JourneyPageCopy<C> {
+  if (!options.minorCopy || !isMinorJourney(state.answers)) return copy;
+  return { en: withOverride(copy.en, options.minorCopy.en), cy: withOverride(copy.cy, options.minorCopy.cy) };
 }
 
 /**
@@ -346,6 +364,11 @@ export interface JourneyPageOptions<C extends PageCopy> {
   prefill?: (req: Request) => Record<string, string> | undefined;
   /** Handle the POST. Return true when it has responded; false to validate and continue as usual. */
   post?: (context: { req: Request; res: Response; page: PageDefinition; copy: C }) => boolean | Promise<boolean>;
+  /**
+   * Copy for a minor's journey, laid over `en`/`cy` when `journeytype_radios_1` is Minor: the shared nationality pages
+   * ask about the minor, not the person answering (spec defect D6). Option text may change; option values never do.
+   */
+  minorCopy?: LocalisedCopy<CopyOverride<NoInfer<C>>>;
 }
 
 export interface JourneyPageHandlers {

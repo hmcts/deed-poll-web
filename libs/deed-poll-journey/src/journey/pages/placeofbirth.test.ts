@@ -31,7 +31,19 @@ describe("placeofbirth", () => {
     expect(result.errors.map((error) => error.href)).toEqual([`#${FIELD}`]);
   });
 
-  it("should ask for the date of birth next", () => {
+  it("should ask for the date of birth next when the journey is an adult's", () => {
     expect(placeofbirth.next({ [FIELD]: "England" })).toBe("/dateofbirth");
+  });
+
+  it("should ask the adult for the date of birth even when a minor's date is left over from an abandoned branch", () => {
+    const answers = { journeytype_radios_1: "Adult", [FIELD]: "England", minorsdateofbirthandstatus_date_1: { day: "1", month: "6", year: "2015" } };
+
+    expect(placeofbirth.next(answers)).toBe("/dateofbirth");
+  });
+
+  it("should skip /dateofbirth and go where the minor's date and place lead when the journey is a minor's", () => {
+    const answers = { journeytype_radios_1: "Minor", [FIELD]: "England", minorsdateofbirthandstatus_date_1: { day: "1", month: "6", year: "2015" } };
+
+    expect(placeofbirth.next(answers)).toBe("/parentstatusatbirth");
   });
 });

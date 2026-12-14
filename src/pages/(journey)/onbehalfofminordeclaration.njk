@@ -1,0 +1,15 @@
+{#
+  The declaration made on the minor's behalf. The page title is the h1 and the statements follow it, so the
+  checkbox legend, inside the form, is not the page heading.
+#}
+{% extends "journey-question.njk" %}
+
+{% block page_heading %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <ul class="govuk-list govuk-list--bullet">
+    {% for statement in statements %}
+      <li>{{ statement }}</li>
+    {% endfor %}
+  </ul>
+{% endblock %}

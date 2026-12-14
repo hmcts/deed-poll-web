@@ -1,0 +1,29 @@
+{#
+  The minor's letter of consent, held exactly as `ajuploadsupporting.njk` holds supporting documents: one file per
+  round-trip, remove controls as their own forms above the upload form (HTML forbids nesting forms), and the
+  page title as the h1 above the guidance. See the note at the top of that template.
+#}
+{% extends "journey-question.njk" %}
+
+{% block page_heading %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ intro }}</p>
+
+  <p class="govuk-body">{{ witness }}</p>
+
+  <p class="govuk-body">{{ wholeLetter }}</p>
+
+  <p class="govuk-body">{{ quality }}</p>
+
+  <p class="govuk-body">{{ naming }}</p>
+
+  <h2 class="govuk-heading-m">{{ formatsHeading }}</h2>
+  <p class="govuk-body">{{ formats }}</p>
+
+  {% include "upload-file-list.njk" %}
+{% endblock %}
+
+{% block after_fields %}
+  {% include "upload-button.njk" %}
+{% endblock %}

@@ -33,17 +33,35 @@ const SUBMIT_BUTTON_ID = "submit";
  *   - **D10** — the legal-rep and on-behalf branches collect two email addresses and the captured
  *     summary labels both "Email address". Each says whose it is.
  *
- * The minor's declaration is labelled here even though the minor journey is not built yet. The pair IS
- * the fix, and a label added later, next to the row it has to be distinguishable from, is a label chosen
- * without the comparison in front of you. Every other minor-journey row arrives with its page; an
- * unlabelled row falls back to its field name, which is visible and wrong, and `should label every row
- * it shows` fails on it.
+ * The minor journey's rows are the captured minor summary's (`Step_15_CYA`), with the minor's date of birth as one
+ * row (its age and "16 or 17" questions are not built) and three new labels the capture has no rows for: the
+ * additional parent's, and the minor's letter of consent. An unlabelled row falls back to its field name, which is
+ * visible and wrong, and `should label every row it shows` fails on it.
  */
 const en = {
   title: "Check your answers",
   rows: {
     journeytype_radios_1: "Are you changing the name of an adult or a minor?",
     ajyourself_radios_1: "Are you applying to change your own name?",
+    parentsdetails_text_5: "Forenames",
+    parentsdetails_text_6: "Middle names (optional)",
+    parentsdetails_text_4: "Surname",
+    parentsdetails_text_2: "What is your relationship to the minor?",
+    parentsdetails_address_1: "Address",
+    parentsdetails_radios_1: "Is there more than one person with parental responsibility?",
+    additionalparentdetails_text_1: "Additional parent or guardian's forenames",
+    additionalparentdetails_text_2: "Additional parent or guardian's middle names (optional)",
+    additionalparentdetails_text_3: "Additional parent or guardian's surname",
+    additionalparentdetails_text_4: "What is their relationship to the minor?",
+    minorsnewname_text_1: "Minor's new forenames",
+    minorsnewname_text_2: "Minor's new middle names (optional)",
+    minorsnewname_text_3: "Minor's new surname",
+    minorsoldname_text_1: "Minor's old forenames",
+    minorsoldname_text_2: "Minor's old middle names (optional)",
+    minorsoldname_text_3: "Minor's old surname",
+    minorsmaritalstatus_radios_1: "Minor's marital status",
+    minorsdateofbirthandstatus_date_1: "Minor's date of birth",
+    minorsconsentletter_multiupload_1: "Minor's letter of consent",
     consentlettertolodgeonbehalfofanadult_multiupload_1: "Consent letter",
     legalrepresentative_text_1: "Your full name",
     legalrepresentative_address_1: "Your address",
@@ -76,6 +94,13 @@ const en = {
   // rows sit under no heading at all. Faithful rather than tidied — the grouping is not a listed defect.
   sections: {
     legalrepresentative: "Your details",
+    parentsdetails: "Name of person with parental responsibility",
+    // Not in the capture, which has no rows for a second parent: the heading says whose the rows are.
+    additionalparentdetails: "Additional parent or guardian",
+    minorsnewname: "Minor's new name in full",
+    minorsoldname: "Minor's old name in full",
+    minorsdateofbirthandstatus: "Minor's date of birth",
+    onbehalfofminordeclaration: "Make a declaration on behalf of the minor",
     ajnewname: "Applicant's new name in full",
     ajoldname: "Applicant's old name in full",
     ajnationality: "Applicant's nationality"
@@ -129,6 +154,27 @@ const cy: typeof en = {
   rows: {
     journeytype_radios_1: "A ydych yn newid enw oedolyn neu blentyn dan oed?",
     ajyourself_radios_1: "A ydych yn gwneud cais i newid eich enw eich hun?",
+    // TODO(welsh): the minor journey's rows, to `minorsconsentletter_multiupload_1`, are English placeholders until
+    // translated.
+    parentsdetails_text_5: "Forenames",
+    parentsdetails_text_6: "Middle names (optional)",
+    parentsdetails_text_4: "Surname",
+    parentsdetails_text_2: "What is your relationship to the minor?",
+    parentsdetails_address_1: "Address",
+    parentsdetails_radios_1: "Is there more than one person with parental responsibility?",
+    additionalparentdetails_text_1: "Additional parent or guardian's forenames",
+    additionalparentdetails_text_2: "Additional parent or guardian's middle names (optional)",
+    additionalparentdetails_text_3: "Additional parent or guardian's surname",
+    additionalparentdetails_text_4: "What is their relationship to the minor?",
+    minorsnewname_text_1: "Minor's new forenames",
+    minorsnewname_text_2: "Minor's new middle names (optional)",
+    minorsnewname_text_3: "Minor's new surname",
+    minorsoldname_text_1: "Minor's old forenames",
+    minorsoldname_text_2: "Minor's old middle names (optional)",
+    minorsoldname_text_3: "Minor's old surname",
+    minorsmaritalstatus_radios_1: "Minor's marital status",
+    minorsdateofbirthandstatus_date_1: "Minor's date of birth",
+    minorsconsentletter_multiupload_1: "Minor's letter of consent",
     // TODO(welsh): the next three are English placeholders until translated.
     consentlettertolodgeonbehalfofanadult_multiupload_1: "Consent letter",
     legalrepresentative_text_1: "Your full name",
@@ -158,6 +204,14 @@ const cy: typeof en = {
   sections: {
     // TODO(welsh): English placeholder until translated.
     legalrepresentative: "Your details",
+    // TODO(welsh): the minor journey's headings, to `onbehalfofminordeclaration`, are English placeholders until
+    // translated.
+    parentsdetails: "Name of person with parental responsibility",
+    additionalparentdetails: "Additional parent or guardian",
+    minorsnewname: "Minor's new name in full",
+    minorsoldname: "Minor's old name in full",
+    minorsdateofbirthandstatus: "Minor's date of birth",
+    onbehalfofminordeclaration: "Make a declaration on behalf of the minor",
     ajnewname: "Enw newydd llawn y ceisydd",
     ajoldname: "Enw llawn blaenorol y ceisydd",
     ajnationality: "Cenedligrwydd y ceisydd"
@@ -201,6 +255,37 @@ const cy: typeof en = {
   }
 };
 
+// The shared rows that name the applicant, said of the minor on the minor route (spec defect D6, plan decision 13).
+// Laid over the copy above when the journey type is Minor.
+const minorEn = {
+  rows: {
+    ajnationality_radios_1: "Minor's nationality",
+    naturalisation_radios_1: "Minor's certificate of naturalisation or registration",
+    placeofbirth_select_1: "Minor's country of birth",
+    parentstatusatbirth_radios_1: "Parent's status when the minor was born"
+  },
+  sections: { ajnationality: "Minor's nationality" },
+  blockers: {
+    "no-citizenship-section":
+      "We have not worked out which section of the British Nationality Act 1981 applies to the minor. Answer the citizenship questions before sending this application."
+  }
+};
+
+// TODO(welsh): English placeholders awaiting translation.
+const minorCy = {
+  rows: {
+    ajnationality_radios_1: "Minor's nationality",
+    naturalisation_radios_1: "Minor's certificate of naturalisation or registration",
+    placeofbirth_select_1: "Minor's country of birth",
+    parentstatusatbirth_radios_1: "Parent's status when the minor was born"
+  },
+  sections: { ajnationality: "Minor's nationality" },
+  blockers: {
+    "no-citizenship-section":
+      "We have not worked out which section of the British Nationality Act 1981 applies to the minor. Answer the citizenship questions before sending this application."
+  }
+};
+
 export const { GET, POST } = createJourneyPage(
   ID,
   { en, cy },
@@ -208,6 +293,7 @@ export const { GET, POST } = createJourneyPage(
     // The gate decides from the held files, so they are the api's list and not what the session last remembered
     // (plan `docs/plans/20261214-citizen-5b-web-evidence-uploads.md`, decision 3).
     load: openDraftUploads,
+    minorCopy: { en: minorEn, cy: minorCy },
     view: ({ state, copy }) => summaryView(state, copy),
 
     /**

@@ -62,10 +62,15 @@ const MAX_PROGRESS_NAMES = 200;
 const MAX_PROGRESS_NAME_LENGTH = 128;
 const FIELD_NAME_PATTERN = /^[a-z0-9_]{1,64}$/;
 const NEW_NAME_FIELDS = ["ajnewname_text_1", "ajnewname_text_2", "ajnewname_text_3"];
+const MINOR_NEW_NAME_FIELDS = ["minorsnewname_text_1", "minorsnewname_text_2", "minorsnewname_text_3"];
 const KINDS: Record<string, "adult" | "minor"> = { Adult: "adult", Minor: "minor" };
 
 /** The api's file rules (phase 5a): its five types, 7 MB a file, and the per-question, per-draft and per-citizen limits. */
-const DOCUMENT_FIELDS: readonly string[] = ["ajuploadsupporting_multiupload_1", "consentlettertolodgeonbehalfofanadult_multiupload_1"];
+const DOCUMENT_FIELDS: readonly string[] = [
+  "ajuploadsupporting_multiupload_1",
+  "consentlettertolodgeonbehalfofanadult_multiupload_1",
+  "minorsconsentletter_multiupload_1"
+];
 const DOCUMENT_MIME_TYPES: readonly string[] = [
   "application/pdf",
   "image/jpeg",
@@ -570,9 +575,10 @@ function toDraftWire(application: MockApplication): WireDraft {
   };
 }
 
-/** The new name's parts joined with single spaces, or null when none is given. */
+/** The new name's parts joined with single spaces, or null when none is given. A minor draft is titled by the minor's new name (api plan decision 14). */
 function titleOf(answers: MockAnswers): string | null {
-  const parts = NEW_NAME_FIELDS.map((field) => answers[field]).filter((part): part is string => typeof part === "string" && part.trim() !== "");
+  const fields = kindOf(answers.journeytype_radios_1) === "minor" ? MINOR_NEW_NAME_FIELDS : NEW_NAME_FIELDS;
+  const parts = fields.map((field) => answers[field]).filter((part): part is string => typeof part === "string" && part.trim() !== "");
 
   return parts.length > 0 ? parts.map((part) => part.trim()).join(" ") : null;
 }

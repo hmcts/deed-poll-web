@@ -1,5 +1,5 @@
 /**
- * `/placeofbirth` — the country the applicant was born in.
+ * `/placeofbirth` — the country the applicant (or, on the minor route, the minor) was born in.
  *
  * Not a captured page: place of birth is collected nowhere in the captured service, yet the section
  * derivation cannot work without it (NAT-7, MIN-7).
@@ -8,7 +8,9 @@
  * the open half of NAT-7. Free text made the derivation depend on spelling, and drove the substring
  * matching that produced the Ukraine defect — see `categoriseCountry` in `../countries.ts`.
  */
+import { afterBirthDetails } from "../citizenship-derivation.js";
 import { countryOptions } from "../countries.js";
+import { isMinorJourney } from "../minor-journey.js";
 import type { PageDefinition } from "../page-definition.js";
 
 export const placeofbirth: PageDefinition = {
@@ -26,5 +28,7 @@ export const placeofbirth: PageDefinition = {
       options: countryOptions()
     }
   ],
-  next: () => "/dateofbirth"
+  // A minor's date of birth was asked on `/minorsdateofbirthandstatus`, so the minor goes straight to whatever the
+  // date and place decide; only the adult is asked `/dateofbirth` here.
+  next: (answers) => (isMinorJourney(answers) ? afterBirthDetails(answers) : "/dateofbirth")
 };

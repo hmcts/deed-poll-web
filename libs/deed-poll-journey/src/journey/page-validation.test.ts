@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageDefinition } from "./page-definition.js";
 import { localisePage, withDerivedFields } from "./page-definition.js";
 import { validatePage } from "./page-validation.js";
@@ -378,5 +378,112 @@ describe("email shape edge cases", () => {
   ])("should preserve email shape validation (%#)", (value, valid) => {
     const definition = page([{ name: "email", type: "email", required: true, label: "Email" }]);
     expect(validatePage(definition, { email: value }).valid).toBe(valid);
+  });
+});
+
+describe("a date the subject must be younger than", () => {
+  const anchor = "#minorsdateofbirthandstatus_date_1-day";
+  const minorPage = page([
+    {
+      name: "minorsdateofbirthandstatus_date_1",
+      type: "date",
+      required: true,
+      mustBePast: true,
+      youngerThanYears: 18,
+      legend: "What is the minor's date of birth?",
+      errors: {
+        date: {
+          day: "Day",
+          month: "Month",
+          year: "Year",
+          invalid: "Invalid",
+          future: "Future",
+          tooOld: "The minor must be under 18"
+        }
+      }
+    }
+  ]);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("should refuse with the copy's tooOld when the date makes the subject 18 today", () => {
+    const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "14", month: "12", year: "2008" } });
+
+    expect(result.errors).toEqual([{ text: "The minor must be under 18", href: anchor }]);
+  });
+
+  it("should refuse a date of birth of tomorrow in London as in the future", () => {
+    const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "15", month: "12", year: "2026" } });
+
+    expect(result.errors).toEqual([{ text: "Future", href: anchor }]);
+  });
+
+  it("should accept a date of birth of today, as the api does", () => {
+    const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "14", month: "12", year: "2026" } });
+
+    expect(result.valid).toBe(true);
+  });
+
+  it("should still accept today on an adult past-date field, which the minor's rule must not change", () => {
+    const adultPage = page([{ name: "dateofbirth_date_1", type: "date", required: true, legend: "Date of birth", mustBePast: true }]);
+
+    const result = validatePage(adultPage, { dateofbirth_date_1: { day: "14", month: "12", year: "2026" } });
+
+    expect(result.valid).toBe(true);
+  });
+
+  describe("on a summer evening, when London has reached the next day and UTC has not", () => {
+    const adultPage = page([{ name: "dateofbirth_date_1", type: "date", required: true, legend: "Date of birth", mustBePast: true }]);
+
+    beforeEach(() => {
+      vi.setSystemTime(new Date("2026-07-14T23:30:00Z"));
+    });
+
+    it("should still refuse the adult's date of the London day as in the future, as before", () => {
+      const result = validatePage(adultPage, { dateofbirth_date_1: { day: "15", month: "7", year: "2026" } });
+
+      expect(result.valid).toBe(false);
+    });
+
+    it("should accept the minor's date of the London day, as the api does", () => {
+      const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "15", month: "7", year: "2026" } });
+
+      expect(result.valid).toBe(true);
+    });
+
+    it("should refuse the minor's date of the day after the London day", () => {
+      const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "16", month: "7", year: "2026" } });
+
+      expect(result.errors).toEqual([{ text: "Future", href: anchor }]);
+    });
+  });
+
+  it("should accept a subject who is 17 years and 364 days old", () => {
+    const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "15", month: "12", year: "2008" } });
+
+    expect(result.valid).toBe(true);
+  });
+
+  it("should fall back to the English sentence when the copy carries no tooOld", () => {
+    const bare = page([{ name: "minorsdateofbirthandstatus_date_1", type: "date", required: true, youngerThanYears: 18 }]);
+
+    const result = validatePage(bare, { minorsdateofbirthandstatus_date_1: { day: "1", month: "1", year: "1990" } });
+
+    expect(result.errors).toEqual([{ text: "The date makes the person too old", href: anchor }]);
+  });
+
+  it("should not apply an age limit when the field has no youngerThanYears", () => {
+    const adultPage = page([{ name: "dateofbirth_date_1", type: "date", required: true }]);
+
+    const result = validatePage(adultPage, { dateofbirth_date_1: { day: "1", month: "1", year: "1950" } });
+
+    expect(result.valid).toBe(true);
   });
 });
