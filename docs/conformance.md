@@ -235,10 +235,10 @@ Declared rather than hidden; `report.js` prints these on every run.
   capture stops at check-answers. `/pay` (POST only), `/payment-return/{draftId}`, `/payment-pending`,
   `/payment-failed`, `/payment-unavailable`, `/payment-problem`, `/application-not-sent` and `/confirmation` are therefore designed against the GOV.UK Pay integration pattern rather than ported,
   they earn no parity rows, and nothing in the conformance suites exercises them. They are measured by their own
-  page tests. The e2e walks of a payment that succeeds, one still pending and one that fails and is retried were
-  removed by plan `20261213-upload-evidence-gate.md`, because no journey can reach payment while evidence is
-  unstored; `adult-own-name.spec.ts` visits `/application-not-sent` and `/payment-problem` directly for axe. The
-  walks come back from git history (3b5ca31) once uploads are stored.
+  page tests. With evidence stored at the api (plan `20261214-citizen-5b-web-evidence-uploads.md`),
+  `adult-own-name.spec.ts` walks a payment that succeeds, one still pending, one that fails and is retried, and
+  payments unavailable, and `adult-on-behalf.spec.ts` pays to the confirmation. `/application-not-sent` and
+  `/payment-problem` are still visited directly for axe.
 - **One WCAG rule, on one page.** `/payment-pending` carries a `<meta http-equiv="refresh">`, which
   axe-core's `meta-refresh` rule fails as WCAG 2.2.1. It is the only exclusion in the e2e accessibility
   gate (`expectNoAccessibilityViolations(page, "/payment-pending", ["meta-refresh"])`) and the only rule

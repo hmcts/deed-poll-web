@@ -207,7 +207,7 @@ export const { GET, POST } = createJourneyPage(
   {
     // The gate decides from the held files, so they are the api's list and not what the session last remembered
     // (plan `docs/plans/20261214-citizen-5b-web-evidence-uploads.md`, decision 3).
-    load: (req) => openDraftUploads(req),
+    load: openDraftUploads,
     view: ({ state, copy }) => summaryView(state, copy),
 
     /**

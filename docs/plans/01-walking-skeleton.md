@@ -195,7 +195,11 @@ Every task above is done, but the success criteria below are **not all met**. Th
 the plan does not read as complete while in-scope work is outstanding. Measured 2026-09-05
 (`.business_context/PROGRESS.md`), re-checked at code review 2026-09-07.
 
-- [ ] **Supporting documents are validated and then discarded.** Task 5 says the bytes are held "until
+- [x] **Supporting documents are validated and then discarded.** Closed by plan
+      `20261214-citizen-5b-web-evidence-uploads.md`: each file is forwarded as it is attached, to
+      `POST /citizen/applications/{id}/documents`, and the legacy route is gone. The content check is
+      deed-poll-api's own (400 `DOCUMENT_CONTENT`, shown as `unreadable-content`); this app still checks only the
+      declared type, so that is an api-side guarantee, not one enforced here. The original note follows. Task 5 says the bytes are held "until
       task 6 forwards them to `POST /applications/{id}/documents`", and task 6 built `uploadDocument` and
       the mock's route — but nothing calls it, so a submitted application reaches the API with no record
       of the documents, not even filenames. This is not a small wiring fix: `HeldFile` is metadata only

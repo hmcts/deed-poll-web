@@ -642,6 +642,30 @@ describe("the document operations", () => {
     }
   });
 
+  it("should report invalid-response for a listed file with no size, rather than hold it as evidence", async () => {
+    const liar = await listen(answering(200, [{ id: "f-1", field: FIELD, name: "deed.pdf", mime_type: "application/pdf" }]));
+
+    try {
+      const result = await listDocuments("d-1", CITIZEN, { baseUrl: liar.url, timeoutMs: 2000 });
+
+      expect(result).toMatchObject({ ok: false, error: { kind: "invalid-response" } });
+    } finally {
+      await liar.close();
+    }
+  });
+
+  it("should not count a delete answered 200 with a body as removed", async () => {
+    const liar = await listen(answering(200, {}));
+
+    try {
+      const result = await deleteDocument("d-1", "f-1", CITIZEN, { baseUrl: liar.url, timeoutMs: 2000 });
+
+      expect(result.ok).toBe(false);
+    } finally {
+      await liar.close();
+    }
+  });
+
   it("should report a timeout on each document operation when the API never answers", async () => {
     const silent = await listen(createServer(() => {}));
     const slow: ApiConfig = { baseUrl: silent.url, timeoutMs: 50 };

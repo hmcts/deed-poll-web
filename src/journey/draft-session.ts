@@ -69,7 +69,7 @@ export async function openDraft(req: Request, config: ApiConfig = apiConfig()): 
  * another window is gone here too. A failed read is a failure, never an empty list, which would pass a required upload
  * page with no evidence. A filed application, or a journey with no draft yet, has nothing at the api to read.
  */
-export async function openDraftUploads(req: Request, config: ApiConfig = apiConfig()): Promise<DraftOutcome> {
+export async function openDraftUploads(req: Pick<Request, "session">, config: ApiConfig = apiConfig()): Promise<DraftOutcome> {
   const state = getJourney(req.session);
   if (isSubmitted(state) || !state.applicationId) return OK;
 

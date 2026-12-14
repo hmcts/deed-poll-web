@@ -120,6 +120,7 @@ describe("uploadPage", () => {
       ["a timeout", { kind: "timeout", message: "m" }, "not taking files"],
       ["an unreachable api", { kind: "unavailable", message: "m" }, "not taking files"],
       ["a 400 with no code", { kind: "validation", status: 400, message: "m" }, "not taking files"],
+      ["a 413", { kind: "too-large", status: 413, message: "m" }, "too large"],
       ["a broken response", { kind: "invalid-response", status: 201, message: "m" }, "not taking files"]
     ])("should render %s as its copy, anchored to the input, and hold nothing", async (_case, error, text) => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -185,6 +186,19 @@ describe("uploadPage", () => {
       expect(held(req, FIELD)).toBeUndefined();
     });
 
+    it("should forget the draft and show it is gone when the api no longer has it", async () => {
+      vi.mocked(uploadDocument).mockResolvedValue({ ok: false, error: { kind: "not-found", status: 404, message: "m" } });
+      const { req, res, render } = context();
+      req.files = [PDF];
+
+      await post(req, res);
+
+      expect(respondToDraftFailure).toHaveBeenCalledWith("gone", req, res);
+      expect(getJourney(req.session).applicationId).toBeUndefined();
+      expect(render).not.toHaveBeenCalled();
+      expect(held(req, FIELD)).toBeUndefined();
+    });
+
     it("should treat a session with no open draft as over, and send nothing", async () => {
       const { req, res } = context({ hasDraft: false });
       req.files = [PDF];
@@ -227,8 +241,12 @@ describe("uploadPage", () => {
       expect(held(req, FIELD)).toEqual([]);
     });
 
-    it("should keep the file listed with an error after a 503", async () => {
-      vi.mocked(deleteDocument).mockResolvedValue({ ok: false, error: { kind: "unavailable", status: 503, message: "m" } });
+    it.each<[string, ApiError]>([
+      ["a 503", { kind: "unavailable", status: 503, message: "m" }],
+      ["a timeout", { kind: "timeout", message: "m" }],
+      ["a broken response", { kind: "invalid-response", status: 200, message: "m" }]
+    ])("should keep the file listed with an error after %s", async (_case, error) => {
+      vi.mocked(deleteDocument).mockResolvedValue({ ok: false, error });
       const { req, res, render, redirect } = await withHeldFile();
 
       await post(req, res);
@@ -245,6 +263,30 @@ describe("uploadPage", () => {
 
       await post(req, res);
 
+      expect(respondToDraftFailure).toHaveBeenCalledWith("session-over", req, res);
+      expect(held(req, FIELD)).toHaveLength(1);
+    });
+
+    it("should forget a held file that never reached the api without calling it", async () => {
+      const { req, res, redirect } = context();
+      getJourney(req.session).uploads = { [FIELD]: [{ id: "legacy", name: "old.pdf", mimeType: "application/pdf", size: 1 }] };
+      req.body = { remove: "legacy" };
+
+      await post(req, res);
+
+      expect(deleteDocument).not.toHaveBeenCalled();
+      expect(redirect).toHaveBeenCalledWith(303, "/secondupload");
+      expect(held(req, FIELD)).toEqual([]);
+    });
+
+    it("should treat removing a stored file with no open draft as the session over, and keep the file", async () => {
+      const { req, res } = context({ hasDraft: false });
+      getJourney(req.session).uploads = { [FIELD]: [{ id: DOCUMENT_ID, documentId: DOCUMENT_ID, name: "a.pdf", mimeType: "application/pdf", size: 1 }] };
+      req.body = { remove: DOCUMENT_ID };
+
+      await post(req, res);
+
+      expect(deleteDocument).not.toHaveBeenCalled();
       expect(respondToDraftFailure).toHaveBeenCalledWith("session-over", req, res);
       expect(held(req, FIELD)).toHaveLength(1);
     });

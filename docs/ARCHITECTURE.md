@@ -172,8 +172,9 @@ a fee, a key or a card.
    payment with `POST /citizen/applications/{id}/payment` under the citizen's bearer
    (`src/payment/pay-for-application.ts`). It does not submit. An `unstored-evidence` blocker (a held file on the
    route with no `documentId`) is shown on `GET` too, with the contact route in place of Submit, and no api call is
-   made. Once the draft has dropped its off-route answers, the session drops off-route held files too
-   (`onRouteUploads`).
+   made. Once the draft has dropped its off-route answers, off-route files are deleted at the api
+   (`DELETE /citizen/applications/{id}/documents/{documentId}`, a 404 counting as deleted) and then dropped from the
+   session (`onRouteUploads`), all before the payment starts, so an abandoned branch's evidence is never filed.
 2. A `nextUrl` in the answer is checked by `approvePaymentRedirect` against `PAYMENT_REDIRECT_ORIGINS`
    (`src/payment/payment-origins.ts`) and answered with a `303` to it. An answer of `success` with no `nextUrl`
    means already paid and goes straight to the return route. `nextUrl` is never logged or stored.
@@ -191,8 +192,10 @@ a fee, a key or a card.
    `STALE_REVISION` is retried once; a 503 goes to `/payment-unavailable`; anything else unexpected goes to
    `/payment-problem`. Before the latch, `submitPaidApplication` refuses a session holding an unstored file
    (`hasUnstoredUpload`, route-blind because the return path never loads the answers) or holding no record of its
-   files at all, as a session restored after signing in again does. Either goes to `/application-not-sent`, and
-   the submit is never called (plan `docs/plans/completed/20261213-upload-evidence-gate.md`).
+   files at all. Either goes to `/application-not-sent`, and the submit is never called (plan
+   `docs/plans/completed/20261213-upload-evidence-gate.md`). A `success` return on a session with no record of its
+   files (restored after signing in again) first reads the api's list of the draft's documents; a failed read goes
+   to `/payment-unavailable` and submits nothing.
 
 **The id in the return path is only a lookup key.** If the session holds a draft id, it wins over the path's. If
 it holds none (the session expired and the citizen signed in again — `src/auth/session-lifetime.ts` sends an

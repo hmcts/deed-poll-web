@@ -1,4 +1,4 @@
-import { createDraft, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
+import { createDraft, deleteDocument, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
 import { emptyJourney, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import { payForJourney } from "./pay-for-application.js";
 
 vi.mock("@hmcts/deed-poll-api-client", () => ({
   createDraft: vi.fn(),
+  deleteDocument: vi.fn(),
   getDraft: vi.fn(),
   saveDraft: vi.fn(),
   startPayment: vi.fn()
@@ -22,6 +23,7 @@ describe("payForJourney", () => {
     // Stated rather than defaulted: the destination is checked against the approved origins.
     process.env.PAYMENT_REDIRECT_ORIGINS = "https://card.test";
     vi.mocked(createDraft).mockResolvedValue({ ok: true, data: draft() });
+    vi.mocked(deleteDocument).mockResolvedValue({ ok: true, data: undefined });
     vi.mocked(startPayment).mockResolvedValue({ ok: true, data: { nextUrl: NEXT_URL, state: "created", amountPence: 4200 } });
   });
 
@@ -226,16 +228,47 @@ describe("payForJourney", () => {
     expect(startPayment).not.toHaveBeenCalled();
   });
 
-  it("should keep an abandoned branch's files when the payment does not start", async () => {
-    vi.mocked(startPayment).mockResolvedValue({ ok: false, error: { kind: "unavailable", status: 503, message: "pay is down" } });
-    const abandoned = { consentlettertolodgeonbehalfofanadult_multiupload_1: [{ id: "2", name: "letter.pdf", mimeType: "application/pdf", size: 1 }] };
+  it("should delete an abandoned branch's stored files at the api before starting the payment, so they are not filed", async () => {
+    const abandoned = {
+      consentlettertolodgeonbehalfofanadult_multiupload_1: [{ id: "doc-2", documentId: "doc-2", name: "letter.pdf", mimeType: "application/pdf", size: 1 }]
+    };
+    const state = { ...completeJourney(), applicationId: "app-1" };
+    state.uploads = { ...state.uploads, ...abandoned };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+    expect(deleteDocument).toHaveBeenCalledTimes(1);
+    expect(deleteDocument).toHaveBeenCalledWith("app-1", "doc-2", TOKEN, CONFIG);
+    expect(vi.mocked(deleteDocument).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(startPayment).mock.invocationCallOrder[0] ?? 0);
+    expect(Object.keys(state.uploads ?? {})).toEqual(["ajuploadsupporting_multiupload_1"]);
+  });
+
+  it("should count an abandoned file the api no longer holds as deleted", async () => {
+    vi.mocked(deleteDocument).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "gone" } });
+    const state = { ...completeJourney(), applicationId: "app-1" };
+    state.uploads = {
+      ...state.uploads,
+      consentlettertolodgeonbehalfofanadult_multiupload_1: [{ id: "doc-2", documentId: "doc-2", name: "letter.pdf", mimeType: "application/pdf", size: 1 }]
+    };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+  });
+
+  it("should not start the payment, and keep the abandoned file listed, when the api cannot delete it", async () => {
+    vi.mocked(deleteDocument).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
+    const abandoned = {
+      consentlettertolodgeonbehalfofanadult_multiupload_1: [{ id: "doc-2", documentId: "doc-2", name: "letter.pdf", mimeType: "application/pdf", size: 1 }]
+    };
     const state = { ...completeJourney(), applicationId: "app-1" };
     state.uploads = { ...state.uploads, ...abandoned };
 
     const outcome = await payForJourney(sessionWith(state), CONFIG);
 
     expect(outcome).toEqual({ status: "unavailable" });
-    expect(startPayment).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
+    expect(startPayment).not.toHaveBeenCalled();
     expect(state.uploads).toMatchObject(abandoned);
   });
 

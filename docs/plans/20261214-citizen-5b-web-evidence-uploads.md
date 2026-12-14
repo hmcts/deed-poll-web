@@ -157,7 +157,7 @@ in `cy` with `// TODO(welsh)`, for Task 4's table.
 - [x] Extend `e2e-tests/tests/deed-poll/adult-own-name.spec.ts` (and the on-behalf spec) to upload a PDF, see it listed,
   remove one, and reach payment; add a refusal case through the mock seed. Run `yarn test:e2e --workers=1` by hand and
   record the result. Port 3200 may be held by another worktree's older mock: if so, run this worktree's mock on 3201
-  (`DEED_POLL_API_MOCK_PORT=3201 yarn mock:api`), start the app with `DEED_POLL_API_URL=http://127.0.0.1:3201
+  (`DEED_POLL_API_MOCK_PORT=3201 yarn mock:api`), start the app with `DEED_POLL_API_URL=http://localhost:3201
   REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false` and `AZURE_CONFIG_DIR` set to an empty directory
   (`docs/PIPELINES.md`), run the suite with `DEED_POLL_API_MOCK_URL=http://127.0.0.1:3201`, and stop every server you
   started afterwards. Check port 3000 is free first; never stop a server you did not start.

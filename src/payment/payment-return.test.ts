@@ -2,6 +2,7 @@ import { type ApiError, type PaymentState, paymentStatus, submitApplication } fr
 import { emptyJourney, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { openDraftUploads } from "../journey/draft-session.js";
 import { type ReturnOutcome, settlePaymentReturn } from "./payment-return.js";
 
 vi.mock("@hmcts/deed-poll-api-client", () => ({
@@ -194,14 +195,49 @@ describe("settlePaymentReturn", () => {
       expect(getJourney(session).paymentHandedOver).toBeUndefined();
     });
 
-    it("should not submit a restored draft whose payment succeeded, because the new session cannot show its evidence was stored", async () => {
+    it("should submit a restored draft whose payment succeeded once the api's list shows its evidence was stored", async () => {
       givenPayment("success");
+      // What the real read does with the api's list: every file carries the api's id.
+      vi.mocked(openDraftUploads).mockImplementationOnce(async ({ session }) => {
+        getJourney(session).uploads = {
+          ajuploadsupporting_multiupload_1: [{ id: "doc-1", documentId: "doc-1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048 }]
+        };
+        return { ok: true };
+      });
       const session = sessionWith(noDraft());
 
       const outcome = await settlePaymentReturn(session, "app-9", CONFIG);
 
-      expect(outcome).toEqual({ kind: "redirect", path: "/application-not-sent" });
-      expect(paymentStatus).toHaveBeenCalledTimes(1);
+      expect(openDraftUploads).toHaveBeenCalledWith({ session }, CONFIG);
+      expect(outcome).toEqual({ kind: "submitted" });
+      expect(submitApplication).toHaveBeenCalledWith("app-9", TOKEN, CONFIG);
+    });
+
+    it("should not submit a restored paid draft, and send it to the payments-unavailable page, when its files cannot be listed", async () => {
+      givenPayment("success");
+      vi.mocked(openDraftUploads).mockResolvedValueOnce({ ok: false, failure: "unavailable" });
+      const session = sessionWith(noDraft());
+
+      const outcome = await settlePaymentReturn(session, "app-9", CONFIG);
+
+      expect(outcome).toEqual({ kind: "redirect", path: "/payment-unavailable" });
+      expect(submitApplication).not.toHaveBeenCalled();
+      expect(getJourney(session).uploads).toBeUndefined();
+    });
+
+    it("should not read the list again for a session that already records its files", async () => {
+      givenPayment("success");
+
+      await settlePaymentReturn(sessionWith(draft("app-1")), "app-1", CONFIG);
+
+      expect(openDraftUploads).not.toHaveBeenCalled();
+    });
+
+    it("should report the citizen signed out when the api refuses their bearer on the list", async () => {
+      givenPayment("success");
+      vi.mocked(openDraftUploads).mockResolvedValueOnce({ ok: false, failure: "session-over" });
+
+      expect(await settlePaymentReturn(sessionWith(noDraft()), "app-9", CONFIG)).toEqual({ kind: "signed-out" });
       expect(submitApplication).not.toHaveBeenCalled();
     });
 

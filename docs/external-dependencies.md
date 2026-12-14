@@ -144,6 +144,13 @@ in this repo. The mock never answers 400 at payment start: that refusal is the a
 `startPayment`'s test against a raw server in `client.test.ts` and by the page tests in `check-answers.test.ts`
 and `pay-for-application.test.ts`.
 
+The citizen document routes (`POST`/`GET /citizen/applications/{id}/documents`,
+`DELETE /citizen/applications/{id}/documents/{documentId}`) hold metadata only: the bytes are counted, then dropped.
+They enforce the api's limits (10 files per field, 7 MB per file, and per-draft and per-citizen totals) with its
+`DOCUMENT_*` codes, scoped to the owner. `POST /__mock/refuse-upload` with `{"code": "<DOCUMENT_CODE>"}` makes the
+next upload answer that refusal, once. A citizen's fourth open draft answers 409 `TOO_MANY_DRAFTS`, as the api does,
+so a local run that starts more than three applications against one mock needs `POST /__mock/reset` between them.
+
 `libs/deed-poll-api-client/src/api/contract.test.ts` fails if `openapi.yaml` and the adapter disagree, so
 the contract cannot drift from the code that consumes it while both are maintained here. (Since the flatten
 there is also a `src/api/` at the repo root, which is this app's API *configuration* and something else

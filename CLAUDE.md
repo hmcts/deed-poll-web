@@ -50,7 +50,8 @@ measured.
    sends the citizen back to `/payment-return/{draftId}`, a return URL the api configures. That route reads the
    payment and, only when it is `success`, submits (`POST /citizen/applications/{id}/submit`) and shows the
    reference on `/confirmation`. Failed, pending, unavailable and problem outcomes have their own pages, and a `success` return whose session holds
-   unstored evidence, or no record of its files, is not submitted and goes to `/application-not-sent`. The id
+   unstored evidence is not submitted and goes to `/application-not-sent`; a session with no record of its files
+   reads them from the api's list first, and is not submitted if that read fails. The id
    in the return path is only a lookup key: the session's draft id wins, and without one only the api's
    owner-scoped read may set it. There is no fee page and no payment binding cookie. No GOV.UK Pay or Fees & Pay
    credentials, no fee code or amount anywhere in this repo. This
@@ -195,8 +196,9 @@ Follow these strict naming conventions throughout the project:
 
 ### 1. The `deed-poll-api` wire format
 - **Wire fields follow `libs/deed-poll-api-client/openapi.yaml`, operation by operation**, and the client
-  renames nothing. The draft operations (`/citizen/applications`, `/citizen/applications/{id}`) and
-  `/applications/{id}/documents` are snake_case: `created_at`, `updated_at`, `mime_type`. The payment and submit
+  renames nothing. The draft operations (`/citizen/applications`, `/citizen/applications/{id}`) and the document
+  operations (`/citizen/applications/{id}/documents`, `/citizen/applications/{id}/documents/{documentId}`) are
+  snake_case: `created_at`, `updated_at`, `mime_type`, `size_bytes`. The payment and submit
   operations (`/citizen/applications/{id}/payment`, `/citizen/applications/{id}/submit`) are camelCase, because
   that is what the api publishes: `nextUrl`, `amountPence`, `state`, `reference`
 - The wire shape stays behind the adapter. `wire.ts` is deliberately not exported from the package

@@ -16,6 +16,7 @@ import {
   type PageCopy,
   type PageDefinition,
   removeUpload,
+  setApplicationId,
   type UploadRejection
 } from "@hmcts/deed-poll-journey";
 import type { Request } from "express";
@@ -77,7 +78,11 @@ export function uploadPage<C extends UploadPageCopy>(field: string): JourneyPage
         );
         if (!stored.ok) {
           if (stored.error.kind === "unauthorized") await respondToDraftFailure("session-over", req, res);
-          else reject(copy.rejections[uploadRefusal(stored.error)]);
+          else if (stored.error.kind === "not-found") {
+            // Expired or deleted, as on every other draft call: the id names nothing, so it is forgotten.
+            setApplicationId(state, undefined);
+            await respondToDraftFailure("gone", req, res);
+          } else reject(copy.rejections[uploadRefusal(stored.error)]);
           return true;
         }
 
@@ -182,6 +187,9 @@ function uploadRefusal(error: ApiError): UploadRejection {
         return "unreadable-content";
     }
   }
+
+  // A 413 is a body the api's own request limit refused before reading its code: a file too large either way.
+  if (error.kind === "too-large") return "too-large";
 
   if (error.kind === "conflict") {
     switch (error.code) {
