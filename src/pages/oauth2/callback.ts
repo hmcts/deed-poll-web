@@ -124,8 +124,8 @@ async function landingPath(req: Request, returnTo: string, accessToken: string):
   if (!newest) return returnTo;
   setApplicationId(getJourney(req.session), newest.id);
   // Its files, so its upload pages list what the api holds (plan 5b decision 3). A failed read leaves them unknown
-  // rather than failing the sign-in: check your answers reads them again before the gate decides, and the submit path
-  // refuses a session with no record of them.
+  // rather than failing the sign-in: the upload pages and check your answers read them again before drawing a list or
+  // deciding the gate, and the submit path refuses a session with no record of them.
   const uploads = await openDraftUploads(req);
   if (!uploads.ok) console.error(`Could not list the newest draft's documents at sign-in: ${uploads.failure}`);
   if (!(await saveSession(req))) {

@@ -3,6 +3,7 @@ import { getJourney, type PageDefinition, setApplicationId, type UploadRejection
 import type { Request, Response } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { respondToDraftFailure } from "./draft-failure.js";
+import { openDraftUploads } from "./draft-session.js";
 import { type UploadPageCopy, uploadPage } from "./upload-page.js";
 
 vi.mock("@hmcts/deed-poll-api-client");
@@ -302,6 +303,36 @@ describe("uploadPage", () => {
     });
   });
 
+  describe("loading the held files", () => {
+    it("should read the api's list when the session has no record of the files", async () => {
+      const { req } = context();
+
+      const loaded = await load(req);
+
+      expect(loaded).toEqual({ ok: true });
+      expect(openDraftUploads).toHaveBeenCalledWith(req);
+    });
+
+    it("should report a failed read rather than draw an empty list", async () => {
+      const { req } = context();
+      vi.mocked(openDraftUploads).mockResolvedValueOnce({ ok: false, failure: "unavailable" });
+
+      const loaded = await load(req);
+
+      expect(loaded).toEqual({ ok: false, failure: "unavailable" });
+    });
+
+    it("should not read the list again when the session already holds the files", async () => {
+      const { req } = context();
+      getJourney(req.session).uploads = {};
+
+      const loaded = await load(req);
+
+      expect(loaded).toEqual({ ok: true });
+      expect(openDraftUploads).not.toHaveBeenCalled();
+    });
+  });
+
   it("should fall through to validate and continue when nothing is attached, withdrawn or asked for", async () => {
     const { req, res, render, redirect } = context();
 
@@ -322,6 +353,10 @@ describe("uploadPage", () => {
 
 function post(req: TestRequest, res: Response): boolean | Promise<boolean> {
   return uploadPage<UploadPageCopy>(FIELD).post?.({ req, res, page: PAGE, copy: COPY }) ?? false;
+}
+
+function load(req: TestRequest) {
+  return uploadPage<UploadPageCopy>(FIELD).load?.(req);
 }
 
 function context({ hasDraft = true }: { hasDraft?: boolean } = {}) {

@@ -144,8 +144,8 @@ grouped by field, each file's `id` and `documentId` the api's id. A failed read 
 as it was, never `{}`. Continue calls it after opening the draft; check your answers through a new `load` option on
 `createJourneyPage` (GET and POST, so only that page pays for the call); `/pay` after `openDraft`, because its
 `payForJourney` runs the same gate. The sign-in resume calls it too, but keeps that route's rule that a sign-in never
-fails on the api: a failed read is logged and the files stay unknown (`uploads` unset), so check your answers reads them
-again before the gate decides and the submit path still refuses a session with no record of them. The submit path and
+fails on the api: a failed read is logged and the files stay unknown (`uploads` unset), so both upload pages (a `load` that reads the list only while `uploads` is unset) and check your answers read them
+again before drawing a list or deciding the gate and the submit path still refuses a session with no record of them. The submit path and
 `/payment-return` are unchanged (decision 7). "New application" creates nothing itself: the draft is created by the
 first page's save, so `TOO_MANY_DRAFTS` there (and on any create) is the `too-many` failure, which now redirects 303 to
 `/applications?notStarted=too-many-drafts`, where the error summary is shown. That replaces the old "You have 10 saved

@@ -23,6 +23,7 @@ import type { Request } from "express";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
 import { respondToDraftFailure } from "./draft-failure.js";
+import { openDraftUploads } from "./draft-session.js";
 import { type JourneyPageOptions, renderJourneyPage, uploadView } from "./journey-page.js";
 
 /**
@@ -34,6 +35,11 @@ import { type JourneyPageOptions, renderJourneyPage, uploadView } from "./journe
  */
 export function uploadPage<C extends UploadPageCopy>(field: string): JourneyPageOptions<C> {
   return {
+    // Files left unknown, as a failed read at the sign-in resume leaves them, are read before the page is drawn or a
+    // file counted: a list drawn empty while the api holds files has the citizen attach the same evidence twice (plan
+    // 5b decision 3). A failed read here is the draft-failure page, never an empty list.
+    load: async (req) => (getJourney(req.session).uploads === undefined ? openDraftUploads(req) : { ok: true }),
+
     view: ({ state, copy }) => bodyCopy(copy, state, field),
 
     post: async ({ req, res, page, copy }) => {
