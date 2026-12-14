@@ -147,8 +147,8 @@ command.
 - [x] Tests: client parses both shapes and the new 409 code; mock tests for each.
 
 ### Task 2: The dashboard page
-- [ ] `/applications` per decision 1, `en` and `cy` (decision 6), tags, rows, empty and failure states.
-- [ ] Tests: one per status label, a null title, paid line, deletable vs not, empty list, api unavailable, signed out.
+- [x] `/applications` per decision 1, `en` and `cy` (decision 6), tags, rows, empty and failure states.
+- [x] Tests: one per status label, a null title, paid line, deletable vs not, empty list, api unavailable, signed out.
 
 ### Task 3: Continue and delete
 - [ ] Decisions 2 and 3, including `/start-again`'s 409.

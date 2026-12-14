@@ -253,3 +253,35 @@ Untranslated, English in `cy` and marked `TODO(welsh)` (plan `20261213-upload-ev
 | `/application-not-sent` | Your application has not been sent |
 | `/application-not-sent` | This service cannot receive documents online yet, so we have not sent your application. |
 | `/application-not-sent` | If you have paid, do not pay again. Contact us and give the date you paid. |
+
+### Welsh strings awaiting translation (plan 20261214-citizen-3b-dashboard)
+
+Every new string ships with the English in `cy` (the plan's decision 6). Nothing here has been translated.
+
+| Page | `en` | `cy` |
+|---|---|---|
+| `/applications` | Your applications | awaiting translation |
+| `/applications` | New application | awaiting translation |
+| `/applications` | In progress | awaiting translation |
+| `/applications` | We need you to confirm | awaiting translation |
+| `/applications` | We need more information | awaiting translation |
+| `/applications` | Received | awaiting translation |
+| `/applications` | Being considered | awaiting translation |
+| `/applications` | Sign and return your deed poll | awaiting translation |
+| `/applications` | Being enrolled | awaiting translation |
+| `/applications` | Enrolled | awaiting translation |
+| `/applications` | Returned | awaiting translation |
+| `/applications` | Reference | awaiting translation |
+| `/applications` | Submitted | awaiting translation |
+| `/applications` | Started | awaiting translation |
+| `/applications` | Saved until | awaiting translation |
+| `/applications` | You've paid. Continue to send your application. | awaiting translation |
+| `/applications` | Continue | awaiting translation |
+| `/applications` | Delete | awaiting translation |
+| `/applications` | You have no applications. | awaiting translation |
+| `/applications` | Start a new application | awaiting translation |
+| `/applications` | Applications you made by post are not shown here. To ask about one, contact the court. | awaiting translation |
+| `/applications` | Send us a message | awaiting translation |
+| `/applications` | Telephone | awaiting translation |
+| `/applications` | Sorry, there is a problem with the service | awaiting translation |
+| `/applications` | We could not show your applications. Try again later. | awaiting translation |

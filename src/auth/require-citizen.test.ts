@@ -34,6 +34,13 @@ describe("requireCitizen", () => {
     expect(response.headers.location).toBe(`/login?returnTo=${encodeURIComponent("/journeytype?lng=cy")}`);
   });
 
+  it("should send a signed-out visitor to sign in and back to Your applications", async () => {
+    const response = await request(app()).get("/applications");
+
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toBe(`/login?returnTo=${encodeURIComponent("/applications")}`);
+  });
+
   it("should let a signed-in citizen through", async () => {
     const response = await request(app({ citizenSignIn: { citizen: { uid: "u" } } })).get("/journeytype");
 

@@ -1,0 +1,20 @@
+/**
+ * Where the citizen's dashboard, "Your applications", lives (plan `docs/plans/20261214-citizen-3b-dashboard.md`).
+ */
+
+export const APPLICATIONS_PATH = "/applications";
+
+/**
+ * The hidden field the dashboard's "Start a new application" posts to `/start-again`, which otherwise deletes the open
+ * draft. From the dashboard the open draft is one of the applications listed there, so starting another must not delete
+ * it (plan decision 1). A crafted post can only spare the poster's own draft.
+ */
+export const KEEP_OPEN_DRAFT = { name: "_keepDraft", value: "keep" } as const;
+
+export function continuePath(id: string): string {
+  return `${APPLICATIONS_PATH}/${encodeURIComponent(id)}/continue`;
+}
+
+export function deletePath(id: string): string {
+  return `${APPLICATIONS_PATH}/${encodeURIComponent(id)}/delete`;
+}

@@ -35,6 +35,19 @@ export function showSavedUntil(req: Request, res: Response): void {
   res.locals.saveAndSignOut = { ...SAVE_AND_SIGN_OUT, text: localeCopy({ en, cy }, res).button };
 }
 
+/** A date the way the service writes one, "14 December 2026", in London time; undefined for one that is not a date. */
+export function longDate(iso: string, res: Response): string | undefined {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return undefined;
+
+  return new Intl.DateTimeFormat(res.locals.locale === "cy" ? "cy-GB" : "en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/London"
+  }).format(date);
+}
+
 /** Whether a journey page's POST came from its "Save and sign out" button. */
 export function isSaveAndSignOut(req: Request): boolean {
   return req.body?.[SAVE_AND_SIGN_OUT.name] === SAVE_AND_SIGN_OUT.value;
@@ -43,14 +56,7 @@ export function isSaveAndSignOut(req: Request): boolean {
 function savedUntilSentence(req: Request, res: Response): string | undefined {
   const expiresAt = EXPIRIES.get(req);
   if (!expiresAt) return undefined;
-  const date = new Date(expiresAt);
-  if (Number.isNaN(date.getTime())) return undefined;
-
-  const formatted = new Intl.DateTimeFormat(res.locals.locale === "cy" ? "cy-GB" : "en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Europe/London"
-  }).format(date);
+  const formatted = longDate(expiresAt, res);
+  if (!formatted) return undefined;
   return localeCopy({ en, cy }, res).savedUntil.replace("{date}", formatted);
 }

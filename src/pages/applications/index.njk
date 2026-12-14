@@ -1,0 +1,76 @@
+{#
+  "Your applications" (`index.ts`). Each card is written out rather than built with `govukSummaryList`'s `card`
+  option, because that option's actions are links only and "Continue" changes which draft the session has open, so it
+  is a POST with the CSRF field. "Delete" is a link to its confirmation page.
+
+  The contact details are `serviceConfig`'s, the values the contact page shows.
+#}
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  {% for application in applications %}
+    <div class="govuk-summary-card">
+      <div class="govuk-summary-card__title-wrapper">
+        <h2 class="govuk-summary-card__title">{{ application.title }}</h2>
+        {% if application.delete %}
+          <ul class="govuk-summary-card__actions">
+            <li class="govuk-summary-card__action">
+              <a class="govuk-link" href="{{ application.delete.href }}">{{ application.delete.text }}<span class="govuk-visually-hidden"> {{ application.title }}</span></a>
+            </li>
+          </ul>
+        {% endif %}
+      </div>
+      <div class="govuk-summary-card__content">
+        {% if application.tag %}
+          <p class="govuk-body">{{ govukTag(application.tag) }}</p>
+        {% endif %}
+
+        {% if application.rows.length %}
+          {{ govukSummaryList({ rows: application.rows }) }}
+        {% endif %}
+
+        {% if application.paid %}
+          <p class="govuk-body">{{ application.paid }}</p>
+        {% endif %}
+
+        {% if application.continue %}
+          <form method="post" action="{{ application.continue.action }}" novalidate>
+            {% include "csrf-token.njk" %}
+            {{ govukButton({
+              text: application.continue.text,
+              classes: "govuk-!-margin-bottom-0",
+              preventDoubleClick: true,
+              attributes: { "aria-label": application.continue.text + " " + application.title }
+            }) }}
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  {% else %}
+    <p class="govuk-body">{{ noApplications }}</p>
+  {% endfor %}
+
+  <form method="post" action="{{ startNewAction }}" novalidate>
+    {% include "csrf-token.njk" %}
+    <input type="hidden" name="{{ keepOpenDraft.name }}" value="{{ keepOpenDraft.value }}">
+    {{ govukButton({ text: startNew, classes: "govuk-button--secondary", preventDoubleClick: true }) }}
+  </form>
+
+  <p class="govuk-body">{{ byPost }}</p>
+
+  <p class="govuk-body">
+    <a href="{{ serviceConfig.contactFormUrl }}" class="govuk-link">{{ sendMessage }}</a>
+  </p>
+
+  <h2 class="govuk-heading-m">{{ telephone }}</h2>
+  <p class="govuk-body">{{ serviceConfig.contactPhone }}</p>
+  <p class="govuk-body">{{ serviceConfig.openingHours }}</p>
+  <p class="govuk-body">
+    <a href="{{ common.callChargesLink }}" class="govuk-link">{{ common.findOutAboutCallCharges }}</a>
+  </p>
+{% endblock %}
