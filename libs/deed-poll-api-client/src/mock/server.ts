@@ -22,7 +22,15 @@
  */
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { WireApplicationSummary, WireCitizenship, WireDocument, WireDraft, WirePaymentResponse, WirePaymentState } from "../api/wire.js";
+import type {
+  WireApplicationSummary,
+  WireCitizenNextStep,
+  WireCitizenship,
+  WireDocument,
+  WireDraft,
+  WirePaymentResponse,
+  WirePaymentState
+} from "../api/wire.js";
 import { WIRE_SCHEMAS } from "../api/wire.js";
 import {
   type ApplicationStatus,
@@ -193,7 +201,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
         createdAt: now,
         updatedAt: now,
         expiresAt: now + DRAFT_LIFETIME_MS,
-        documents: []
+        documents: [],
+        nextStep: null
       };
       applications.set(application.id, application);
 
@@ -259,7 +268,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
         createdAt: at,
         updatedAt: at,
         expiresAt: at + DRAFT_LIFETIME_MS,
-        documents: []
+        documents: [],
+        nextStep: seed.nextStep
       };
       if (seed.payment) {
         const payment: MockPayment = { reference: `mock-${randomUUID()}`, applicationId: application.id, reads: 0, finished: seed.payment };
@@ -300,7 +310,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
       submitted_at: application.submittedAt === null ? null : iso(application.submittedAt),
       reference: application.reference,
       deletable: !isSubmitted && (application.payment === undefined || UNPAID_PAYMENT_STATES.includes(storedState(application.payment))),
-      paid: !isSubmitted && application.payment !== undefined && storedState(application.payment) === "success"
+      paid: !isSubmitted && application.payment !== undefined && storedState(application.payment) === "success",
+      next_step: application.nextStep
     };
   }
 
@@ -686,6 +697,8 @@ interface MockApplication {
   /** The current payment; a new start replaces one that ended unpaid. */
   payment?: MockPayment;
   documents: WireDocument[];
+  /** What the api would say about the step it waits for; null for a draft and for one the journey submitted. */
+  nextStep: WireCitizenNextStep | null;
 }
 
 interface MockAnswer {

@@ -10,7 +10,7 @@
  * different environment variable, so one Playwright run can walk the happy path and then the failure
  * path without a second server.
  */
-import type { APPLICATION_STATUSES, WirePaymentState } from "../api/wire.js";
+import type { APPLICATION_STATUSES, WireCitizenNextStep, WirePaymentState } from "../api/wire.js";
 
 /**
  * `payment-success` is not a duplicate of `happy-path`: it stays `started` until the applicant is standing on
@@ -111,25 +111,30 @@ export const MOCK_VALIDATION_ERRORS = {
  * The drafts' answers are the journey's own field names, so continuing one lands on a real page: the named draft
  * stops after the new name, the untitled one after the journey type. `payment` is the draft's stored payment state;
  * `success` makes it paid, so the api would refuse to delete it (`HOLDS_PAYMENT`).
+ *
+ * `nextStep` is what the api's phase 4a would say about the step a submitted application waits for: `received` has a
+ * usual figure, `being-considered` is taking longer than usual, and every other seed has none.
  */
 export const MOCK_SEED_APPLICATIONS = {
   draft: {
     status: "IN_PROGRESS",
     answers: { journeytype_radios_1: "Adult", ajnewname_text_1: "Alex", ajnewname_text_2: "Sam", ajnewname_text_3: "Taylor" },
     progress: ["/journeytype", "/ajyourself", "/ajnewname"],
-    payment: null
+    payment: null,
+    nextStep: null
   },
-  "untitled-draft": { status: "IN_PROGRESS", answers: { journeytype_radios_1: "Minor" }, progress: ["/journeytype"], payment: null },
+  "untitled-draft": { status: "IN_PROGRESS", answers: { journeytype_radios_1: "Minor" }, progress: ["/journeytype"], payment: null, nextStep: null },
   "paid-draft": {
     status: "IN_PROGRESS",
     answers: { journeytype_radios_1: "Adult", ajnewname_text_1: "Jordan", ajnewname_text_3: "Lee" },
     progress: ["/journeytype", "/ajyourself", "/ajnewname"],
-    payment: "success"
+    payment: "success",
+    nextStep: null
   },
   "confirmation-needed": submittedSeed("CONFIRMATION_NEEDED", "Robin Ash"),
   "more-information-needed": submittedSeed("MORE_INFORMATION_NEEDED", "Casey Birch"),
-  received: submittedSeed("RECEIVED", "Morgan Cedar"),
-  "being-considered": submittedSeed("BEING_CONSIDERED", "Riley Dale"),
+  received: submittedSeed("RECEIVED", "Morgan Cedar", { usual_days: 14, longer_than_usual: false }),
+  "being-considered": submittedSeed("BEING_CONSIDERED", "Riley Dale", { usual_days: 28, longer_than_usual: true }),
   "signature-needed": submittedSeed("SIGNATURE_NEEDED", "Jamie Elm"),
   "being-enrolled": submittedSeed("BEING_ENROLLED", "Quinn Fir"),
   enrolled: submittedSeed("ENROLLED", "Avery Glen"),
@@ -148,10 +153,16 @@ export function isMockSeedApplication(value: unknown): value is MockSeedName {
 }
 
 /** A submitted application in `status`, whose new name is `name` (given name, then surname). */
-function submittedSeed(status: Exclude<ApplicationStatus, "IN_PROGRESS">, name: string): MockSeedApplication {
+function submittedSeed(status: Exclude<ApplicationStatus, "IN_PROGRESS">, name: string, nextStep: WireCitizenNextStep | null = null): MockSeedApplication {
   const [given, surname] = name.split(" ");
 
-  return { status, answers: { journeytype_radios_1: "Adult", ajnewname_text_1: given, ajnewname_text_3: surname }, progress: [], payment: "success" };
+  return {
+    status,
+    answers: { journeytype_radios_1: "Adult", ajnewname_text_1: given, ajnewname_text_3: surname },
+    progress: [],
+    payment: "success",
+    nextStep
+  };
 }
 
 export type CitizenOperation = "list" | "create" | "read" | "save" | "delete" | "start-payment" | "read-payment" | "submit";
@@ -186,4 +197,5 @@ export interface MockSeedApplication {
   answers: Readonly<Record<string, string>>;
   progress: readonly string[];
   payment: "success" | null;
+  nextStep: WireCitizenNextStep | null;
 }

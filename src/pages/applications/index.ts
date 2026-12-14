@@ -6,7 +6,7 @@
  * the api's (phase 3a): this page turns them into words and decides nothing about them. A status the api adds later
  * reaches here as `null` and its card shows no tag rather than failing the page.
  */
-import { type ApplicationStatus, type ApplicationSummary, listApplications } from "@hmcts/deed-poll-api-client";
+import { type ApplicationStatus, type ApplicationSummary, listApplications, type NextStep } from "@hmcts/deed-poll-api-client";
 import { START_AGAIN_PATH } from "@hmcts/deed-poll-journey";
 import type { RequestHandler, Response } from "express";
 import { apiConfig } from "../../api/deed-poll-api.js";
@@ -50,6 +50,13 @@ const en = {
     submitted: "Submitted",
     started: "Started",
     savedUntil: "Saved until"
+  },
+  // How long the step the application waits on usually takes (plan `docs/plans/20261214-citizen-4b-next-step-timing.md`).
+  // The figure and whether it is overdue are the api's; this page only words them.
+  nextStep: {
+    usualDay: "This step usually takes about 1 day.",
+    usualDays: "This step usually takes about {days} days.",
+    longerThanUsual: "This is taking longer than usual."
   },
   paid: "You've paid. Continue to send your application.",
   continue: "Continue",
@@ -122,11 +129,18 @@ function card(application: ApplicationSummary, copy: typeof en, res: Response): 
   return {
     title: application.title ?? copy.newApplication,
     tag: application.status ? { text: copy.statuses[application.status], classes: TAG_CLASSES[application.status] } : undefined,
+    nextStep: nextStepLine(application.nextStep, copy),
     rows,
     paid: !isSubmitted && application.isPaid ? copy.paid : undefined,
     continue: application.action === "CONTINUE" ? { text: copy.continue, action: continuePath(application.id) } : undefined,
     delete: application.isDeletable ? { text: copy.delete, href: deletePath(application.id) } : undefined
   };
+}
+
+function nextStepLine(nextStep: NextStep | null, copy: typeof en): string | undefined {
+  if (!nextStep) return undefined;
+  if (nextStep.isLongerThanUsual) return copy.nextStep.longerThanUsual;
+  return nextStep.usualDays === 1 ? copy.nextStep.usualDay : copy.nextStep.usualDays.replace("{days}", String(nextStep.usualDays));
 }
 
 function row(key: string, value: string | null | undefined): SummaryRow | undefined {
@@ -141,6 +155,7 @@ interface SummaryRow {
 interface ApplicationCard {
   title: string;
   tag: { text: string; classes: string } | undefined;
+  nextStep: string | undefined;
   rows: SummaryRow[];
   paid: string | undefined;
   continue: { text: string; action: string } | undefined;

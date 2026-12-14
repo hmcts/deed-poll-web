@@ -63,6 +63,12 @@ export const APPLICATION_STATUSES = [
   "RETURNED"
 ] as const;
 
+/** How long the step an application waits at the court for usually takes. The api decides both; this app renders them. */
+const citizenNextStepSchema = z.object({
+  usual_days: z.number().int().min(1),
+  longer_than_usual: z.boolean()
+});
+
 /**
  * One row of the dashboard. The nullable properties are optional because the api's spec does not require them, so
  * an omitted one reads as null rather than failing the list.
@@ -82,7 +88,9 @@ const applicationSummarySchema = z.object({
   submitted_at: z.string().nullable().optional(),
   reference: z.string().nullable().optional(),
   deletable: z.boolean(),
-  paid: z.boolean()
+  paid: z.boolean(),
+  /** Absent from an api without phase 4a, which reads as null: no line. */
+  next_step: citizenNextStepSchema.nullable().optional()
 });
 
 const createDraftRequestSchema = z.object({
@@ -155,6 +163,7 @@ const validationProblemSchema = z.object({
 export const WIRE_SCHEMAS = {
   Draft: draftSchema,
   ApplicationSummary: applicationSummarySchema,
+  CitizenNextStep: citizenNextStepSchema,
   CreateDraftRequest: createDraftRequestSchema,
   SaveDraftRequest: saveDraftRequestSchema,
   DraftRefusal: draftRefusalSchema,
@@ -178,6 +187,7 @@ export const WIRE_ENUM_SCHEMAS: readonly string[] = ["AnswerValue"];
 export type WireCitizenship = z.infer<typeof citizenshipSchema>;
 export type WireDraft = z.infer<typeof draftSchema>;
 export type WireApplicationSummary = z.infer<typeof applicationSummarySchema>;
+export type WireCitizenNextStep = z.infer<typeof citizenNextStepSchema>;
 export type WireConflictCode = z.infer<typeof draftConflictSchema>["code"];
 export type WireCreateDraftRequest = z.infer<typeof createDraftRequestSchema>;
 export type WireSaveDraftRequest = z.infer<typeof saveDraftRequestSchema>;

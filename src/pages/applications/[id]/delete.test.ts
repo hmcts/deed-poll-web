@@ -285,6 +285,7 @@ function summary(overrides: Partial<ApplicationSummary> = {}): ApplicationSummar
     reference: null,
     isDeletable: true,
     isPaid: false,
+    nextStep: null,
     ...overrides
   };
 }

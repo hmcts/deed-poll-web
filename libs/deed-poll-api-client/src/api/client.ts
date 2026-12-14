@@ -367,7 +367,8 @@ function toApplicationSummary(wire: WireApplicationSummary): ApplicationSummary 
     submittedAt: wire.submitted_at ?? null,
     reference: wire.reference ?? null,
     isDeletable: wire.deletable,
-    isPaid: wire.paid
+    isPaid: wire.paid,
+    nextStep: wire.next_step ? { usualDays: wire.next_step.usual_days, isLongerThanUsual: wire.next_step.longer_than_usual } : null
   };
 }
 
@@ -561,6 +562,16 @@ export interface ApplicationSummary {
   isDeletable: boolean;
   /** A display hint from the api's stored payment status, never evidence of payment. */
   isPaid: boolean;
+  /** How long the step it waits at the court for usually takes; null for a draft and whenever the api has no figure. */
+  nextStep: NextStep | null;
+}
+
+/** The api's answer, rendered as it is: this app does no date arithmetic and no rounding. */
+export interface NextStep {
+  /** Whole calendar days, at least 1. */
+  usualDays: number;
+  /** When true the line gives no number. */
+  isLongerThanUsual: boolean;
 }
 
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];

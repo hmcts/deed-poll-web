@@ -186,7 +186,8 @@ describe("listApplications", () => {
           submittedAt: null,
           reference: null,
           isDeletable: true,
-          isPaid: false
+          isPaid: false,
+          nextStep: null
         }
       ]
     });
@@ -260,10 +261,58 @@ describe("listApplications", () => {
           submittedAt: null,
           reference: null,
           isDeletable: true,
-          isPaid: false
+          isPaid: false,
+          nextStep: null
         }
       ]
     });
+  });
+
+  it("should read the api's next step as it is, a usual figure, longer than usual and none", async () => {
+    const submitted = { action: "NONE", deletable: false, paid: false };
+    const stub = await stubServer(() => [
+      { ...submitted, id: "usual", status: "RECEIVED", next_step: { usual_days: 14, longer_than_usual: false } },
+      { ...submitted, id: "longer", status: "BEING_CONSIDERED", next_step: { usual_days: 28, longer_than_usual: true } },
+      { ...submitted, id: "none", status: "ENROLLED", next_step: null },
+      { ...submitted, id: "older-api", status: "RETURNED" }
+    ]);
+
+    const listed = await listApplications(CITIZEN, { baseUrl: stub.url });
+
+    await stub.close();
+    expect(listed).toMatchObject({
+      ok: true,
+      data: [
+        { id: "usual", nextStep: { usualDays: 14, isLongerThanUsual: false } },
+        { id: "longer", nextStep: { usualDays: 28, isLongerThanUsual: true } },
+        { id: "none", nextStep: null },
+        { id: "older-api", nextStep: null }
+      ]
+    });
+  });
+
+  it("should report invalid-response when the next step has no usual figure of at least one day", async () => {
+    const stub = await stubServer(() => [
+      { id: "a-1", status: "RECEIVED", action: "NONE", deletable: false, paid: false, next_step: { usual_days: 0, longer_than_usual: false } }
+    ]);
+
+    const listed = await listApplications(CITIZEN, { baseUrl: stub.url });
+
+    await stub.close();
+    expect(listed).toMatchObject({ ok: false, error: { kind: "invalid-response", message: expect.stringContaining("usual_days") } });
+  });
+
+  it.each([
+    ["a fractional usual figure", { usual_days: 14.5, longer_than_usual: false }],
+    ["no longer-than-usual flag", { usual_days: 14 }],
+    ["an empty object", {}]
+  ])("should report invalid-response when the next step has %s", async (_, nextStep) => {
+    const stub = await stubServer(() => [{ id: "a-1", status: "RECEIVED", action: "NONE", deletable: false, paid: false, next_step: nextStep }]);
+
+    const listed = await listApplications(CITIZEN, { baseUrl: stub.url });
+
+    await stub.close();
+    expect(listed).toMatchObject({ ok: false, error: { kind: "invalid-response" } });
   });
 
   it("should report invalid-response when a required property is missing", async () => {
