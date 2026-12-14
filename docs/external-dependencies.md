@@ -293,3 +293,4 @@ Every new string ships with the English in `cy` (the plan's decision 6). Nothing
 | `/applications/{id}/delete` | New application | awaiting translation |
 | `/applications/{id}/delete` | Yes, delete it | awaiting translation |
 | `/applications/{id}/delete` | Cancel | awaiting translation |
+| Header, every page when signed in | Your applications | awaiting translation |

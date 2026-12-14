@@ -1,11 +1,11 @@
+import { type ApplicationSummary, listApplications } from "@hmcts/deed-poll-api-client";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { signIn } from "../../auth/citizen-session.js";
 import { completeLogin } from "../../auth/idam.js";
-import { resumeSavedApplication } from "../../journey/resume.js";
 import { GET } from "./callback.js";
 
-vi.mock("../../journey/resume.js");
+vi.mock("@hmcts/deed-poll-api-client");
 
 vi.mock("../../auth/idam.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../auth/idam.js")>()),
@@ -24,7 +24,7 @@ describe("GET /oauth2/callback", () => {
     vi.clearAllMocks();
     vi.mocked(completeLogin).mockResolvedValue(CITIZEN);
     vi.mocked(signIn).mockResolvedValue();
-    vi.mocked(resumeSavedApplication).mockResolvedValue(undefined);
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [] });
   });
 
   it("should sign the citizen in and send them where they were going", async () => {
@@ -36,33 +36,63 @@ describe("GET /oauth2/callback", () => {
     expect(res.redirect).toHaveBeenCalledWith("/journeytype");
   });
 
-  it("should send a citizen who was only starting to their saved application", async () => {
-    vi.mocked(resumeSavedApplication).mockResolvedValue("/ajyourself");
+  it.each(["/", "/journeytype"])("should start a new application when a citizen starting at %s has none", async (returnTo) => {
+    const { req, res } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo });
+
+    await GET(req, res);
+
+    expect(listApplications).toHaveBeenCalledWith("a", expect.anything(), { include: "submitted" });
+    expect(res.redirect).toHaveBeenCalledWith(returnTo);
+  });
+
+  it("should land a citizen starting with drafts only on Your applications", async () => {
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("d-1", "IN_PROGRESS"), summary("d-2", "IN_PROGRESS")] });
     const { req, res } = context({ code: "c", state: "expected" });
 
     await GET(req, res);
 
-    expect(resumeSavedApplication).toHaveBeenCalledWith(req, "a");
-    expect(res.redirect).toHaveBeenCalledWith("/ajyourself");
+    expect(res.redirect).toHaveBeenCalledWith("/applications");
   });
 
-  it("should open the saved application but still go to the page the citizen was heading for", async () => {
-    vi.mocked(resumeSavedApplication).mockResolvedValue("/ajyourself");
+  it("should land a citizen starting with only a submitted application on Your applications", async () => {
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("s-1", "RECEIVED")] });
+    const { req, res } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/" });
+
+    await GET(req, res);
+
+    expect(res.redirect).toHaveBeenCalledWith("/applications");
+  });
+
+  it("should not fail the sign-in, and log only the error kind, when the api cannot list the applications", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(listApplications).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "ECONNREFUSED" } });
+    const { req, res } = context({ code: "c", state: "expected" });
+
+    await GET(req, res);
+
+    expect(signIn).toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith("/journeytype");
+    expect(error).toHaveBeenCalledWith("Could not list the citizen's applications at sign-in: unavailable");
+    error.mockRestore();
+  });
+
+  it("should send a citizen heading for a specific page there, without asking the api", async () => {
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("d-1", "IN_PROGRESS")] });
     const { req, res } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/check-answers" });
 
     await GET(req, res);
 
-    expect(resumeSavedApplication).toHaveBeenCalledWith(req, "a");
+    expect(listApplications).not.toHaveBeenCalled();
     expect(res.redirect).toHaveBeenCalledWith("/check-answers");
   });
 
-  it("should not open the newest saved application when the citizen is coming back from paying for one", async () => {
-    vi.mocked(resumeSavedApplication).mockResolvedValue("/ajyourself");
+  it("should send a citizen coming back from paying to the payment return, not the dashboard", async () => {
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("draft-paid", "IN_PROGRESS")] });
     const { req, res } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/payment-return/draft-paid" });
 
     await GET(req, res);
 
-    expect(resumeSavedApplication).not.toHaveBeenCalled();
+    expect(listApplications).not.toHaveBeenCalled();
     expect(res.redirect).toHaveBeenCalledWith("/payment-return/draft-paid");
   });
 
@@ -172,4 +202,22 @@ function context(query: Record<string, unknown>, flow: typeof FLOW | null = FLOW
   res.status.mockReturnValue(res);
   const req = { query, session, originalUrl: `/oauth2/callback?${new URLSearchParams(query as Record<string, string>)}` };
   return { req: req as unknown as Request, res: res as unknown as Response & typeof res, session };
+}
+
+function summary(id: string, status: ApplicationSummary["status"]): ApplicationSummary {
+  const isDraft = status === "IN_PROGRESS";
+  return {
+    id,
+    kind: "adult",
+    title: null,
+    status,
+    action: isDraft ? "CONTINUE" : "NONE",
+    startedAt: "2026-12-01T09:00:00Z",
+    updatedAt: isDraft ? "2026-12-02T09:00:00Z" : null,
+    expiresAt: isDraft ? "2027-01-01T00:00:00Z" : null,
+    submittedAt: isDraft ? null : "2026-12-03T09:00:00Z",
+    reference: isDraft ? null : "KBDP2026-000123",
+    isDeletable: isDraft,
+    isPaid: false
+  };
 }

@@ -157,8 +157,8 @@ command.
   confirm page; delete 204/404/409; deleting the open draft clears the journey; start-again with `HOLDS_PAYMENT`.
 
 ### Task 4: Landing and header
-- [ ] Decisions 4 and 5; remove `resume.ts` and its test.
-- [ ] Tests: callback with no applications, with drafts only, with a submitted only, with the api failing, with a
+- [x] Decisions 4 and 5; remove `resume.ts` and its test.
+- [x] Tests: callback with no applications, with drafts only, with a submitted only, with the api failing, with a
   `returnTo` elsewhere, with `/payment-return/{id}`; `/` when signed in; header shows the link only when signed in, in both
   languages.
 
