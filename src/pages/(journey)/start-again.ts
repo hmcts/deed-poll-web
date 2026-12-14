@@ -19,7 +19,7 @@ import { clearJourney, getJourney, isSubmitted, JOURNEY_START_PATH } from "@hmct
 import type { RequestHandler } from "express";
 import { apiConfig } from "../../api/deed-poll-api.js";
 import { signedInCitizen } from "../../auth/citizen-session.js";
-import { KEEP_OPEN_DRAFT } from "../../dashboard/dashboard-paths.js";
+import { HOLDS_PAYMENT_PATH, KEEP_OPEN_DRAFT } from "../../dashboard/dashboard-paths.js";
 import { clearEligibility } from "../../eligibility/eligibility.js";
 import { respondToDraftFailure } from "../../journey/draft-failure.js";
 
@@ -39,6 +39,9 @@ export const POST: RequestHandler = async (req, res) => {
       const deleted = await deleteDraft(applicationId, citizen.accessToken, apiConfig());
       if (!deleted.ok && deleted.error.kind !== "not-found") {
         console.error(`Could not delete the draft on starting again: ${deleted.error.kind}`);
+        // A draft holding a payment is kept by the api, and so is its journey: the dashboard says why and lists it
+        // (plan `docs/plans/20261214-citizen-3b-dashboard.md`, decision 3).
+        if (deleted.error.kind === "conflict" && deleted.error.code === "HOLDS_PAYMENT") return res.redirect(303, HOLDS_PAYMENT_PATH);
         return respondToDraftFailure(deleted.error.kind === "unauthorized" ? "session-over" : "unavailable", req, res);
       }
     }

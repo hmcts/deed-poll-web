@@ -151,8 +151,9 @@ command.
 - [x] Tests: one per status label, a null title, paid line, deletable vs not, empty list, api unavailable, signed out.
 
 ### Task 3: Continue and delete
-- [ ] Decisions 2 and 3, including `/start-again`'s 409.
-- [ ] Tests: continue opens the draft and lands on the next unanswered page; CSRF refused without a token; delete
+- [x] Decisions 2 and 3, including `/start-again`'s 409. The delete outcome is a query the dashboard reads
+  (`?deleted=1`, `?notDeleted=holds-payment`), not a session flash: no session write, and a forged one only misleads its own visitor.
+- [x] Tests: continue opens the draft and lands on the next unanswered page; CSRF refused without a token; delete
   confirm page; delete 204/404/409; deleting the open draft clears the journey; start-again with `HOLDS_PAYMENT`.
 
 ### Task 4: Landing and header

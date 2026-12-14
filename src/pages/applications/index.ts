@@ -59,6 +59,10 @@ const en = {
   byPost: "Applications you made by post are not shown here. To ask about one, contact the court.",
   sendMessage: "Send us a message",
   telephone: "Telephone",
+  deleted: "Application deleted",
+  success: "Success",
+  errorSummaryTitle: "There is a problem",
+  holdsPayment: "This application has a payment and cannot be deleted",
   unavailable: {
     title: "Sorry, there is a problem with the service",
     body: "We could not show your applications. Try again later."
@@ -85,8 +89,15 @@ export const GET: RequestHandler = async (req, res) => {
     return res.status(503).render("draft-notice", { title: copy.unavailable.title, body: copy.unavailable.body });
   }
 
+  // Set by the delete's redirect (`dashboard-paths.ts`); a forged one only shows its own visitor the message.
+  const isDeleted = req.query.deleted === "1";
+  const isHoldingPayment = req.query.notDeleted === "holds-payment";
+
   res.render(ID, {
     title: copy.title,
+    deletedBanner: isDeleted ? { titleText: copy.success, text: copy.deleted } : undefined,
+    errorSummaryTitle: copy.errorSummaryTitle,
+    errors: isHoldingPayment ? [{ text: copy.holdsPayment }] : undefined,
     applications: listed.data.map((application) => card(application, copy, res)),
     noApplications: copy.noApplications,
     startNew: copy.startNew,

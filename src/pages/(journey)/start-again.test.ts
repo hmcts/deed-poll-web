@@ -79,6 +79,20 @@ describe("start-again", () => {
     expect(deleteDraft).not.toHaveBeenCalled();
   });
 
+  it("should keep the journey and send the citizen to their applications when the open draft holds a payment", async () => {
+    vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "conflict", code: "HOLDS_PAYMENT", status: 409, message: "409" } });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { req, res, redirect, session } = context({ answers: {}, visited: [], applicationId: "d-1" });
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } }, save: (cb: () => void) => cb() });
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith(303, "/applications?notDeleted=holds-payment");
+    expect(res.status).not.toHaveBeenCalled();
+    expect(session.deedPollJourney).toEqual({ answers: {}, visited: [], applicationId: "d-1" });
+    logged.mockRestore();
+  });
+
   it("should keep the journey and show the problem page when the draft cannot be deleted", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "down" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);

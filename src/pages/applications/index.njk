@@ -7,10 +7,20 @@
 #}
 {% extends "layouts/default.njk" %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 
 {% block page_content %}
+  {% if errors %}
+    {{ govukErrorSummary({ titleText: errorSummaryTitle, errorList: errors }) }}
+  {% endif %}
+
+  {% if deletedBanner %}
+    {{ govukNotificationBanner({ type: "success", titleText: deletedBanner.titleText, text: deletedBanner.text }) }}
+  {% endif %}
+
   <h1 class="govuk-heading-l">{{ title }}</h1>
 
   {% for application in applications %}

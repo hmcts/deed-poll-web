@@ -285,3 +285,11 @@ Every new string ships with the English in `cy` (the plan's decision 6). Nothing
 | `/applications` | Telephone | awaiting translation |
 | `/applications` | Sorry, there is a problem with the service | awaiting translation |
 | `/applications` | We could not show your applications. Try again later. | awaiting translation |
+| `/applications` | Success | awaiting translation |
+| `/applications` | Application deleted | awaiting translation |
+| `/applications` | There is a problem | awaiting translation |
+| `/applications` | This application has a payment and cannot be deleted | awaiting translation |
+| `/applications/{id}/delete` | Are you sure you want to delete this application? | awaiting translation |
+| `/applications/{id}/delete` | New application | awaiting translation |
+| `/applications/{id}/delete` | Yes, delete it | awaiting translation |
+| `/applications/{id}/delete` | Cancel | awaiting translation |

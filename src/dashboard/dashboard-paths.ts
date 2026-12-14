@@ -11,6 +11,15 @@ export const APPLICATIONS_PATH = "/applications";
  */
 export const KEEP_OPEN_DRAFT = { name: "_keepDraft", value: "keep" } as const;
 
+/**
+ * Where a delete lands, saying how it went. A query the dashboard reads rather than a flash on the session: it needs no
+ * session write, and a forged one only shows its own visitor a banner (plan decision 3).
+ */
+export const DELETED_PATH = `${APPLICATIONS_PATH}?deleted=1`;
+
+/** Where a refused delete lands: the draft holds a payment, so the api kept it (plan decision 3). */
+export const HOLDS_PAYMENT_PATH = `${APPLICATIONS_PATH}?notDeleted=holds-payment`;
+
 export function continuePath(id: string): string {
   return `${APPLICATIONS_PATH}/${encodeURIComponent(id)}/continue`;
 }

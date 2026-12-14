@@ -217,6 +217,44 @@ describe("/applications", () => {
     expect(page).toContain('<input type="hidden" name="_keepDraft" value="keep">');
   });
 
+  it("should show the success banner after a delete", async () => {
+    listed([]);
+    const { req, res, render } = context();
+    Object.assign(req, { query: { deleted: "1" } });
+
+    await GET(req, res, vi.fn());
+
+    const page = html(render);
+    expect(page).toContain("govuk-notification-banner--success");
+    expect(page).toContain("Application deleted");
+    expect(page).not.toContain("govuk-error-summary");
+  });
+
+  it("should show the error summary when a delete was refused because the draft holds a payment", async () => {
+    listed([draft({ isPaid: true, isDeletable: false })]);
+    const { req, res, render } = context();
+    Object.assign(req, { query: { notDeleted: "holds-payment" } });
+
+    await GET(req, res, vi.fn());
+
+    const page = html(render);
+    expect(page).toContain("govuk-error-summary");
+    expect(page).toContain("There is a problem");
+    expect(page).toContain("This application has a payment and cannot be deleted");
+    expect(page).not.toContain("govuk-notification-banner");
+  });
+
+  it("should show neither the banner nor the error summary on an ordinary visit", async () => {
+    listed([draft()]);
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    const page = html(render);
+    expect(page).not.toContain("govuk-error-summary");
+    expect(page).not.toContain("govuk-notification-banner");
+  });
+
   it("should give the page exactly one h1, carrying the title", async () => {
     listed([draft(), draft({ id: "d-2" })]);
     const { req, res, render } = context();
