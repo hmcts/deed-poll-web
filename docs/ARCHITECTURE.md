@@ -24,6 +24,7 @@ of the open draft. See [`../CLAUDE.md`](../CLAUDE.md) for the architecture decis
 │  src/payment/        start a payment, hand-over, and the return    │
 │  src/security/       CSRF, session, rate limit, multipart          │
 │  src/submission/     submit the paid draft, double-submit latch    │
+│  src/dashboard/      Your applications: paths, session save        │
 │                                                                   │
 │  libs/deed-poll-journey     the journey as data: fields,          │
 │                             validation, branching, summary         │
@@ -61,8 +62,9 @@ deed-poll-web/
 │   ├── analytics/              # whether GTM is on (enabled and a container id), which the CSP follows
 │   ├── security/               # CSRF, session, rate limit, multipart parsing, Redis client options, security events
 │   ├── submission/             # submit the paid draft, double-submit latch
+│   ├── dashboard/              # "Your applications": its paths, the keep-draft field, session save
 │   ├── assets/                 # SCSS and JS bundles
-│   └── pages/                  # routes: (journey)/ (payment)/ (errors)/ (components)/ __conformance/
+│   └── pages/                  # routes: (journey)/ (payment)/ (errors)/ (components)/ applications/ __conformance/
 ├── config/                     # `config` layers: default, production, custom-environment-variables
 ├── libs/                       # workspaces, imported by name
 ├── e2e-tests/                  # Playwright, including the @smoke subset
@@ -132,7 +134,8 @@ Two properties of the adapter shape everything that consumes it:
 - **It is the only thing that knows the API exists.** A page never constructs a URL, a header or a wire
   payload.
 
-`openapi.yaml` carries the api's citizen operations (`/citizen/applications`, create, list, read, save, delete), each
+`openapi.yaml` carries the api's citizen operations (`/citizen/applications`, create, list, read, save, delete; the list
+with `include=submitted` returns submitted applications too, each with the status the api computed), each
 sent with the S2S token and the citizen's own bearer. Authenticating this app **to** that API is outstanding and tracked in
 [`external-dependencies.md`](external-dependencies.md) — a real credential, not an optional one.
 
@@ -141,8 +144,13 @@ sent with the S2S token and the citizen's own bearer. Authenticating this app **
 Answers live in the citizen's draft at `deed-poll-api` (`src/journey/draft-session.ts`): the first valid page creates it,
 each later page merges into it with the revision it read, and a draft is kept for the period a Delivery Manager sets (30
 days to start). Failures are shown as copy (`src/journey/draft-failure.ts`); only a 401 ends the session. Start again
-deletes the draft and, for a signed-in citizen, moves them to a new session id carrying only the sign-in, so a delayed
-write cannot put the abandoned draft back (plan [`plans/20261213-start-again-stale-session.md`](plans/20261213-start-again-stale-session.md)). The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
+deletes the open draft, except from "Your applications", which keeps it; either way a signed-in citizen moves to a new
+session id carrying only the sign-in, so a delayed write cannot put the abandoned draft back (plan
+[`plans/20261213-start-again-stale-session.md`](plans/completed/20261213-start-again-stale-session.md)). A draft the api
+refuses to delete because it holds a payment (409 `HOLDS_PAYMENT`) is kept, and the citizen is shown why on
+`/applications`. At sign-in a citizen who was starting lands on "Your applications" when they have any application, and
+otherwise on the first question; a citizen heading for a specific page goes there with their newest draft open, except a
+payment return (plan [`plans/20261214-citizen-3b-dashboard.md`](plans/completed/20261214-citizen-3b-dashboard.md), decision 4). The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
 `SESSION_SECRET`, ending after 24 idle minutes, 8 hours or the access token's expiry (see "Security posture" below). Consequences worth stating:
 
 - **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks. During an

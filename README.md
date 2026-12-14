@@ -27,8 +27,12 @@ journey stops at check your answers: no payment is started and nothing is submit
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | The chart, the vault, the three secrets, and how to debug a deployed pod |
 | [`.claude/rules/frontend.md`](.claude/rules/frontend.md) | How to add a journey page |
 
-The applicant journey starts at <http://localhost:3000/journeytype>. `/` is still the template's feature
-landing page.
+The applicant journey starts at <http://localhost:3000/journeytype>. A signed-out visitor at `/` goes to the
+eligibility check and then to sign-in. A signed-in citizen, or one who has just signed in with an application
+(a draft or a submitted one), goes to "Your applications" at `/applications`. That page continues a draft,
+deletes one that holds no payment and starts a new application (plan
+[`docs/plans/20261214-citizen-3b-dashboard.md`](docs/plans/20261214-citizen-3b-dashboard.md)). It needs
+deed-poll-api's phase 3a deployed first, see [`docs/external-dependencies.md`](docs/external-dependencies.md).
 
 ## ✨ Key Features
 
@@ -83,8 +87,9 @@ deed-poll-web/
 │   ├── analytics/              # whether GTM is on (enabled and a container id), which the CSP follows
 │   ├── security/               # CSRF, session, rate limit, multipart parsing, Redis client options, security events
 │   ├── submission/             # Submit the paid application, double-submit latch
+│   ├── dashboard/              # "Your applications": its paths, the keep-draft field, session save
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite
-│   └── pages/                  # Routes (simple-router): (journey)/ (payment)/ (errors)/ (components)/
+│   └── pages/                  # Routes (simple-router): (journey)/ (payment)/ (errors)/ (components)/ applications/
 ├── config/                     # `config` package layers — default, production, env-var mapping
 ├── libs/                       # Modular packages (explicitly registered)
 │   ├── deed-poll-journey/      # Journey engine: page definitions, validation, branching, summary
@@ -134,7 +139,7 @@ hand instead, as [`docs/PIPELINES.md`](docs/PIPELINES.md) describes.
 
 | Service | URL | Description |
 |---------|-----|-------------|
-| Web Application | http://localhost:3000 | The deed-poll service. `/` goes to the eligibility check, then sign-in, then `/journeytype` |
+| Web Application | http://localhost:3000 | The deed-poll service. `/` goes to the eligibility check, then sign-in, then `/journeytype`, or `/applications` for a citizen with an application |
 | IDAM simulator | http://localhost:5556 | Citizen sign-in. Not started here: it is deed-poll-admin's `deed-poll-idam` container (`rse-idam-simulator:local`), so one simulator serves both apps in the shared devcontainer. `docker start deed-poll-idam`, then sign in as `citizen@example.com` / `Pa55word11`, which `yarn test:e2e` seeds (`e2e-tests/global-setup.ts`). The simulator has no end-session handler, so signing out locally ends on its 404 after the session has already ended here |
 | deed-poll-api mock | http://localhost:3200 | In-memory implementation of `libs/deed-poll-api-client/openapi.yaml`. Started by `yarn dev`, or on its own with `yarn mock:api` |
 | Conformance fixtures | http://localhost:3100 | Serves the captured pages. Started with `yarn fixtures` |

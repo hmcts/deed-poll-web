@@ -10,7 +10,7 @@
  * different environment variable, so one Playwright run can walk the happy path and then the failure
  * path without a second server.
  */
-import type { WirePaymentState } from "../api/wire.js";
+import type { APPLICATION_STATUSES, WirePaymentState } from "../api/wire.js";
 
 /**
  * `payment-success` is not a duplicate of `happy-path`: it stays `started` until the applicant is standing on
@@ -104,11 +104,54 @@ export const MOCK_VALIDATION_ERRORS = {
   errors: [{ field: "ajnewname_text_1", message: "Enter the name you want to change to" }]
 };
 
+/**
+ * Applications `POST /__mock/seed` can put in front of the next citizen, so a dashboard can be shown with drafts and
+ * submitted applications in every status without walking the journey and paying each time.
+ *
+ * The drafts' answers are the journey's own field names, so continuing one lands on a real page: the named draft
+ * stops after the new name, the untitled one after the journey type. `payment` is the draft's stored payment state;
+ * `success` makes it paid, so the api would refuse to delete it (`HOLDS_PAYMENT`).
+ */
+export const MOCK_SEED_APPLICATIONS = {
+  draft: {
+    status: "IN_PROGRESS",
+    answers: { journeytype_radios_1: "Adult", ajnewname_text_1: "Alex", ajnewname_text_2: "Sam", ajnewname_text_3: "Taylor" },
+    progress: ["/journeytype", "/ajyourself", "/ajnewname"],
+    payment: null
+  },
+  "untitled-draft": { status: "IN_PROGRESS", answers: { journeytype_radios_1: "Minor" }, progress: ["/journeytype"], payment: null },
+  "paid-draft": {
+    status: "IN_PROGRESS",
+    answers: { journeytype_radios_1: "Adult", ajnewname_text_1: "Jordan", ajnewname_text_3: "Lee" },
+    progress: ["/journeytype", "/ajyourself", "/ajnewname"],
+    payment: "success"
+  },
+  "confirmation-needed": submittedSeed("CONFIRMATION_NEEDED", "Robin Ash"),
+  "more-information-needed": submittedSeed("MORE_INFORMATION_NEEDED", "Casey Birch"),
+  received: submittedSeed("RECEIVED", "Morgan Cedar"),
+  "being-considered": submittedSeed("BEING_CONSIDERED", "Riley Dale"),
+  "signature-needed": submittedSeed("SIGNATURE_NEEDED", "Jamie Elm"),
+  "being-enrolled": submittedSeed("BEING_ENROLLED", "Quinn Fir"),
+  enrolled: submittedSeed("ENROLLED", "Avery Glen"),
+  returned: submittedSeed("RETURNED", "Drew Hazel")
+} as const satisfies Record<string, MockSeedApplication>;
+
 // `Object.hasOwn`, not `in`: `in` walks the prototype chain, so "toString" and "constructor" would pass
 // as scenarios. The lookups that follow then yield `undefined`, whose falsy `reachable` makes the mock
 // answer 503 to every contract endpoint for the rest of the process instead of rejecting the typo.
 export function isMockScenario(value: unknown): value is MockScenario {
   return typeof value === "string" && Object.hasOwn(MOCK_SCENARIOS, value);
+}
+
+export function isMockSeedApplication(value: unknown): value is MockSeedName {
+  return typeof value === "string" && Object.hasOwn(MOCK_SEED_APPLICATIONS, value);
+}
+
+/** A submitted application in `status`, whose new name is `name` (given name, then surname). */
+function submittedSeed(status: Exclude<ApplicationStatus, "IN_PROGRESS">, name: string): MockSeedApplication {
+  const [given, surname] = name.split(" ");
+
+  return { status, answers: { journeytype_radios_1: "Adult", ajnewname_text_1: given, ajnewname_text_3: surname }, progress: [], payment: "success" };
 }
 
 export type CitizenOperation = "list" | "create" | "read" | "save" | "delete" | "start-payment" | "read-payment" | "submit";
@@ -132,3 +175,15 @@ interface MockFixture {
 }
 
 export type MockScenario = keyof typeof MOCK_SCENARIOS;
+
+export type MockSeedName = keyof typeof MOCK_SEED_APPLICATIONS;
+
+export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+
+export interface MockSeedApplication {
+  /** `IN_PROGRESS` is a draft; any other is a submitted application's citizen status. */
+  status: ApplicationStatus;
+  answers: Readonly<Record<string, string>>;
+  progress: readonly string[];
+  payment: "success" | null;
+}

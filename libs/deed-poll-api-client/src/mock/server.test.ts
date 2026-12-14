@@ -97,6 +97,189 @@ describe("POST /__mock/reset", () => {
   });
 });
 
+describe("POST /__mock/seed", () => {
+  it("should give every seed fixture to the next citizen to call, one submitted application per status", async () => {
+    await seed();
+
+    const mine = await listAs(AS_ADA, "?include=submitted");
+    const theirs = await listAs(AS_GRACE, "?include=submitted");
+
+    expect(mine.map((application) => application.status)).toEqual([
+      "RETURNED",
+      "ENROLLED",
+      "BEING_ENROLLED",
+      "SIGNATURE_NEEDED",
+      "BEING_CONSIDERED",
+      "RECEIVED",
+      "MORE_INFORMATION_NEEDED",
+      "CONFIRMATION_NEEDED",
+      "IN_PROGRESS",
+      "IN_PROGRESS",
+      "IN_PROGRESS"
+    ]);
+    expect(theirs).toEqual([]);
+  });
+
+  it("should seed only the fixtures named, newest last", async () => {
+    await seed(["draft", "received"]);
+
+    const mine = await listAs(AS_ADA, "?include=submitted");
+
+    expect(mine.map((application) => application.title)).toEqual(["Morgan Cedar", "Alex Sam Taylor"]);
+  });
+
+  it("should seed drafts a citizen can read and continue", async () => {
+    await seed(["draft"]);
+    const [listed] = await listAs(AS_ADA);
+
+    const read = await fetch(`${mock.url}/citizen/applications/${listed.id}`, { headers: AS_ADA });
+
+    expect(read.status).toBe(200);
+    await expect(read.json()).resolves.toMatchObject({ answers: { journeytype_radios_1: "Adult" }, progress: ["/journeytype", "/ajyourself", "/ajnewname"] });
+  });
+
+  it("should refuse a name that is not a seed fixture", async () => {
+    const response = await seed(["draft", "toString"]);
+
+    expect(response.status).toBe(400);
+    expect(await listAs(AS_ADA, "?include=submitted")).toEqual([]);
+  });
+
+  it("should forget seeds no citizen has claimed on reset", async () => {
+    await seed(["draft"]);
+    await fetch(`${mock.url}/__mock/reset`, { method: "POST" });
+
+    expect(await listAs(AS_ADA)).toEqual([]);
+  });
+});
+
+describe("GET /citizen/applications", () => {
+  it("should list drafts only without include, and refuse any include but submitted", async () => {
+    await seed(["draft", "received"]);
+
+    const drafts = await listAs(AS_ADA);
+    const refused = await fetch(`${mock.url}/citizen/applications?include=everything`, { headers: AS_ADA });
+
+    expect(drafts.map((application) => application.status)).toEqual(["IN_PROGRESS"]);
+    expect(refused.status).toBe(400);
+  });
+
+  it("should describe a draft as continuable, deletable and unpaid, with its kind and title", async () => {
+    await seed(["draft"]);
+
+    const [draft] = await listAs(AS_ADA);
+
+    expect(draft).toMatchObject({
+      kind: "adult",
+      title: "Alex Sam Taylor",
+      status: "IN_PROGRESS",
+      action: "CONTINUE",
+      submitted_at: null,
+      reference: null,
+      deletable: true,
+      paid: false
+    });
+    expect(draft.expires_at).toEqual(expect.any(String));
+  });
+
+  it("should give an untitled draft a null title", async () => {
+    await seed(["untitled-draft"]);
+
+    const [draft] = await listAs(AS_ADA);
+
+    expect(draft).toMatchObject({ kind: "minor", title: null });
+  });
+
+  it("should describe a paid draft as paid and not deletable", async () => {
+    await seed(["paid-draft"]);
+
+    const [draft] = await listAs(AS_ADA);
+
+    expect(draft).toMatchObject({ action: "CONTINUE", paid: true, deletable: false });
+  });
+
+  it("should describe a submitted application with its reference and no draft dates or actions", async () => {
+    await seed(["enrolled"]);
+
+    const [application] = await listAs(AS_ADA, "?include=submitted");
+
+    expect(application).toMatchObject({
+      status: "ENROLLED",
+      action: "NONE",
+      updated_at: null,
+      expires_at: null,
+      submitted_at: expect.any(String),
+      reference: expect.stringMatching(/^KBDP\d{4}-\d+$/),
+      deletable: false,
+      paid: false
+    });
+  });
+
+  it("should list an application submitted through the journey as RECEIVED", async () => {
+    const id = await paidDraftId();
+    await submit(id);
+
+    const [application] = await listAs(AS_ADA, "?include=submitted");
+
+    expect(application).toMatchObject({ id, status: "RECEIVED", action: "NONE" });
+  });
+
+  it("should not offer a delete while a payment is unfinished, and should once it ended unpaid", async () => {
+    mock.setScenario("payment-pending");
+    const pending = await draftId();
+    await startPayment(pending);
+    mock.setScenario("payment-failure");
+    const failed = await draftId();
+    await startPayment(failed);
+    await paymentStateOf(failed);
+    mock.setScenario("payment-pending");
+
+    const listed = await listAs(AS_ADA);
+
+    expect(listed.find((application) => application.id === pending)?.deletable).toBe(false);
+    expect(listed.find((application) => application.id === failed)?.deletable).toBe(true);
+  });
+
+  it("should show the payment's last read status, not the scenario's next one, as the api's stored status", async () => {
+    mock.setScenario("payment-success");
+    const id = await draftId();
+    await startPayment(id);
+
+    const beforeAnyRead = (await listAs(AS_ADA)).find((application) => application.id === id);
+    await paymentStateOf(id);
+    const afterAStartedRead = (await listAs(AS_ADA)).find((application) => application.id === id);
+    mock.setScenario("payment-failure");
+    const afterAScenarioSwitch = (await listAs(AS_ADA)).find((application) => application.id === id);
+
+    expect(beforeAnyRead).toMatchObject({ paid: false, deletable: false });
+    expect(afterAStartedRead).toMatchObject({ paid: false, deletable: false });
+    expect(afterAScenarioSwitch).toMatchObject({ paid: false, deletable: false });
+  });
+});
+
+describe("DELETE /citizen/applications/{id}", () => {
+  it("should refuse a draft that holds a payment with 409 HOLDS_PAYMENT and keep it", async () => {
+    await seed(["paid-draft"]);
+    const [draft] = await listAs(AS_ADA);
+
+    const response = await fetch(`${mock.url}/citizen/applications/${draft.id}`, { method: "DELETE", headers: AS_ADA });
+    const read = await fetch(`${mock.url}/citizen/applications/${draft.id}`, { headers: AS_ADA });
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({ error: expect.any(String), code: "HOLDS_PAYMENT" });
+    expect(read.status).toBe(200);
+  });
+
+  it("should answer a submitted application with 404", async () => {
+    await seed(["received"]);
+    const [application] = await listAs(AS_ADA, "?include=submitted");
+
+    const response = await fetch(`${mock.url}/citizen/applications/${application.id}`, { method: "DELETE", headers: AS_ADA });
+
+    expect(response.status).toBe(404);
+  });
+});
+
 describe("GET /__mock/pay/{reference}", () => {
   it("should send the browser to the return path with the draft's id, and nothing else, as GOV.UK Pay does", async () => {
     const id = await draftId();
@@ -293,6 +476,18 @@ describe("POST /citizen/applications/{id}/submit", () => {
   });
 });
 
+function seed(applications?: string[]): Promise<Response> {
+  return fetch(`${mock.url}/__mock/seed`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(applications === undefined ? {} : { applications })
+  });
+}
+
+async function listAs(headers: Record<string, string>, query = ""): Promise<ListedApplication[]> {
+  return (await (await fetch(`${mock.url}/citizen/applications${query}`, { headers })).json()) as ListedApplication[];
+}
+
 async function draftId(baseUrl = mock.url): Promise<string> {
   const response = await fetch(`${baseUrl}/citizen/applications`, {
     method: "POST",
@@ -476,3 +671,17 @@ describe("the citizen operations", () => {
     expect(response.status).toBe(status);
   });
 });
+
+interface ListedApplication {
+  id: string;
+  kind: string | null;
+  title: string | null;
+  status: string;
+  action: string;
+  updated_at: string | null;
+  expires_at: string | null;
+  submitted_at: string | null;
+  reference: string | null;
+  deletable: boolean;
+  paid: boolean;
+}

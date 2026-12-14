@@ -16,7 +16,16 @@
  * the no-PII-in-logs rule has no exception for debugging an integration.
  */
 import { z } from "zod";
-import { WIRE_SCHEMAS, type WireDocument, type WireDraft, type WireDraftSummary, type WirePaymentResponse, type WirePaymentState } from "./wire.js";
+import {
+  APPLICATION_STATUSES,
+  WIRE_SCHEMAS,
+  type WireApplicationSummary,
+  type WireConflictCode,
+  type WireDocument,
+  type WireDraft,
+  type WirePaymentResponse,
+  type WirePaymentState
+} from "./wire.js";
 
 /**
  * Ten seconds. Long enough for the API to talk to GOV.UK Pay, short enough that an applicant is not
@@ -47,11 +56,15 @@ export async function createDraft(content: DraftContent, accessToken: string, co
   return mapResult(result, toDraft);
 }
 
-/** The caller's unexpired drafts, newest first. */
-export async function listDrafts(accessToken: string, config: ApiConfig): Promise<ApiResult<DraftSummary[]>> {
-  const result = await request(config, "GET", "/citizen/applications", z.array(WIRE_SCHEMAS.DraftSummary), undefined, accessToken);
+/**
+ * The caller's applications, newest first, in the api's order. Without `include` its unexpired drafts only; with
+ * `include: "submitted"` its submitted applications too, each with the status the api computed for it.
+ */
+export async function listApplications(accessToken: string, config: ApiConfig, options: ListOptions = {}): Promise<ApiResult<ApplicationSummary[]>> {
+  const query = options.include === undefined ? "" : `?include=${encodeURIComponent(options.include)}`;
+  const result = await request(config, "GET", `/citizen/applications${query}`, z.array(WIRE_SCHEMAS.ApplicationSummary), undefined, accessToken);
 
-  return mapResult(result, (drafts) => drafts.map(toDraftSummary));
+  return mapResult(result, (applications) => applications.map(toApplicationSummary));
 }
 
 /** Read one draft. Another citizen's, an expired one and an unknown one are all `not-found`. */
@@ -83,7 +96,7 @@ export async function saveDraft(id: string, save: DraftSave, accessToken: string
   return mapResult(result, toDraft);
 }
 
-/** Delete a draft. */
+/** Delete a draft. One that may hold money is a `conflict` with code `HOLDS_PAYMENT`, and nothing is deleted. */
 export async function deleteDraft(id: string, accessToken: string, config: ApiConfig): Promise<ApiResult<undefined>> {
   return request(config, "DELETE", `/citizen/applications/${encodeURIComponent(id)}`, z.undefined(), undefined, accessToken);
 }
@@ -341,8 +354,25 @@ function toDraft(wire: WireDraft): Draft {
   };
 }
 
-function toDraftSummary(wire: WireDraftSummary): DraftSummary {
-  return { id: wire.id, updatedAt: wire.updated_at, expiresAt: wire.expires_at };
+function toApplicationSummary(wire: WireApplicationSummary): ApplicationSummary {
+  return {
+    id: wire.id,
+    kind: wire.kind ?? null,
+    title: wire.title ?? null,
+    status: isKnownStatus(wire.status) ? wire.status : null,
+    action: wire.action,
+    startedAt: wire.started_at ?? null,
+    updatedAt: wire.updated_at ?? null,
+    expiresAt: wire.expires_at ?? null,
+    submittedAt: wire.submitted_at ?? null,
+    reference: wire.reference ?? null,
+    isDeletable: wire.deletable,
+    isPaid: wire.paid
+  };
+}
+
+function isKnownStatus(status: string): status is ApplicationStatus {
+  return (APPLICATION_STATUSES as readonly string[]).includes(status);
 }
 
 function toPayment(wire: WirePaymentResponse): Payment {
@@ -407,8 +437,8 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError 
  *
  * - `validation` — the API rejected the content; `fieldErrors` map onto an error summary
  * - `not-found` — no such draft, or not this citizen's
- * - `conflict` — a draft operation's `STALE_REVISION` or `TOO_MANY_DRAFTS`, or submit's `STALE_REVISION` or
- *   `PAYMENT_ALREADY_USED`; `code` says which
+ * - `conflict` — a draft operation's `STALE_REVISION` or `TOO_MANY_DRAFTS`, submit's `STALE_REVISION` or
+ *   `PAYMENT_ALREADY_USED`, or delete's `HOLDS_PAYMENT`; `code` says which
  * - `payment-required` — submit found no acceptable payment. The api does not say why: ask `paymentStatus`
  * - `unavailable` / `timeout` — nobody's fault; try again shortly
  * - `invalid-response` — a 2xx whose body does not match the contract. A bug at one end or the other,
@@ -434,7 +464,7 @@ export interface ApiError {
   message: string;
   fieldErrors?: readonly ApiFieldError[];
   /** On a `conflict`: which kind. */
-  code?: "STALE_REVISION" | "TOO_MANY_DRAFTS" | "PAYMENT_ALREADY_USED";
+  code?: WireConflictCode;
 }
 
 export type ApiErrorKind =
@@ -501,11 +531,39 @@ export interface Draft {
   expiresAt: string;
 }
 
-export interface DraftSummary {
-  id: string;
-  updatedAt: string;
-  expiresAt: string;
+export interface ListOptions {
+  /** `submitted` adds the caller's submitted applications to its drafts. */
+  include?: "submitted";
 }
+
+/**
+ * One of the citizen's applications, a draft or a submitted one. Everything about its status is the api's answer:
+ * this app renders it and decides nothing.
+ */
+export interface ApplicationSummary {
+  id: string;
+  kind: "adult" | "minor" | null;
+  /** The new name, or null before one is given. */
+  title: string | null;
+  /** Null for a status this app does not know, which is shown without a tag rather than refused. */
+  status: ApplicationStatus | null;
+  /** `CONTINUE` for a draft, `NONE` once submitted. */
+  action: "CONTINUE" | "NONE";
+  startedAt: string | null;
+  /** Null once submitted. */
+  updatedAt: string | null;
+  /** When the api deletes the draft; null once submitted. */
+  expiresAt: string | null;
+  submittedAt: string | null;
+  /** Null for a draft. */
+  reference: string | null;
+  /** Whether a delete may be offered. A delete may still be refused `HOLDS_PAYMENT`. */
+  isDeletable: boolean;
+  /** A display hint from the api's stored payment status, never evidence of payment. */
+  isPaid: boolean;
+}
+
+export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
 export interface SubmittedApplication {
   reference: string;

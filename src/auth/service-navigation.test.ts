@@ -4,14 +4,17 @@ import { serviceNavigation } from "./service-navigation.js";
 
 describe("serviceNavigation", () => {
   it.each([
-    ["en", "Sign out"],
-    ["cy", "Allgofnodi"]
-  ])("should offer a signed-in citizen a way to sign out, in %s", (locale, text) => {
+    ["en", "Your applications", "Sign out"],
+    ["cy", "Your applications", "Allgofnodi"]
+  ])("should offer a signed-in citizen their applications, then a way to sign out, in %s", (locale, applications, signOut) => {
     const res = { locals: { locale } } as unknown as Response;
 
     serviceNavigation()({ session: { citizenSignIn: { citizen: { uid: "u" } } } } as unknown as Request, res, vi.fn() as NextFunction);
 
-    expect(res.locals.serviceNavigation).toEqual([{ action: "/logout", text }]);
+    expect(res.locals.serviceNavigation).toEqual([
+      { href: "/applications", text: applications },
+      { action: "/logout", text: signOut }
+    ]);
   });
 
   it("should offer nothing to a visitor who is not signed in", () => {

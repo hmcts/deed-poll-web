@@ -5,7 +5,7 @@ export default defineConfig({
   // Seeds the citizen the journey specs sign in as (tests/deed-poll/sign-in.ts).
   globalSetup: './global-setup.ts',
   // One worker, in file order: every journey test signs in as the one seeded citizen against one shared mock, and
-  // signing in resets that mock and resumes the citizen's newest draft, so parallel tests delete and read each
+  // signing in resets that mock and lands on the citizen's applications, so parallel tests delete and read each
   // other's drafts (plan `20261202-citizen-2c-save-and-return.md`, Task 5: run with --workers=1).
   fullyParallel: false,
   forbidOnly: !!process.env.CI,

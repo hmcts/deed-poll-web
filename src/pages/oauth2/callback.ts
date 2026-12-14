@@ -5,14 +5,17 @@
  * in another browser cannot be redeemed here. Ported from deed-poll-admin's `src/pages/oauth2/callback.ts`, without
  * its staff access check: a citizen needs no role (plan decision 2).
  */
-import { JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
+import { listApplications } from "@hmcts/deed-poll-api-client";
+import { getJourney, JOURNEY_START_PATH, setApplicationId } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
+import { apiConfig } from "../../api/deed-poll-api.js";
 import { peekFlow, signIn, takeFlow } from "../../auth/citizen-session.js";
 import { callbackUrl, completeLogin, describeIdamError, RESTART_STATE_SUFFIX } from "../../auth/idam.js";
 import { readIdamSettings } from "../../auth/idam-settings.js";
 import { safeReturnTo } from "../../auth/return-to.js";
+import { APPLICATIONS_PATH } from "../../dashboard/dashboard-paths.js";
+import { saveSession } from "../../dashboard/save-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
-import { resumeSavedApplication } from "../../journey/resume.js";
 import { PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
 import { recordSecurityEvent } from "../../security/security-event.js";
 
@@ -89,17 +92,40 @@ export const GET = async (req: Request, res: Response) => {
   // the flow remembering to.
   const returnTo = safeReturnTo(flow.returnTo);
 
-  // The saved application is opened whatever the citizen was heading for, so a page they reach later reads it rather
-  // than starting a second draft. Only a citizen who was just starting is moved to it; a specific page wins.
-  // **Except a payment return**, which names the draft that was paid for: opening the newest draft instead would put
-  // a different id on the session, and the return route would follow the session's id and leave the paid one
-  // unsubmitted. The return route reads the path's draft itself, under the api's owner-scoped answer.
-  const isPaymentReturn = returnTo === PAYMENT_RETURN_PATH || returnTo.startsWith(`${PAYMENT_RETURN_PATH}/`);
-  const resumed = isPaymentReturn ? undefined : await resumeSavedApplication(req, citizen.accessToken);
-  const wasStarting = returnTo === "/" || returnTo === JOURNEY_START_PATH;
-  res.redirect(wasStarting && resumed ? resumed : returnTo);
+  res.redirect(await landingPath(req, returnTo, citizen.accessToken));
 };
 
 function loginPath(returnTo: string): string {
   return `/login?returnTo=${encodeURIComponent(safeReturnTo(returnTo))}`;
+}
+
+/**
+ * A citizen who was only starting lands on "Your applications" when they have any, drafts or submitted, and otherwise on
+ * the start of a new application (plan `docs/plans/20261214-citizen-3b-dashboard.md`, decision 4). A specific page
+ * wins, but the newest draft is still opened, so a journey page reached after a session ended reads it rather than
+ * starting a second draft. **Except a payment return**, which names the draft that was paid for: opening another would
+ * put a different id on the session and leave the paid one unsubmitted. A sign-in never fails because the api cannot
+ * answer.
+ */
+async function landingPath(req: Request, returnTo: string, accessToken: string): Promise<string> {
+  if (returnTo === PAYMENT_RETURN_PATH || returnTo.startsWith(`${PAYMENT_RETURN_PATH}/`)) return returnTo;
+
+  const isStarting = returnTo === "/" || returnTo === JOURNEY_START_PATH;
+  const listed = await listApplications(accessToken, apiConfig(), isStarting ? { include: "submitted" } : {});
+  if (!listed.ok) {
+    console.error(`Could not list the citizen's applications at sign-in: ${listed.error.kind}`);
+    return isStarting ? JOURNEY_START_PATH : returnTo;
+  }
+  if (isStarting) return listed.data.length > 0 ? APPLICATIONS_PATH : JOURNEY_START_PATH;
+
+  // Without `include` the api lists drafts only, newest first.
+  const newest = listed.data[0];
+  if (!newest) return returnTo;
+  setApplicationId(getJourney(req.session), newest.id);
+  if (!(await saveSession(req))) {
+    // The draft is not open if the session could not say so.
+    setApplicationId(getJourney(req.session), undefined);
+    console.error("Could not save the session while opening the newest draft at sign-in");
+  }
+  return returnTo;
 }

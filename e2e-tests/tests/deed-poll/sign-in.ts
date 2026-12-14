@@ -16,13 +16,16 @@ export const CITIZEN = {
 };
 
 export async function signIn(page: Page, nationality = "British citizen"): Promise<void> {
-  // Every test signs in as the same citizen, and signing in now resumes their newest saved application (plan
-  // `20261202-citizen-2c-save-and-return.md`, decision 5). A draft left by an earlier test would send this one to its
-  // last page instead of the first question.
+  // Every test signs in as the same citizen, and a citizen with any application lands on "Your applications" (plan
+  // `20261214-citizen-3b-dashboard.md`, decision 4). An application left by an earlier test would send this one
+  // there instead of the first question.
   await forgetMockApplications();
   await page.goto("/");
-  // Already signed in, earlier in the same test: `/` carries on to the first question.
-  if (new URL(page.url()).pathname === "/journeytype") return;
+  // Already signed in, earlier in the same test: `/` goes to Your applications, so carry on to the first question.
+  if (new URL(page.url()).pathname === "/applications") {
+    await page.goto("/journeytype");
+    return;
+  }
   await expect(page).toHaveURL(/\/eligibility$/);
   await page.getByRole("radio", { name: nationality, exact: true }).check();
   await page.getByRole("button", { name: "Continue" }).click();

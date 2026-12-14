@@ -10,6 +10,7 @@
  *
  *   POST /__mock/scenario   switch behaviour (see fixtures.ts)
  *   POST /__mock/reset      forget every application
+ *   POST /__mock/seed       stage applications for the next citizen to call (see fixtures.ts)
  *   GET  /__mock/pay/{ref}  a stand-in for the GOV.UK Pay card page
  *
  * The pay page carries no amount and no state in its URL, and it sends the browser straight on to the
@@ -21,18 +22,22 @@
  */
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { WireCitizenship, WireDocument, WireDraft, WirePaymentResponse, WirePaymentState } from "../api/wire.js";
+import type { WireApplicationSummary, WireCitizenship, WireDocument, WireDraft, WirePaymentResponse, WirePaymentState } from "../api/wire.js";
 import { WIRE_SCHEMAS } from "../api/wire.js";
 import {
+  type ApplicationStatus,
   type CitizenFailure,
   type CitizenOperation,
   DEFAULT_SCENARIO,
   isMockScenario,
+  isMockSeedApplication,
   MOCK_AMOUNT_PENCE,
   MOCK_CITIZEN_FAILURES,
   MOCK_SCENARIOS,
+  MOCK_SEED_APPLICATIONS,
   MOCK_VALIDATION_ERRORS,
-  type MockScenario
+  type MockScenario,
+  type MockSeedName
 } from "./fixtures.js";
 
 /** How long a draft is kept: the Delivery Manager setting, 30 days to start. */
@@ -42,6 +47,8 @@ const MAX_ANSWERS_BYTES = 64 * 1024;
 const MAX_PROGRESS_NAMES = 200;
 const MAX_PROGRESS_NAME_LENGTH = 128;
 const FIELD_NAME_PATTERN = /^[a-z0-9_]{1,64}$/;
+const NEW_NAME_FIELDS = ["ajnewname_text_1", "ajnewname_text_2", "ajnewname_text_3"];
+const KINDS: Record<string, "adult" | "minor"> = { Adult: "adult", Minor: "minor" };
 
 /** `{year}` is the year the reference was ALLOCATED, so the counter restarts with the calendar. */
 const REFERENCE_SERIAL_DIGITS = 6;
@@ -67,6 +74,9 @@ const PAYABLE_PAYMENT_STATES: readonly WirePaymentState[] = ["created", "started
 export function createMockApi(options: MockApiOptions = {}): MockApi {
   const applications = new Map<string, MockApplication>();
   const payments = new Map<string, MockPayment>();
+  // Seeded applications wait here until a citizen operation names their owner: the mock cannot know the bearer a
+  // test's IDAM sign-in will be issued.
+  let unclaimed: MockSeedName[] = [];
   let scenario: MockScenario = options.scenario ?? DEFAULT_SCENARIO;
   let serial = 0;
 
@@ -97,7 +107,15 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     if (method === "POST" && pathname === "/__mock/reset") {
       applications.clear();
       payments.clear();
+      unclaimed = [];
       return send(res, 200, { scenario });
+    }
+
+    if (method === "POST" && pathname === "/__mock/seed") {
+      const requested = ((await readJsonBody(req)) as { applications?: unknown } | null)?.applications ?? Object.keys(MOCK_SEED_APPLICATIONS);
+      if (!Array.isArray(requested) || !requested.every(isMockSeedApplication)) return send(res, 400, { message: "applications must name seed fixtures" });
+      unclaimed = [...unclaimed, ...requested];
+      return send(res, 200, { seeded: requested });
     }
 
     const payPage = pathname.match(/^\/__mock\/pay\/([^/]+)$/);
@@ -134,17 +152,26 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     if (!owner) return send(res, 401, { error: "Unauthorized" });
 
     const now = Date.now();
-    const mine = [...applications.values()].filter((application) => application.owner === owner && application.expiresAt > now);
-    // A submitted draft is a case now: the api's draft queries all read `submitted_at IS NULL`, so it is not listed,
-    // read, saved, deleted or counted, and only the submit replay still finds it.
-    const open = mine.filter((application) => application.status !== "submitted");
+    claimSeeded(owner, now);
+    // A submitted application is a case and does not expire; a draft does.
+    const mine = [...applications.values()].filter(
+      (application) => application.owner === owner && (application.submittedAt !== null || application.expiresAt > now)
+    );
+    // A submitted draft is a case now: the api's draft queries all read `submitted_at IS NULL`, so it is not
+    // read, saved, deleted or counted, only listed with `include=submitted`, and the submit replay still finds it.
+    const open = mine.filter((application) => application.submittedAt === null);
 
     if (operation === "list") {
-      const newest = [...open].sort((a, b) => b.updatedAt - a.updatedAt);
+      const include = new URL(req.url ?? "/", "http://localhost").searchParams.get("include");
+      if (include !== null && include !== "submitted") return send(res, 400, { error: "include must be submitted" });
+
+      const listed = include === "submitted" ? mine : open;
+      // Newest first by `updated_at`, or `submitted_at` once submitted, then id, as the api orders them.
+      const newest = [...listed].sort((a, b) => listedAt(b) - listedAt(a) || a.id.localeCompare(b.id));
       return send(
         res,
         200,
-        newest.map((application) => ({ id: application.id, updated_at: iso(application.updatedAt), expires_at: iso(application.expiresAt) }))
+        newest.map((application) => toSummaryWire(application))
       );
     }
 
@@ -156,7 +183,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
       const application: MockApplication = {
         id: randomUUID(),
         owner,
-        status: "draft",
+        citizenStatus: "IN_PROGRESS",
+        submittedAt: null,
         answers: content.answers,
         progress: content.progress ?? [],
         citizenship: content.citizenship ?? null,
@@ -183,6 +211,9 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     if (operation === "read") return send(res, 200, toDraftWire(draft));
 
     if (operation === "delete") {
+      // The api never deletes a draft that may hold money: one paid, or still payable.
+      if (holdsPayment(draft)) return send(res, 409, { error: "The application has a payment", code: "HOLDS_PAYMENT" });
+      if (draft.payment) payments.delete(draft.payment.reference);
       applications.delete(draft.id);
       res.writeHead(204);
       res.end();
@@ -208,6 +239,71 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     return send(res, 200, toDraftWire(draft));
   }
 
+  /** Give the seeded applications waiting for a citizen to `owner`, as if they had made them. */
+  function claimSeeded(owner: string, now: number): void {
+    unclaimed.forEach((name, index) => {
+      const seed = MOCK_SEED_APPLICATIONS[name];
+      // Staggered a minute apart, in the order seeded, so the list's order is the seed's and not a tie broken by id.
+      const at = now - (unclaimed.length - index) * 60_000;
+      const isSubmitted = seed.status !== "IN_PROGRESS";
+      const application: MockApplication = {
+        id: randomUUID(),
+        owner,
+        citizenStatus: seed.status,
+        submittedAt: isSubmitted ? at : null,
+        answers: { ...seed.answers },
+        progress: [...seed.progress],
+        citizenship: null,
+        revision: 1,
+        reference: isSubmitted ? nextReference() : null,
+        createdAt: at,
+        updatedAt: at,
+        expiresAt: at + DRAFT_LIFETIME_MS,
+        documents: []
+      };
+      if (seed.payment) {
+        const payment: MockPayment = { reference: `mock-${randomUUID()}`, applicationId: application.id, reads: 0, finished: seed.payment };
+        payments.set(payment.reference, payment);
+        application.payment = payment;
+      }
+      applications.set(application.id, application);
+    });
+    unclaimed = [];
+  }
+
+  /** Whether the api would refuse to delete it: a payment that was taken or may still be. */
+  function holdsPayment(application: MockApplication): boolean {
+    return application.payment !== undefined && !UNPAID_PAYMENT_STATES.includes(peekState(application.payment));
+  }
+
+  /**
+   * The status the api last recorded for it, which is all the list's `deletable` and `paid` read: the list asks
+   * GOV.UK Pay nothing, so a scenario's next state must not show there before a payment read has answered it.
+   */
+  function storedState(payment: MockPayment): WirePaymentState {
+    return payment.finished ?? payment.lastRead ?? "created";
+  }
+
+  /** The dashboard's row. The api's own rules, restated: drafts continue, cases do not; money blocks a delete. */
+  function toSummaryWire(application: MockApplication): WireApplicationSummary {
+    const isSubmitted = application.submittedAt !== null;
+
+    return {
+      id: application.id,
+      kind: kindOf(application.answers.journeytype_radios_1),
+      title: titleOf(application.answers),
+      status: application.citizenStatus,
+      action: isSubmitted ? "NONE" : "CONTINUE",
+      started_at: iso(application.createdAt),
+      updated_at: isSubmitted ? null : iso(application.updatedAt),
+      expires_at: isSubmitted ? null : iso(application.expiresAt),
+      submitted_at: application.submittedAt === null ? null : iso(application.submittedAt),
+      reference: application.reference,
+      deletable: !isSubmitted && (application.payment === undefined || UNPAID_PAYMENT_STATES.includes(storedState(application.payment))),
+      paid: !isSubmitted && application.payment !== undefined && storedState(application.payment) === "success"
+    };
+  }
+
   /** The failure the active scenario stages for this operation, if it stages one for it. */
   function stagedFailure(operation: CitizenOperation): CitizenFailure | null {
     const failure = MOCK_SCENARIOS[scenario].citizen;
@@ -229,7 +325,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     if (!draft.payment || readState(draft.payment) !== "success") return { status: 402, body: { error: "We could not find a payment for this application." } };
 
     draft.reference = nextReference();
-    draft.status = "submitted";
+    draft.citizenStatus = "RECEIVED";
+    draft.submittedAt = Date.now();
 
     return { status: 201, body: { reference: draft.reference } };
   }
@@ -272,6 +369,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
 
     const state = peekState(payment);
     payment.reads++;
+    payment.lastRead = state;
     if (FINISHED_PAYMENT_STATES.includes(state)) payment.finished = state;
 
     return state;
@@ -376,6 +474,22 @@ function toDraftWire(application: MockApplication): WireDraft {
     updated_at: iso(application.updatedAt),
     expires_at: iso(application.expiresAt)
   };
+}
+
+/** The new name's parts joined with single spaces, or null when none is given. */
+function titleOf(answers: MockAnswers): string | null {
+  const parts = NEW_NAME_FIELDS.map((field) => answers[field]).filter((part): part is string => typeof part === "string" && part.trim() !== "");
+
+  return parts.length > 0 ? parts.map((part) => part.trim()).join(" ") : null;
+}
+
+/** Own keys only: a saved answer of `constructor` must not read a prototype member. */
+function kindOf(answer: MockAnswers[string] | undefined): "adult" | "minor" | null {
+  return typeof answer === "string" && Object.hasOwn(KINDS, answer) ? KINDS[answer] : null;
+}
+
+function listedAt(application: MockApplication): number {
+  return application.submittedAt ?? application.updatedAt;
 }
 
 function iso(epochMs: number): string {
@@ -556,7 +670,10 @@ interface MockApplication {
   id: string;
   /** The bearer's identity. Absent never: every application is made through a citizen operation. */
   owner: string;
-  status: "draft" | "submitted";
+  /** What the api would tell the citizen. `IN_PROGRESS` until submitted. */
+  citizenStatus: ApplicationStatus;
+  /** Epoch ms, or null while a draft. */
+  submittedAt: number | null;
   answers: MockAnswers;
   progress: string[];
   revision: number;
@@ -587,6 +704,8 @@ interface MockPayment {
    * successful, and re-deriving would let a scenario switch rewrite an attempt that had already failed.
    */
   finished?: WirePaymentState;
+  /** The state its last read answered: what the api would have stored, and so what the dashboard list shows. */
+  lastRead?: WirePaymentState;
 }
 
 interface ParsedFile {

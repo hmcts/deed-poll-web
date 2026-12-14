@@ -90,6 +90,19 @@ describe("createJourneyPage with a saved application", () => {
     expect(signOut).toHaveBeenCalled();
   });
 
+  it("should run neither the page's own POST nor a save when the form was rendered against another draft", async () => {
+    const { req, res, render, redirect } = context();
+    req.body = { answers: { journeytype_radios_1: "Adult" }, _draft: "d-1" };
+    const post = vi.fn(async () => true);
+
+    await createJourneyPage("journeytype", COPY, { post }).POST(req, res, vi.fn());
+
+    expect(post).not.toHaveBeenCalled();
+    expect(saveDraftPage).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+    expect(model(render).errors[0].text).toContain("changed in another window");
+  });
+
   it("should end the session and land on the timed-out page when the api refuses the bearer", async () => {
     const { req, res, redirect } = context();
     vi.mocked(openDraft).mockResolvedValue({ ok: false, failure: "session-over" });

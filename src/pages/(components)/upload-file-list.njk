@@ -15,6 +15,7 @@
           <form method="post">
             {% include "csrf-token.njk" %}
             <input type="hidden" name="remove" value="{{ file.id }}">
+            {% if draftId is defined %}<input type="hidden" name="_draft" value="{{ draftId }}">{% endif %}
             {{ govukButton({
               text: removeButton,
               classes: "govuk-button--secondary govuk-!-margin-bottom-0",

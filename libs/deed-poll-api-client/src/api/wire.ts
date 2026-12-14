@@ -47,10 +47,42 @@ const draftSchema = z.object({
   expires_at: z.string()
 });
 
-const draftSummarySchema = z.object({
+/**
+ * The statuses the api publishes for a citizen's application, in the spec's order. `contract.test.ts` pins this list
+ * against `openapi.yaml`; `client.ts` reads any other value as no status at all.
+ */
+export const APPLICATION_STATUSES = [
+  "IN_PROGRESS",
+  "CONFIRMATION_NEEDED",
+  "MORE_INFORMATION_NEEDED",
+  "RECEIVED",
+  "BEING_CONSIDERED",
+  "SIGNATURE_NEEDED",
+  "BEING_ENROLLED",
+  "ENROLLED",
+  "RETURNED"
+] as const;
+
+/**
+ * One row of the dashboard. The nullable properties are optional because the api's spec does not require them, so
+ * an omitted one reads as null rather than failing the list.
+ *
+ * `status` is the known members OR any other string: a status the api adds before this app knows its label must
+ * show the card without a tag, not take the whole dashboard down as an `invalid-response`.
+ */
+const applicationSummarySchema = z.object({
   id: z.string(),
-  updated_at: z.string(),
-  expires_at: z.string()
+  kind: z.enum(["adult", "minor"]).nullable().optional(),
+  title: z.string().nullable().optional(),
+  status: z.union([z.enum(APPLICATION_STATUSES), z.string()]),
+  action: z.enum(["CONTINUE", "NONE"]),
+  started_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+  expires_at: z.string().nullable().optional(),
+  submitted_at: z.string().nullable().optional(),
+  reference: z.string().nullable().optional(),
+  deletable: z.boolean(),
+  paid: z.boolean()
 });
 
 const createDraftRequestSchema = z.object({
@@ -74,7 +106,7 @@ const draftRefusalSchema = z.object({
 
 const draftConflictSchema = z.object({
   error: z.string(),
-  code: z.enum(["STALE_REVISION", "TOO_MANY_DRAFTS", "PAYMENT_ALREADY_USED"])
+  code: z.enum(["STALE_REVISION", "TOO_MANY_DRAFTS", "PAYMENT_ALREADY_USED", "HOLDS_PAYMENT"])
 });
 
 /** The payment operations' answer. camelCase on the wire, unlike the drafts: the api's own record. */
@@ -122,7 +154,7 @@ const validationProblemSchema = z.object({
  */
 export const WIRE_SCHEMAS = {
   Draft: draftSchema,
-  DraftSummary: draftSummarySchema,
+  ApplicationSummary: applicationSummarySchema,
   CreateDraftRequest: createDraftRequestSchema,
   SaveDraftRequest: saveDraftRequestSchema,
   DraftRefusal: draftRefusalSchema,
@@ -145,7 +177,8 @@ export const WIRE_ENUM_SCHEMAS: readonly string[] = ["AnswerValue"];
 
 export type WireCitizenship = z.infer<typeof citizenshipSchema>;
 export type WireDraft = z.infer<typeof draftSchema>;
-export type WireDraftSummary = z.infer<typeof draftSummarySchema>;
+export type WireApplicationSummary = z.infer<typeof applicationSummarySchema>;
+export type WireConflictCode = z.infer<typeof draftConflictSchema>["code"];
 export type WireCreateDraftRequest = z.infer<typeof createDraftRequestSchema>;
 export type WireSaveDraftRequest = z.infer<typeof saveDraftRequestSchema>;
 export type WirePaymentResponse = z.infer<typeof paymentResponseSchema>;

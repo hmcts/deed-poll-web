@@ -7,9 +7,13 @@
  */
 import { expect, test } from "@playwright/test";
 import { expectNoAccessibilityViolations } from "./deed-poll/accessibility.js";
+import { forgetMockApplications } from "./deed-poll/mock-api.js";
 import { CITIZEN } from "./deed-poll/sign-in.js";
 
 test("a citizen checks eligibility, signs in, finds their answer kept, and signs out", async ({ page }) => {
+  // A citizen with an application lands on "Your applications" rather than the first question (plan
+  // `20261214-citizen-3b-dashboard.md`, decision 4), and an earlier spec's drafts belong to this same citizen.
+  await forgetMockApplications();
   await page.goto("/");
   await expect(page).toHaveURL("/eligibility");
   await expectNoAccessibilityViolations(page, "/eligibility");

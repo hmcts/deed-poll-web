@@ -291,7 +291,7 @@ sign-in page:
   conformance failure.
 
 **Expected differences, not chased:** `/` goes to the public `/eligibility` page (not captured) rather than to
-`/journeytype`; the header carries "Sign out" when signed in; signing out, timing out and the IDAM pages are not
+`/journeytype`; the header carries "Your applications" and "Sign out" when signed in; signing out, timing out and the IDAM pages are not
 in the capture.
 
 **Measured against `origin/master` `ff6ccdf`**, both run serially against the local mock, with no vault secrets:
@@ -322,7 +322,8 @@ split**, not the totals:
 | A11y (against the app) | 14 passed, 11 failed, 1 skipped | 14 passed, 11 failed, 1 skipped |
 
 **Reset the mock before the a11y run** (`POST /__mock/reset` on :3200). The signed-in citizen now has drafts, and a
-sign-in with a draft resumes it (decision 5) rather than landing on `/journeytype`, so the suite's sign-in waits for a
+sign-in with an application lands on "Your applications" (plan `20261214-citizen-3b-dashboard.md`, decision 4;
+before it, a sign-in resumed the draft) rather than on `/journeytype`, so the suite's sign-in waits for a
 page that never comes and every test times out at 30 s. An earlier run on this branch recorded 1 passed and 24 failed
 for that reason; with a fresh mock the figure is the phase 1 one.
 ## Representative branches (2026-12-13)

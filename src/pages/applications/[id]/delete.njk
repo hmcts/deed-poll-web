@@ -1,0 +1,20 @@
+{#
+  Confirm a delete (`delete.ts`). "Yes, delete it" is a POST with the CSRF field; "Cancel" is a link back to the
+  dashboard.
+#}
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body govuk-!-font-weight-bold">{{ applicationTitle }}</p>
+
+  <form method="post" action="{{ action }}" novalidate>
+    {% include "csrf-token.njk" %}
+    <div class="govuk-button-group">
+      {{ govukButton({ text: confirm, classes: "govuk-button--warning", preventDoubleClick: true }) }}
+      <a class="govuk-link" href="{{ cancelHref }}">{{ cancel }}</a>
+    </div>
+  </form>
+{% endblock %}
