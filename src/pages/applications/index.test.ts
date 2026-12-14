@@ -81,6 +81,66 @@ describe("/applications", () => {
     expect(html(render)).not.toMatch(/<p class="govuk-body">\s*<strong class="govuk-tag/);
   });
 
+  it("should say how long the step usually takes when the api has a figure", async () => {
+    listed([submitted({ nextStep: { usualDays: 14, isLongerThanUsual: false } })]);
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    expect(cards(render)[0]?.nextStep).toBe("This step usually takes about 14 days.");
+    expect(html(render)).toContain('<p class="govuk-body">This step usually takes about 14 days.</p>');
+  });
+
+  it("should say about 1 day, not 1 days, when the step usually takes one day", async () => {
+    listed([submitted({ nextStep: { usualDays: 1, isLongerThanUsual: false } })]);
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    expect(cards(render)[0]?.nextStep).toBe("This step usually takes about 1 day.");
+  });
+
+  it("should say it is taking longer than usual, with no number, when the api says so", async () => {
+    listed([submitted({ nextStep: { usualDays: 28, isLongerThanUsual: true } })]);
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    expect(cards(render)[0]?.nextStep).toBe("This is taking longer than usual.");
+    const page = html(render);
+    expect(page).toContain('<p class="govuk-body">This is taking longer than usual.</p>');
+    expect(page).not.toMatch(/28 days/);
+  });
+
+  it("should show no timing line on a submitted application the api has no figure for", async () => {
+    listed([submitted({ nextStep: null })]);
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    expect(cards(render)[0]?.nextStep).toBeUndefined();
+    expect(html(render)).not.toMatch(/This step usually takes|longer than usual/);
+  });
+
+  it("should show no timing line on a draft card the api gives no figure for", async () => {
+    listed([draft()]);
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    expect(cards(render)[0]?.nextStep).toBeUndefined();
+    expect(html(render)).not.toMatch(/This step usually takes|longer than usual/);
+  });
+
+  it("should give a Welsh visitor the timing line in English until it is translated", async () => {
+    listed([submitted({ nextStep: { usualDays: 14, isLongerThanUsual: false } })]);
+    const { req, res, render } = context({ locale: "cy" });
+
+    await GET(req, res, vi.fn());
+
+    expect(cards(render)[0]?.nextStep).toBe("This step usually takes about 14 days.");
+  });
+
   it("should call an application with no new name yet a New application", async () => {
     listed([draft({ title: null })]);
     const { req, res, render } = context();
@@ -383,8 +443,22 @@ function draft(overrides: Partial<ApplicationSummary> = {}): ApplicationSummary 
     reference: null,
     isDeletable: true,
     isPaid: false,
+    nextStep: null,
     ...overrides
   };
+}
+
+function submitted(overrides: Partial<ApplicationSummary> = {}): ApplicationSummary {
+  return draft({
+    status: "RECEIVED",
+    action: "NONE",
+    isDeletable: false,
+    isPaid: true,
+    reference: "KBDP2026-000123",
+    submittedAt: "2026-12-10T10:00:00Z",
+    expiresAt: null,
+    ...overrides
+  });
 }
 
 function context(locals: Record<string, unknown> = {}, isSignedIn = true) {
@@ -414,6 +488,7 @@ function count(page: string, pattern: RegExp): number {
 interface Card {
   title: string;
   tag?: { text: string };
+  nextStep?: string;
   rows: { key: { text: string }; value: { text: string } }[];
   paid?: string;
   continue?: unknown;

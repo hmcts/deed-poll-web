@@ -31,8 +31,11 @@ The applicant journey starts at <http://localhost:3000/journeytype>. A signed-ou
 eligibility check and then to sign-in. A signed-in citizen, or one who has just signed in with an application
 (a draft or a submitted one), goes to "Your applications" at `/applications`. That page continues a draft,
 deletes one that holds no payment and starts a new application (plan
-[`docs/plans/20261214-citizen-3b-dashboard.md`](docs/plans/20261214-citizen-3b-dashboard.md)). It needs
+[`docs/plans/completed/20261214-citizen-3b-dashboard.md`](docs/plans/completed/20261214-citizen-3b-dashboard.md)). It needs
 deed-poll-api's phase 3a deployed first, see [`docs/external-dependencies.md`](docs/external-dependencies.md).
+A submitted application's card also says how long the step it waits on usually takes, or that it is taking
+longer than usual, when deed-poll-api (phase 4a) sends a figure; without one the card shows no line (plan
+[`docs/plans/20261214-citizen-4b-next-step-timing.md`](docs/plans/20261214-citizen-4b-next-step-timing.md)).
 
 ## ✨ Key Features
 
