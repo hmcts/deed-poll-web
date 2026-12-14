@@ -536,16 +536,16 @@ in a new "the complete minor journey" describe), web 1330 → 1343 (nine in `che
 `pay-for-application.test.ts`); 2415 → 2435.
 
 ### Task 8: Mock and e2e
-- [ ] `src/mock/server.ts` `titleOf`: a Minor draft's title is its `minorsnewname_*` parts (settled point 4), with a
+- [x] `src/mock/server.ts` `titleOf`: a Minor draft's title is its `minorsnewname_*` parts (settled point 4), with a
   `server.test.ts` case.
-- [ ] `walk-journey.ts`: split `SHARED_STEPS` into the citizenship steps and the tail so a minor walk reuses the tail
+- [x] `walk-journey.ts`: split `SHARED_STEPS` into the citizenship steps and the tail so a minor walk reuses the tail
   (`/ajuploadsupporting` attach/remove/attach, `/ajconsent`, email, phone). Add `walkMinorToCheckAnswers(page,
   { age: "under-16" | "16-or-17", secondParent: boolean })`, asserting each page's URL, axe, and the back links that
   prove routing (`/minorsnewname` ← `/additionalparentdetails` when taken, `/ajnationality` ← `/minorsconsentletter` or
   `/minorsdateofbirthandstatus`, `/ajuploadsupporting` ← the minor supporting-documents page). Dates are relative to the
   test clock so they never age out: under-16 born 1 January of (this year − 10), 16-or-17 born 1 January of (this year −
   17). Place of birth England, parent status Yes. `expectReadyToSubmit` takes the names to look for.
-- [ ] `e2e-tests/tests/deed-poll/minor.spec.ts`, serial, `useMockScenario("happy-path")`:
+- [x] `e2e-tests/tests/deed-poll/minor.spec.ts`, serial, `useMockScenario("happy-path")`:
   1. under-16, no second parent: walks to check your answers, sees "Name of person with parental responsibility" and
      the minor's names, no consent-letter row, and pays to the confirmation with a `KBDP…` reference;
   2. 16-or-17 with a second parent: attaches the consent letter on `/minorsconsentletter`, sees it listed, reaches check
@@ -553,7 +553,7 @@ in a new "the complete minor journey" describe), web 1330 → 1343 (nine in `che
   3. married minor (a different journey, so its own test): answers Yes on `/minorsmaritalstatus`, sees
      `/apply-as-an-adult` (axe, one Welsh check), presses "Start an adult application" and lands on `/journeytype` with
      no radio checked.
-- [ ] Run `yarn test:e2e --workers=1` by hand and record the result. First check ports 3000 and 3200 (another worktree's
+- [x] Run `yarn test:e2e --workers=1` by hand and record the result. First check ports 3000 and 3200 (another worktree's
   mock may hold 3200) and that Redis and the IDAM simulator (`deed-poll-idam`, :5556) are already running; **do not
   start containers** — if either is missing, record that e2e was not run and stop. If 3200 is taken: run this worktree's
   mock on 3201 (`DEED_POLL_API_MOCK_PORT=3201 yarn mock:api`), start the app with `DEED_POLL_API_URL=http://localhost:3201`
@@ -561,6 +561,21 @@ in a new "the complete minor journey" describe), web 1330 → 1343 (nine in `che
   `REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false` and `AZURE_CONFIG_DIR` pointed at an empty directory, run
   the suite with `DEED_POLL_API_MOCK_URL=http://127.0.0.1:3201`, and stop every server you started. The six existing
   journey specs must stay green.
+
+Done as: as planned, with these choices. `titleOf` picks the `minorsnewname_*` parts when the journey type is Minor
+(by `kindOf`, so the kind and the title agree), otherwise the `ajnewname_*` parts as before. `SHARED_STEPS` is now
+`ADULT_DETAILS_STEPS`, `ADULT_CITIZENSHIP_STEPS` and `TAIL_STEPS`, and one `walk` loop drives every step list. The adult
+walk now also asserts `/ajuploadsupporting`'s Back link (`/ajuploadsupportinginfo`). Two additions beyond the plan:
+`walkMinorToMaritalStatus` (the married-minor test starts from it, so the walk is not copied) and
+`/parentstatusatbirth` ← `/placeofbirth` on the minor walk, which shows that `/dateofbirth` is skipped. The minor
+walk's names are exported as `MINOR_NAMES`, and `expectReadyToSubmit(page, names)` defaults to the adult names, so the
+existing callers are unchanged. The Welsh check on `/apply-as-an-adult` uses the language toggle (URL `?lng=cy`, toggle
+reads "English"), as `welsh-language.spec.ts` does. The layout always renders `<html lang="en">`, so a lang assertion
+cannot be used. That predates this plan and is out of scope. No `// TODO(welsh)` placeholders added. e2e:
+`yarn test:e2e --workers=1` with Redis and `deed-poll-idam` already running, ports 3000 and 3200 free, this worktree's
+mock on 3200 and the app started by hand (`AZURE_CONFIG_DIR` empty, `REDIS_URL=redis://127.0.0.1:6379
+VITE_MIDDLEWARE=false`), both stopped afterwards: **34 passed**, including the three new minor tests and the six
+existing journey specs. Test counts: deed-poll-api-client 250 → 251 (the minor title case); 2435 → 2436.
 
 ### Task 9: Conformance notes and docs
 - [ ] Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 8 app, serially

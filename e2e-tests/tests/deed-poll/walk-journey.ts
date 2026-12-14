@@ -1,5 +1,5 @@
 /**
- * Walking the adult journey, as one applicant's answers, on any of its three branches.
+ * Walking the adult journey, as one applicant's answers, on any of its three branches, and the minor journey.
  *
  * Every journey spec needs the same pages answered before it reaches the part it is actually about, so the
  * walk is here rather than copied into each. The branches differ only in what `/ajyourself` is answered and
@@ -47,6 +47,24 @@ const REPRESENTATIVE_EMAIL = "jordan.lee@example.com";
  */
 const DECLARATION = "By ticking this box, I declare that all the information provided is true and documents provided are genuine";
 
+/** The minor walk's names, each distinct so a summary row can be found by its text alone. */
+export const MINOR_NAMES = {
+  parentForenames: "Jamie",
+  parentSurname: "Stone",
+  newForenames: "Robin",
+  newSurname: "Ash",
+  oldForenames: "Robyn",
+  oldSurname: "Hale"
+} as const;
+
+export const SECOND_PARENT_FORENAMES = "Casey";
+const SECOND_PARENT_SURNAME = "Brook";
+export const MINOR_CONSENT_LETTER = "minor-consent-letter.pdf";
+const MINOR_SUPPORTING_DOCUMENTS_PATH = "/supporting-documents-if-applying-to-change-the-name-of-a-minor";
+
+/** The declaration on `/onbehalfofminordeclaration`, verbatim, for the reason `DECLARATION` is. */
+const MINOR_DECLARATION = "By ticking this box I/we hereby declare on behalf of the minor that I/we agree to the above statements.";
+
 /** What `/ajyourself` is answered, and the pages that answer routes through before `/ajnewname`, per branch. */
 const BRANCHES: Readonly<Record<AdultBranch, readonly JourneyStep[]>> = {
   "own-name": [{ path: "/ajyourself", fill: (page) => checkRadio(page, "Yes, I am changing my own name") }],
@@ -72,14 +90,9 @@ const BRANCHES: Readonly<Record<AdultBranch, readonly JourneyStep[]>> = {
 };
 
 /**
- * The adult path after the branch, page by page, in the order the journey serves them.
- *
- * `/britishcitizen` is absent because it is the other limb of the branch this date of birth takes:
- * someone born in the UK in 1990 is asked about their parents' status instead. Both limbs are covered by
- * the journey lib's own tests; a second walk here would be a second journey, which
- * `.claude/rules/testing.md` says not to write.
+ * The adult's own details after the branch, before the citizenship chain.
  */
-const SHARED_STEPS: readonly JourneyStep[] = [
+const ADULT_DETAILS_STEPS: readonly JourneyStep[] = [
   {
     path: "/ajnewname",
     fill: async (page) => {
@@ -104,7 +117,18 @@ const SHARED_STEPS: readonly JourneyStep[] = [
       await fill(page, "Country", "United Kingdom");
     }
   },
-  { path: "/ajcurrentstatus", fill: (page) => checkRadio(page, "Single, never married and never registered in a civil partnership") },
+  { path: "/ajcurrentstatus", fill: (page) => checkRadio(page, "Single, never married and never registered in a civil partnership") }
+];
+
+/**
+ * The adult's citizenship chain, up to the supporting-documents guidance.
+ *
+ * `/britishcitizen` is absent because it is the other limb of the branch this date of birth takes:
+ * someone born in the UK in 1990 is asked about their parents' status instead. Both limbs are covered by
+ * the journey lib's own tests; a second walk here would be a second journey, which
+ * `.claude/rules/testing.md` says not to write.
+ */
+const ADULT_CITIZENSHIP_STEPS: readonly JourneyStep[] = [
   { path: "/ajnationality", fill: (page) => checkRadio(page, "British citizen") },
   { path: "/naturalisation", fill: (page) => checkRadio(page, "No") },
   {
@@ -124,7 +148,11 @@ const SHARED_STEPS: readonly JourneyStep[] = [
   { path: "/parentstatusatbirth", fill: (page) => checkRadio(page, "Yes") },
   // Derived from the answers above and shown for information, so there is nothing to answer.
   { path: "/citizenshipsection" },
-  { path: "/ajuploadsupportinginfo" },
+  { path: "/ajuploadsupportinginfo" }
+];
+
+/** The pages every journey ends on, adult or minor, in the order the journey serves them. */
+const TAIL_STEPS: readonly JourneyStep[] = [
   // Attaching a file is its own round-trip, which is what makes the affordance work without JavaScript, and each one
   // is sent to the api as it is attached. The first file is attached by mistake and removed, which deletes it at the
   // api too; the page then lists only what the api still holds.
@@ -158,22 +186,67 @@ export async function walkToCheckAnswers(page: Page, branch: AdultBranch = "own-
     { path: "/journeytype", fill: (page) => checkRadio(page, "Adult") },
     ...BRANCHES[branch],
     // `/ajnewname` goes back to whichever page the branch ended on, not to its `/ajyourself` fallback.
-    { ...SHARED_STEPS[0], expectBackLink: BRANCHES[branch].at(-1)?.path },
-    ...SHARED_STEPS.slice(1)
+    { ...ADULT_DETAILS_STEPS[0], expectBackLink: BRANCHES[branch].at(-1)?.path },
+    ...ADULT_DETAILS_STEPS.slice(1),
+    ...ADULT_CITIZENSHIP_STEPS,
+    { ...TAIL_STEPS[0], expectBackLink: "/ajuploadsupportinginfo" },
+    ...TAIL_STEPS.slice(1)
   ];
 
-  for (const step of steps) {
-    await expect(page).toHaveURL(step.path);
-    if (step.expectVisible) await expect(page.getByText(step.expectVisible)).toBeVisible();
-    if (step.expectAbsent) await expect(page.getByText(step.expectAbsent)).toHaveCount(0);
-    if (step.expectBackLink) await expect(page.getByRole("link", { name: "Back", exact: true })).toHaveAttribute("href", step.expectBackLink);
-    await expectNoAccessibilityViolations(page, step.path);
-
-    await step.fill?.(page);
-    await page.getByRole("button", { name: step.button ?? CONTINUE, exact: true }).click();
-  }
-
+  await walk(page, steps);
   await expect(page).toHaveURL(CHECK_ANSWERS_PATH);
+}
+
+/**
+ * Answer every question of the minor journey (`journey-map.md` §5), leaving the browser on the summary.
+ *
+ * The date of birth is relative to today, so the walk never ages out: an under-16 minor is born on 1 January ten years
+ * ago and a 16-or-17-year-old on 1 January seventeen years ago, which only the second routes through
+ * `/minorsconsentletter`. The back links asserted are the ones that prove the routing: the optional pages are on the
+ * route exactly when they are taken, and `/dateofbirth` is never asked.
+ */
+export async function walkMinorToCheckAnswers(page: Page, options: MinorWalkOptions): Promise<void> {
+  await signIn(page);
+
+  const isSixteenOrSeventeen = options.age === "16-or-17";
+  const steps: readonly JourneyStep[] = [
+    ...minorStepsToMaritalStatus(options.secondParent),
+    { path: "/minorsmaritalstatus", fill: (page) => checkRadio(page, "No") },
+    { path: "/minorsdateofbirthandstatus", fill: (page) => fillMinorDateOfBirth(page, options.age) },
+    ...(isSixteenOrSeventeen
+      ? [
+          { path: "/minorsconsentletter", fill: (page: Page) => attach(page, MINOR_CONSENT_LETTER), button: "Upload file" },
+          { path: "/minorsconsentletter", expectVisible: MINOR_CONSENT_LETTER }
+        ]
+      : []),
+    {
+      path: "/ajnationality",
+      fill: (page) => checkRadio(page, "British citizen"),
+      expectBackLink: isSixteenOrSeventeen ? "/minorsconsentletter" : "/minorsdateofbirthandstatus"
+    },
+    { path: "/naturalisation", fill: (page) => checkRadio(page, "No") },
+    // The minor copy names the minor; `/dateofbirth` is skipped because the minor's date is already known.
+    { path: "/placeofbirth", fill: (page) => page.getByLabel("Which country was the minor born in?").selectOption({ label: "England" }) },
+    { path: "/parentstatusatbirth", fill: (page) => checkRadio(page, "Yes"), expectBackLink: "/placeofbirth" },
+    { path: "/citizenshipsection" },
+    { path: "/onbehalfofminordeclaration", fill: (page) => page.getByRole("checkbox", { name: MINOR_DECLARATION }).check() },
+    { path: MINOR_SUPPORTING_DOCUMENTS_PATH },
+    { ...TAIL_STEPS[0], expectBackLink: MINOR_SUPPORTING_DOCUMENTS_PATH },
+    ...TAIL_STEPS.slice(1)
+  ];
+
+  await walk(page, steps);
+  await expect(page).toHaveURL(CHECK_ANSWERS_PATH);
+}
+
+/**
+ * Answer the minor journey as far as `/minorsmaritalstatus`, leaving the browser on it. The married-minor exit starts
+ * there.
+ */
+export async function walkMinorToMaritalStatus(page: Page): Promise<void> {
+  await signIn(page);
+  await walk(page, minorStepsToMaritalStatus(false));
+  await expect(page).toHaveURL("/minorsmaritalstatus");
 }
 
 /**
@@ -181,18 +254,17 @@ export async function walkToCheckAnswers(page: Page, branch: AdultBranch = "own-
  *
  * Asserting the names rather than every row: the row set, its order and its labels are covered over HTTP
  * by the journey lib's own check-answers tests, and repeating that here would be a slower copy of them.
- * What only a browser can show is that the answers typed 18 pages ago survived the walk.
+ * What only a browser can show is that the answers typed 18 pages ago survived the walk. `names` are the ones to look
+ * for: the adult walk's by default, `MINOR_NAMES` after a minor walk.
  *
  * Every file the walk attached was stored by the api, so the upload gate
  * (`docs/plans/completed/20261213-upload-evidence-gate.md`) has nothing to stop. Leaving the page is `payAndReturn`'s,
  * because Submit starts a payment.
  */
-export async function expectReadyToSubmit(page: Page): Promise<void> {
+export async function expectReadyToSubmit(page: Page, names: readonly string[] = [NEW_FORENAMES, NEW_SURNAME, OLD_SURNAME]): Promise<void> {
   await expect(page).toHaveURL(CHECK_ANSWERS_PATH);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Check your answers");
-  await expect(page.getByText(NEW_FORENAMES, { exact: true })).toBeVisible();
-  await expect(page.getByText(NEW_SURNAME, { exact: true })).toBeVisible();
-  await expect(page.getByText(OLD_SURNAME, { exact: true })).toBeVisible();
+  for (const name of names) await expect(page.getByText(name, { exact: true })).toBeVisible();
 
   await expect(page.getByRole("heading", { level: 2, name: UNSTORED_EVIDENCE_HEADING })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeVisible();
@@ -229,6 +301,66 @@ export function attach(page: Page, name: string): Promise<void> {
   });
 }
 
+function minorStepsToMaritalStatus(hasSecondParent: boolean): readonly JourneyStep[] {
+  return [
+    { path: "/journeytype", fill: (page) => checkRadio(page, "Minor") },
+    { path: "/parentsdetails", fill: (page) => fillParentDetails(page, hasSecondParent), expectBackLink: "/journeytype" },
+    ...(hasSecondParent ? [{ path: "/additionalparentdetails", fill: fillAdditionalParentDetails, expectBackLink: "/parentsdetails" }] : []),
+    {
+      path: "/minorsnewname",
+      fill: async (page) => {
+        await fill(page, "Minor's new forenames", MINOR_NAMES.newForenames);
+        await fill(page, "Minor's new surname", MINOR_NAMES.newSurname);
+      },
+      expectBackLink: hasSecondParent ? "/additionalparentdetails" : "/parentsdetails"
+    },
+    {
+      path: "/minorsoldname",
+      fill: async (page) => {
+        await fill(page, "Minor's old forenames", MINOR_NAMES.oldForenames);
+        await fill(page, "Minor's old surname", MINOR_NAMES.oldSurname);
+      }
+    }
+  ];
+}
+
+async function walk(page: Page, steps: readonly JourneyStep[]): Promise<void> {
+  for (const step of steps) {
+    await expect(page).toHaveURL(step.path);
+    if (step.expectVisible) await expect(page.getByText(step.expectVisible)).toBeVisible();
+    if (step.expectAbsent) await expect(page.getByText(step.expectAbsent)).toHaveCount(0);
+    if (step.expectBackLink) await expect(page.getByRole("link", { name: "Back", exact: true })).toHaveAttribute("href", step.expectBackLink);
+    await expectNoAccessibilityViolations(page, step.path);
+
+    await step.fill?.(page);
+    await page.getByRole("button", { name: step.button ?? CONTINUE, exact: true }).click();
+  }
+}
+
+async function fillParentDetails(page: Page, hasSecondParent: boolean): Promise<void> {
+  await fill(page, "Forenames", MINOR_NAMES.parentForenames);
+  await fill(page, "Surname", MINOR_NAMES.parentSurname);
+  await fill(page, "What is your relationship to the minor?", "Mother");
+  await fill(page, "Address line 1", "3 Park Road");
+  await fill(page, "Town or city", "Leeds");
+  await fill(page, "Postcode", "LS1 1AA");
+  await fill(page, "Country", "United Kingdom");
+  await checkRadio(page, hasSecondParent ? "Yes" : "No");
+}
+
+async function fillAdditionalParentDetails(page: Page): Promise<void> {
+  await fill(page, "Additional parent or guardian's forenames", SECOND_PARENT_FORENAMES);
+  await fill(page, "Additional parent or guardian's surname", SECOND_PARENT_SURNAME);
+  await fill(page, "What is their relationship to the minor?", "Father");
+}
+
+async function fillMinorDateOfBirth(page: Page, age: MinorAge): Promise<void> {
+  const yearsAgo = age === "16-or-17" ? 17 : 10;
+  await fill(page, "Day", "1");
+  await fill(page, "Month", "1");
+  await fill(page, "Year", String(new Date().getFullYear() - yearsAgo));
+}
+
 async function fillRepresentativeDetails(page: Page): Promise<void> {
   await fill(page, "Full name", REPRESENTATIVE_NAME);
   await fill(page, "Email address", REPRESENTATIVE_EMAIL);
@@ -247,6 +379,13 @@ function fill(page: Page, label: string, value: string): Promise<void> {
 }
 
 export type AdultBranch = "own-name" | "legal-rep" | "on-behalf";
+
+type MinorAge = "under-16" | "16-or-17";
+
+interface MinorWalkOptions {
+  age: MinorAge;
+  secondParent: boolean;
+}
 
 interface JourneyStep {
   path: string;

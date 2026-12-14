@@ -205,6 +205,21 @@ describe("GET /citizen/applications", () => {
     expect(draft).toMatchObject({ kind: "minor", title: null });
   });
 
+  it("should title a minor draft by the minor's new name when the journey type is Minor", async () => {
+    await fetch(`${mock.url}/citizen/applications`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...AS_ADA },
+      body: JSON.stringify({
+        answers: { journeytype_radios_1: "Minor", minorsnewname_text_1: "Robin", minorsnewname_text_3: "Ash", ajnewname_text_1: "Ada" },
+        citizenship: null
+      })
+    });
+
+    const [draft] = await listAs(AS_ADA);
+
+    expect(draft).toMatchObject({ kind: "minor", title: "Robin Ash" });
+  });
+
   it("should describe a paid draft as paid and not deletable", async () => {
     await seed(["paid-draft"]);
 
