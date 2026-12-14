@@ -4,6 +4,9 @@
 
 export const APPLICATIONS_PATH = "/applications";
 
+/** The api's draft ids are UUIDs. */
+const APPLICATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * The hidden field the dashboard's "Start a new application" posts to `/start-again`, which otherwise deletes the open
  * draft. From the dashboard the open draft is one of the applications listed there, so starting another must not delete
@@ -19,6 +22,14 @@ export const DELETED_PATH = `${APPLICATIONS_PATH}?deleted=1`;
 
 /** Where a refused delete lands: the draft holds a payment, so the api kept it (plan decision 3). */
 export const HOLDS_PAYMENT_PATH = `${APPLICATIONS_PATH}?notDeleted=holds-payment`;
+
+/**
+ * Whether a path's id could be a draft's. Checked before the api is asked, because `logApiFailure` redacts only
+ * UUID-shaped segments: anything else typed into a hand-edited URL would be written to the log as it is.
+ */
+export function isApplicationId(id: string): boolean {
+  return APPLICATION_ID.test(id);
+}
 
 export function continuePath(id: string): string {
   return `${APPLICATIONS_PATH}/${encodeURIComponent(id)}/continue`;

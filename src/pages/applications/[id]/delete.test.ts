@@ -32,8 +32,8 @@ describe("GET /applications/{id}/delete", () => {
   });
 
   it("should ask the citizen to confirm, naming the application, with a CSRF-protected delete and a way back", async () => {
-    listed([summary({ id: "d-1", title: "Ada Lovelace" })]);
-    const { req, res, render } = context("d-1");
+    listed([summary({ id: "0b6f5c1e-0000-4000-8000-000000000001", title: "Ada Lovelace" })]);
+    const { req, res, render } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await GET(req, res, vi.fn());
 
@@ -41,7 +41,7 @@ describe("GET /applications/{id}/delete", () => {
     const page = html(render);
     expect(page).toMatch(/<h1[^>]*>\s*Are you sure you want to delete this application\?\s*</);
     expect(page).toContain("Ada Lovelace");
-    expect(page).toMatch(/<form[^>]*method="post"[^>]*action="\/applications\/d-1\/delete"/);
+    expect(page).toMatch(/<form[^>]*method="post"[^>]*action="\/applications\/0b6f5c1e-0000-4000-8000-000000000001\/delete"/);
     expect(page).toContain('name="_csrf" value="a-token"');
     expect(page).toContain("Yes, delete it");
     expect(page).toMatch(/<a class="govuk-link" href="\/applications">Cancel<\/a>/);
@@ -49,7 +49,7 @@ describe("GET /applications/{id}/delete", () => {
 
   it("should call an application with no new name yet a New application", async () => {
     listed([summary({ title: null })]);
-    const { req, res, render } = context("d-1");
+    const { req, res, render } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await GET(req, res, vi.fn());
 
@@ -58,7 +58,7 @@ describe("GET /applications/{id}/delete", () => {
 
   it("should send the citizen back to their applications for one the api does not let them delete", async () => {
     listed([summary({ isDeletable: false, isPaid: true })]);
-    const { req, res, render, redirect } = context("d-1");
+    const { req, res, render, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await GET(req, res, vi.fn());
 
@@ -67,8 +67,8 @@ describe("GET /applications/{id}/delete", () => {
   });
 
   it("should send the citizen back to their applications for one that is not in their list", async () => {
-    listed([summary({ id: "d-2" })]);
-    const { req, res, redirect } = context("d-1");
+    listed([summary({ id: "0b6f5c1e-0000-4000-8000-000000000002" })]);
+    const { req, res, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await GET(req, res, vi.fn());
 
@@ -78,7 +78,7 @@ describe("GET /applications/{id}/delete", () => {
   it("should show the problem page when the api cannot be reached", async () => {
     vi.mocked(listApplications).mockResolvedValue({ ok: false, error: { kind: "timeout", message: "slow" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res } = context("d-1");
+    const { req, res } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await GET(req, res, vi.fn());
 
@@ -90,7 +90,7 @@ describe("GET /applications/{id}/delete", () => {
   it("should end the session when the api says the sign-in is over", async () => {
     vi.mocked(listApplications).mockResolvedValue({ ok: false, error: { kind: "unauthorized", message: "401" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res } = context("d-1");
+    const { req, res } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await GET(req, res, vi.fn());
 
@@ -99,12 +99,22 @@ describe("GET /applications/{id}/delete", () => {
   });
 
   it("should send a signed-out visitor to sign in without asking the api", async () => {
-    const { req, res, redirect } = context("d-1", undefined, false);
+    const { req, res, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001", undefined, false);
 
     await GET(req, res, vi.fn());
 
     expect(redirect).toHaveBeenCalledWith("/login?returnTo=%2Fapplications");
     expect(listApplications).not.toHaveBeenCalled();
+  });
+
+  it("should send the citizen back to their applications, without asking the api, for an id that cannot be a draft's", async () => {
+    const { req, res, redirect, render } = context("Synthetic-Applicant-Name");
+
+    await GET(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith("/applications");
+    expect(listApplications).not.toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
   });
 });
 
@@ -115,17 +125,26 @@ describe("POST /applications/{id}/delete", () => {
 
   it("should delete the draft and return to the applications with the deleted banner", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: true, data: undefined });
-    const { req, res, redirect } = context("d-1");
+    const { req, res, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await POST(req, res, vi.fn());
 
-    expect(deleteDraft).toHaveBeenCalledWith("d-1", "tok", expect.anything());
+    expect(deleteDraft).toHaveBeenCalledWith("0b6f5c1e-0000-4000-8000-000000000001", "tok", expect.anything());
     expect(redirect).toHaveBeenCalledWith(303, "/applications?deleted=1");
+  });
+
+  it("should delete nothing, without asking the api, for an id that cannot be a draft's", async () => {
+    const { req, res, redirect } = context("Synthetic-Applicant-Name");
+
+    await POST(req, res, vi.fn());
+
+    expect(deleteDraft).not.toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalledWith(303, "/applications");
   });
 
   it("should treat a draft that is already gone as deleted", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "404" } });
-    const { req, res, redirect } = context("d-1");
+    const { req, res, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await POST(req, res, vi.fn());
 
@@ -135,18 +154,26 @@ describe("POST /applications/{id}/delete", () => {
   it("should return to the applications with the error summary when the draft holds a payment", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "conflict", code: "HOLDS_PAYMENT", status: 409, message: "409" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res, redirect, session } = context("d-1", { answers: {}, visited: [], applicationId: "d-1" });
+    const { req, res, redirect, session } = context("0b6f5c1e-0000-4000-8000-000000000001", {
+      answers: {},
+      visited: [],
+      applicationId: "0b6f5c1e-0000-4000-8000-000000000001"
+    });
 
     await POST(req, res, vi.fn());
 
     expect(redirect).toHaveBeenCalledWith(303, "/applications?notDeleted=holds-payment");
-    expect(session.deedPollJourney).toEqual({ answers: {}, visited: [], applicationId: "d-1" });
+    expect(session.deedPollJourney).toEqual({ answers: {}, visited: [], applicationId: "0b6f5c1e-0000-4000-8000-000000000001" });
     logged.mockRestore();
   });
 
   it("should clear the journey when the deleted draft is the one open on the session", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: true, data: undefined });
-    const { req, res, session, save } = context("d-1", { answers: {}, visited: [], applicationId: "d-1" });
+    const { req, res, session, save } = context("0b6f5c1e-0000-4000-8000-000000000001", {
+      answers: {},
+      visited: [],
+      applicationId: "0b6f5c1e-0000-4000-8000-000000000001"
+    });
 
     await POST(req, res, vi.fn());
 
@@ -157,7 +184,7 @@ describe("POST /applications/{id}/delete", () => {
   it("should show the problem page for a conflict that is not a held payment", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "conflict", code: "STALE_REVISION", status: 409, message: "409" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res, redirect } = context("d-1");
+    const { req, res, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await POST(req, res, vi.fn());
 
@@ -169,7 +196,11 @@ describe("POST /applications/{id}/delete", () => {
   it("should still return to the applications, logging it, when the session cannot be saved after the delete", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: true, data: undefined });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res, redirect, save } = context("d-1", { answers: {}, visited: [], applicationId: "d-1" });
+    const { req, res, redirect, save } = context("0b6f5c1e-0000-4000-8000-000000000001", {
+      answers: {},
+      visited: [],
+      applicationId: "0b6f5c1e-0000-4000-8000-000000000001"
+    });
     save.mockImplementation((callback: (error?: Error) => void) => callback(new Error("redis is down")));
 
     await POST(req, res, vi.fn());
@@ -181,17 +212,21 @@ describe("POST /applications/{id}/delete", () => {
 
   it("should keep the journey of another draft that is open", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: true, data: undefined });
-    const { req, res, session } = context("d-1", { answers: {}, visited: [], applicationId: "d-2" });
+    const { req, res, session } = context("0b6f5c1e-0000-4000-8000-000000000001", {
+      answers: {},
+      visited: [],
+      applicationId: "0b6f5c1e-0000-4000-8000-000000000002"
+    });
 
     await POST(req, res, vi.fn());
 
-    expect(session.deedPollJourney).toEqual({ answers: {}, visited: [], applicationId: "d-2" });
+    expect(session.deedPollJourney).toEqual({ answers: {}, visited: [], applicationId: "0b6f5c1e-0000-4000-8000-000000000002" });
   });
 
   it("should show the problem page, and log only the error kind, when the api cannot be reached", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "connect ECONNREFUSED" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res, redirect } = context("d-1");
+    const { req, res, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await POST(req, res, vi.fn());
 
@@ -204,7 +239,7 @@ describe("POST /applications/{id}/delete", () => {
   it("should end the session when the api says the sign-in is over", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "unauthorized", message: "401" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res } = context("d-1");
+    const { req, res } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await POST(req, res, vi.fn());
 
@@ -213,7 +248,7 @@ describe("POST /applications/{id}/delete", () => {
   });
 
   it("should refuse a post without the CSRF token, and delete nothing", async () => {
-    const response = await request(csrfApp()).post("/applications/d-1/delete").type("form").send({});
+    const response = await request(csrfApp()).post("/applications/0b6f5c1e-0000-4000-8000-000000000001/delete").type("form").send({});
 
     expect(response.status).toBe(403);
     expect(deleteDraft).not.toHaveBeenCalled();
@@ -222,7 +257,10 @@ describe("POST /applications/{id}/delete", () => {
   it("should accept a post carrying the session's CSRF token", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: true, data: undefined });
 
-    const response = await request(csrfApp("a-token")).post("/applications/d-1/delete").type("form").send({ _csrf: "a-token" });
+    const response = await request(csrfApp("a-token"))
+      .post("/applications/0b6f5c1e-0000-4000-8000-000000000001/delete")
+      .type("form")
+      .send({ _csrf: "a-token" });
 
     expect(response.status).toBe(303);
     expect(response.headers.location).toBe("/applications?deleted=1");
@@ -235,7 +273,7 @@ function listed(applications: ApplicationSummary[]): void {
 
 function summary(overrides: Partial<ApplicationSummary> = {}): ApplicationSummary {
   return {
-    id: "d-1",
+    id: "0b6f5c1e-0000-4000-8000-000000000001",
     kind: "adult",
     title: "Ada Lovelace",
     status: "IN_PROGRESS",

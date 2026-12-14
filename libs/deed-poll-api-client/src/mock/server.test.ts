@@ -239,6 +239,22 @@ describe("GET /citizen/applications", () => {
     expect(listed.find((application) => application.id === pending)?.deletable).toBe(false);
     expect(listed.find((application) => application.id === failed)?.deletable).toBe(true);
   });
+
+  it("should show the payment's last read status, not the scenario's next one, as the api's stored status", async () => {
+    mock.setScenario("payment-success");
+    const id = await draftId();
+    await startPayment(id);
+
+    const beforeAnyRead = (await listAs(AS_ADA)).find((application) => application.id === id);
+    await paymentStateOf(id);
+    const afterAStartedRead = (await listAs(AS_ADA)).find((application) => application.id === id);
+    mock.setScenario("payment-failure");
+    const afterAScenarioSwitch = (await listAs(AS_ADA)).find((application) => application.id === id);
+
+    expect(beforeAnyRead).toMatchObject({ paid: false, deletable: false });
+    expect(afterAStartedRead).toMatchObject({ paid: false, deletable: false });
+    expect(afterAScenarioSwitch).toMatchObject({ paid: false, deletable: false });
+  });
 });
 
 describe("DELETE /citizen/applications/{id}", () => {

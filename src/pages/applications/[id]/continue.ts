@@ -13,7 +13,7 @@ import { clearJourney, findJourney, getJourney, nextUnansweredPath } from "@hmct
 import type { RequestHandler } from "express";
 import { apiConfig } from "../../../api/deed-poll-api.js";
 import { signedInCitizen } from "../../../auth/citizen-session.js";
-import { APPLICATIONS_PATH } from "../../../dashboard/dashboard-paths.js";
+import { APPLICATIONS_PATH, isApplicationId } from "../../../dashboard/dashboard-paths.js";
 import { saveSession } from "../../../dashboard/save-session.js";
 import { respondToDraftFailure } from "../../../journey/draft-failure.js";
 
@@ -22,7 +22,11 @@ export const POST: RequestHandler = async (req, res) => {
   // `require-citizen` already guards this route; this keeps one mounted without it from asking the api as nobody.
   if (!citizen) return res.redirect(303, `/login?returnTo=${encodeURIComponent(APPLICATIONS_PATH)}`);
 
-  const draft = await getDraft(String(req.params.id), citizen.accessToken, apiConfig());
+  const id = String(req.params.id);
+  // An id that cannot be a draft's is the same answer as one the api does not give this citizen.
+  if (!isApplicationId(id)) return res.redirect(303, APPLICATIONS_PATH);
+
+  const draft = await getDraft(id, citizen.accessToken, apiConfig());
   if (!draft.ok) {
     console.error(`Could not open a draft from the dashboard: ${draft.error.kind}`);
     if (draft.error.kind === "not-found") return res.redirect(303, APPLICATIONS_PATH);

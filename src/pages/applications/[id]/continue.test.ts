@@ -16,19 +16,19 @@ describe("POST /applications/{id}/continue", () => {
 
   it("should open the draft on the session and land on its next unanswered page", async () => {
     draftFound({ journeytype_radios_1: "Adult" }, ["/journeytype"]);
-    const { req, res, redirect, session, save } = context("d-1");
+    const { req, res, redirect, session, save } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await POST(req, res, vi.fn());
 
-    expect(getDraft).toHaveBeenCalledWith("d-1", "tok", expect.anything());
-    expect(session.deedPollJourney).toMatchObject({ applicationId: "d-1" });
+    expect(getDraft).toHaveBeenCalledWith("0b6f5c1e-0000-4000-8000-000000000001", "tok", expect.anything());
+    expect(session.deedPollJourney).toMatchObject({ applicationId: "0b6f5c1e-0000-4000-8000-000000000001" });
     expect(save).toHaveBeenCalled();
     expect(redirect).toHaveBeenCalledWith(303, "/ajyourself");
   });
 
   it("should start the journey at its first page for a draft with nothing answered", async () => {
     draftFound({}, []);
-    const { req, res, redirect } = context("d-1");
+    const { req, res, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await POST(req, res, vi.fn());
 
@@ -37,27 +37,37 @@ describe("POST /applications/{id}/continue", () => {
 
   it("should replace another draft's journey, so its held files and payment do not follow", async () => {
     draftFound({}, []);
-    const { req, res, session } = context("d-1", { answers: {}, visited: ["/journeytype"], applicationId: "d-2", uploads: { f: [] } });
+    const { req, res, session } = context("0b6f5c1e-0000-4000-8000-000000000001", {
+      answers: {},
+      visited: ["/journeytype"],
+      applicationId: "0b6f5c1e-0000-4000-8000-000000000002",
+      uploads: { f: [] }
+    });
 
     await POST(req, res, vi.fn());
 
-    expect(session.deedPollJourney).toMatchObject({ applicationId: "d-1", visited: [] });
+    expect(session.deedPollJourney).toMatchObject({ applicationId: "0b6f5c1e-0000-4000-8000-000000000001", visited: [] });
     expect(session.deedPollJourney).not.toHaveProperty("uploads");
   });
 
   it("should keep the journey of the draft that is already open", async () => {
     draftFound({}, []);
-    const { req, res, session } = context("d-1", { answers: {}, visited: ["/journeytype"], applicationId: "d-1", uploads: { f: [] } });
+    const { req, res, session } = context("0b6f5c1e-0000-4000-8000-000000000001", {
+      answers: {},
+      visited: ["/journeytype"],
+      applicationId: "0b6f5c1e-0000-4000-8000-000000000001",
+      uploads: { f: [] }
+    });
 
     await POST(req, res, vi.fn());
 
-    expect(session.deedPollJourney).toMatchObject({ applicationId: "d-1", uploads: { f: [] } });
+    expect(session.deedPollJourney).toMatchObject({ applicationId: "0b6f5c1e-0000-4000-8000-000000000001", uploads: { f: [] } });
   });
 
   it("should send the citizen back to their applications when the draft is not theirs or no longer exists", async () => {
     vi.mocked(getDraft).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "404" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res, redirect, session } = context("d-9");
+    const { req, res, redirect, session } = context("0b6f5c1e-0000-4000-8000-000000000009");
 
     await POST(req, res, vi.fn());
 
@@ -69,7 +79,7 @@ describe("POST /applications/{id}/continue", () => {
   it("should show the problem page, and log only the error kind, when the api cannot be reached", async () => {
     vi.mocked(getDraft).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "connect ECONNREFUSED" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res, redirect } = context("d-1");
+    const { req, res, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await POST(req, res, vi.fn());
 
@@ -82,7 +92,7 @@ describe("POST /applications/{id}/continue", () => {
   it("should end the session when the api says the sign-in is over", async () => {
     vi.mocked(getDraft).mockResolvedValue({ ok: false, error: { kind: "unauthorized", message: "401" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res } = context("d-1");
+    const { req, res } = context("0b6f5c1e-0000-4000-8000-000000000001");
 
     await POST(req, res, vi.fn());
 
@@ -93,7 +103,7 @@ describe("POST /applications/{id}/continue", () => {
   it("should show the problem page rather than a page that cannot find the draft when the session cannot be saved", async () => {
     draftFound({}, []);
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { req, res, redirect } = context("d-1", undefined, new Error("redis is down"));
+    const { req, res, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001", undefined, new Error("redis is down"));
 
     await POST(req, res, vi.fn());
 
@@ -103,7 +113,7 @@ describe("POST /applications/{id}/continue", () => {
   });
 
   it("should send a signed-out visitor to sign in without asking the api", async () => {
-    const { req, res, redirect } = context("d-1", undefined, undefined, false);
+    const { req, res, redirect } = context("0b6f5c1e-0000-4000-8000-000000000001", undefined, undefined, false);
 
     await POST(req, res, vi.fn());
 
@@ -111,10 +121,20 @@ describe("POST /applications/{id}/continue", () => {
     expect(getDraft).not.toHaveBeenCalled();
   });
 
+  it("should send the citizen back to their applications, without asking the api, for an id that cannot be a draft's", async () => {
+    const { req, res, redirect, session } = context("Synthetic-Applicant-Name");
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).toHaveBeenCalledWith(303, "/applications");
+    expect(getDraft).not.toHaveBeenCalled();
+    expect(session.deedPollJourney).toBeUndefined();
+  });
+
   it("should refuse a post without the CSRF token, and open nothing", async () => {
     draftFound({}, []);
 
-    const response = await request(csrfApp()).post("/applications/d-1/continue").type("form").send({});
+    const response = await request(csrfApp()).post("/applications/0b6f5c1e-0000-4000-8000-000000000001/continue").type("form").send({});
 
     expect(response.status).toBe(403);
     expect(getDraft).not.toHaveBeenCalled();
@@ -123,7 +143,10 @@ describe("POST /applications/{id}/continue", () => {
   it("should accept a post carrying the session's CSRF token", async () => {
     draftFound({}, []);
 
-    const response = await request(csrfApp("a-token")).post("/applications/d-1/continue").type("form").send({ _csrf: "a-token" });
+    const response = await request(csrfApp("a-token"))
+      .post("/applications/0b6f5c1e-0000-4000-8000-000000000001/continue")
+      .type("form")
+      .send({ _csrf: "a-token" });
 
     expect(response.status).toBe(303);
     expect(response.headers.location).toBe("/journeytype");
@@ -134,7 +157,7 @@ function draftFound(answers: Record<string, string>, progress: string[]): void {
   vi.mocked(getDraft).mockResolvedValue({
     ok: true,
     data: {
-      id: "d-1",
+      id: "0b6f5c1e-0000-4000-8000-000000000001",
       answers,
       progress,
       citizenship: null,

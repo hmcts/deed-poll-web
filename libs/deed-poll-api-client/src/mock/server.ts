@@ -276,6 +276,14 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     return application.payment !== undefined && !UNPAID_PAYMENT_STATES.includes(peekState(application.payment));
   }
 
+  /**
+   * The status the api last recorded for it, which is all the list's `deletable` and `paid` read: the list asks
+   * GOV.UK Pay nothing, so a scenario's next state must not show there before a payment read has answered it.
+   */
+  function storedState(payment: MockPayment): WirePaymentState {
+    return payment.finished ?? payment.lastRead ?? "created";
+  }
+
   /** The dashboard's row. The api's own rules, restated: drafts continue, cases do not; money blocks a delete. */
   function toSummaryWire(application: MockApplication): WireApplicationSummary {
     const isSubmitted = application.submittedAt !== null;
@@ -291,8 +299,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
       expires_at: isSubmitted ? null : iso(application.expiresAt),
       submitted_at: application.submittedAt === null ? null : iso(application.submittedAt),
       reference: application.reference,
-      deletable: !isSubmitted && !holdsPayment(application),
-      paid: !isSubmitted && application.payment !== undefined && peekState(application.payment) === "success"
+      deletable: !isSubmitted && (application.payment === undefined || UNPAID_PAYMENT_STATES.includes(storedState(application.payment))),
+      paid: !isSubmitted && application.payment !== undefined && storedState(application.payment) === "success"
     };
   }
 
@@ -361,6 +369,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
 
     const state = peekState(payment);
     payment.reads++;
+    payment.lastRead = state;
     if (FINISHED_PAYMENT_STATES.includes(state)) payment.finished = state;
 
     return state;
@@ -695,6 +704,8 @@ interface MockPayment {
    * successful, and re-deriving would let a scenario switch rewrite an attempt that had already failed.
    */
   finished?: WirePaymentState;
+  /** The state its last read answered: what the api would have stored, and so what the dashboard list shows. */
+  lastRead?: WirePaymentState;
 }
 
 interface ParsedFile {

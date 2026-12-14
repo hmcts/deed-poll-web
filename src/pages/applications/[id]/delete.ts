@@ -10,7 +10,7 @@ import { clearJourney, findJourney } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { apiConfig } from "../../../api/deed-poll-api.js";
 import { signedInCitizen } from "../../../auth/citizen-session.js";
-import { APPLICATIONS_PATH, DELETED_PATH, deletePath, HOLDS_PAYMENT_PATH } from "../../../dashboard/dashboard-paths.js";
+import { APPLICATIONS_PATH, DELETED_PATH, deletePath, HOLDS_PAYMENT_PATH, isApplicationId } from "../../../dashboard/dashboard-paths.js";
 import { saveSession } from "../../../dashboard/save-session.js";
 import { respondToDraftFailure } from "../../../journey/draft-failure.js";
 import { assertMirroredCopy, localeCopy } from "../../../journey/page-copy.js";
@@ -38,6 +38,8 @@ export const GET: RequestHandler = async (req, res) => {
   if (!citizen) return res.redirect(SIGN_IN_PATH);
 
   const id = String(req.params.id);
+  if (!isApplicationId(id)) return res.redirect(APPLICATIONS_PATH);
+
   // The list rather than the draft, because the list carries the card's title and whether the api allows the delete.
   const listed = await listApplications(citizen.accessToken, apiConfig());
   if (!listed.ok) {
@@ -64,6 +66,9 @@ export const POST: RequestHandler = async (req, res) => {
   if (!citizen) return res.redirect(303, SIGN_IN_PATH);
 
   const id = String(req.params.id);
+  // Nothing by that id can exist, so there is nothing to delete: the api's 404 answer, without asking it.
+  if (!isApplicationId(id)) return res.redirect(303, APPLICATIONS_PATH);
+
   const deleted = await deleteDraft(id, citizen.accessToken, apiConfig());
   if (!deleted.ok && deleted.error.kind !== "not-found") {
     console.error(`Could not delete a draft from the dashboard: ${deleted.error.kind}`);
