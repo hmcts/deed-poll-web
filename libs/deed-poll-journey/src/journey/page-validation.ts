@@ -352,9 +352,10 @@ function dateProblem(parts: Record<string, string>, mustBePast: boolean, younger
     return "invalid";
   }
 
-  // Today is not in the past, and "today" is the Europe/London calendar date the age rule also uses.
+  // "Future" means after today's Europe/London calendar date, the date the age rule also uses. Today itself is
+  // accepted, as it always was on the adult pages and as the api's minor check accepts it.
   const today = londonToday();
-  if (mustBePast && date.getTime() >= today.getTime()) return "future";
+  if (mustBePast && date.getTime() > today.getTime()) return "future";
   if (youngerThanYears !== undefined && ageOn(date, today) >= youngerThanYears) return "too-old";
 
   return null;

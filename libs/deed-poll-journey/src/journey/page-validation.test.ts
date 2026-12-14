@@ -419,14 +419,22 @@ describe("a date the subject must be younger than", () => {
     expect(result.errors).toEqual([{ text: "The minor must be under 18", href: anchor }]);
   });
 
-  it("should refuse a date of birth of today as not in the past", () => {
-    const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "14", month: "12", year: "2026" } });
+  it("should refuse a date of birth of tomorrow in London as in the future", () => {
+    const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "15", month: "12", year: "2026" } });
 
     expect(result.errors).toEqual([{ text: "Future", href: anchor }]);
   });
 
-  it("should accept a date of birth of yesterday", () => {
-    const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "13", month: "12", year: "2026" } });
+  it("should accept a date of birth of today, as the api does", () => {
+    const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "14", month: "12", year: "2026" } });
+
+    expect(result.valid).toBe(true);
+  });
+
+  it("should still accept today on an adult past-date field, which the minor's rule must not change", () => {
+    const adultPage = page([{ name: "dateofbirth_date_1", type: "date", required: true, legend: "Date of birth", mustBePast: true }]);
+
+    const result = validatePage(adultPage, { dateofbirth_date_1: { day: "14", month: "12", year: "2026" } });
 
     expect(result.valid).toBe(true);
   });
