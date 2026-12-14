@@ -509,19 +509,31 @@ supporting-documents test, one registry order test), web 1304 → 1330 (seven an
 Back tests in `ajuploadsupporting.test.ts`, eight template tests); 2377 → 2415.
 
 ### Task 7: Check your answers and payment start
-- [ ] `src/pages/(journey)/check-answers.ts`: the new row labels and sections in `en` and `cy` (decision 13), the minor
+- [x] `src/pages/(journey)/check-answers.ts`: the new row labels and sections in `en` and `cy` (decision 13), the minor
   overrides through `minorCopy`, and the module comment that the minor journey is "not built yet" corrected.
-- [ ] Lib `check-answers.test.ts`: a complete under-16 minor journey with one parent completes to `/check-answers` with
+- [x] Lib `check-answers.test.ts`: a complete under-16 minor journey with one parent completes to `/check-answers` with
   its pages in the spec's order and no adult page; `answerGroups` gives the decision-13 row order and headings; a
   journey with `parentsdetails_radios_1` Yes shows the four additional-parent rows after the parent's six, and after
   changing to No they leave both the summary and `onRouteAnswers`; a journey that switched `/journeytype` from Adult to
   Minor (and back) sends only the current route's answers.
-- [ ] Route `check-answers.test.ts`: "should label every row it shows" over an under-16 minor, a 16-year-old with a
+- [x] Route `check-answers.test.ts`: "should label every row it shows" over an under-16 minor, a 16-year-old with a
   consent letter and a second parent; the minor rows read "Minor's nationality" etc. and the adult rows are unchanged;
   the D9 pair is distinguishable on a minor summary; change links point at the minor pages.
-- [ ] `src/payment/pay-for-application.test.ts`: a minor journey with stored-file fixtures (supporting documents, and
+- [x] `src/payment/pay-for-application.test.ts`: a minor journey with stored-file fixtures (supporting documents, and
   the consent letter for a 16-year-old) starts a payment; the off-route consent letter of a 15-year-old is deleted at the
   api before payment start; a 400 at payment start renders `failures.validation` and does not redirect (decision 16).
+
+Done as: as planned, with these choices. The minor rows and headings sit with the rows they precede in `en` and
+`cy`; the module comment now says where the minor labels come from instead of saying the journey is not built. The
+minor overrides through `minorCopy` are the four shared citizenship rows, `sections.ajnationality` and
+`blockers["no-citizenship-section"]`. The derived section is its own summary group, so the lib's order test lists it on
+its own. The route tests also cover the no-citizenship-section blocker's minor copy on POST, and the 400 at payment
+start for a minor, which renders `failures.validation` and does not redirect (decision 16). The route already did that
+for every journey, so no code changed for it. `// TODO(welsh)` placeholders added (all English): the 19 minor row labels in `cy.rows`
+(`parentsdetails_*` to `minorsconsentletter_multiupload_1`), the six minor headings in `cy.sections`, and all of
+`minorCy` (four rows, the nationality heading, the citizenship blocker). Test counts: deed-poll-journey 457 → 464 (seven
+in a new "the complete minor journey" describe), web 1330 → 1343 (nine in `check-answers.test.ts`, four in
+`pay-for-application.test.ts`); 2415 → 2435.
 
 ### Task 8: Mock and e2e
 - [ ] `src/mock/server.ts` `titleOf`: a Minor draft's title is its `minorsnewname_*` parts (settled point 4), with a

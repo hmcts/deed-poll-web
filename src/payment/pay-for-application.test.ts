@@ -1,5 +1,5 @@
 import { createDraft, deleteDocument, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
-import { emptyJourney, getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
+import { AJCONSENT_DECLARATION, emptyJourney, getJourney, type JourneyState, ONBEHALFOFMINOR_DECLARATION } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { payForJourney } from "./pay-for-application.js";
@@ -16,6 +16,8 @@ const CONFIG = { baseUrl: "http://deed-poll-api.test", timeoutMs: 500 };
 const TOKEN = "citizen-token";
 const NEXT_URL = "https://card.test/pay/RC-1";
 const ENV = { ...process.env };
+const MINOR_CONSENT_FIELD = "minorsconsentletter_multiupload_1";
+const MINOR_CONSENT_FILE = { id: "doc-3", documentId: "doc-3", name: "minor-consent.pdf", mimeType: "application/pdf", size: 1024 };
 
 describe("payForJourney", () => {
   beforeEach(() => {
@@ -292,6 +294,65 @@ describe("payForJourney", () => {
   });
 });
 
+describe("payForJourney on a minor journey", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
+    process.env.PAYMENT_REDIRECT_ORIGINS = "https://card.test";
+    vi.mocked(deleteDocument).mockResolvedValue({ ok: true, data: undefined });
+    vi.mocked(startPayment).mockResolvedValue({ ok: true, data: { nextUrl: NEXT_URL, state: "created", amountPence: 4200 } });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    process.env = { ...ENV };
+  });
+
+  it("should start the payment for an under-16 minor whose supporting documents are stored", async () => {
+    const outcome = await payForJourney(sessionWith({ ...minorJourney("2015"), applicationId: "app-1" }), CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+    expect(startPayment).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
+    expect(deleteDocument).not.toHaveBeenCalled();
+  });
+
+  it("should start the payment for a 16-year-old whose consent letter is stored, keeping the letter", async () => {
+    const state = { ...minorJourney("2010"), applicationId: "app-1" };
+    state.uploads = { ...state.uploads, [MINOR_CONSENT_FIELD]: [MINOR_CONSENT_FILE] };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+    expect(deleteDocument).not.toHaveBeenCalled();
+    expect(state.uploads[MINOR_CONSENT_FIELD]).toEqual([MINOR_CONSENT_FILE]);
+  });
+
+  it("should delete a 15-year-old's off-route consent letter at the api before starting the payment", async () => {
+    const state = { ...minorJourney("2011"), applicationId: "app-1" };
+    state.uploads = { ...state.uploads, [MINOR_CONSENT_FIELD]: [MINOR_CONSENT_FILE] };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+    expect(deleteDocument).toHaveBeenCalledTimes(1);
+    expect(deleteDocument).toHaveBeenCalledWith("app-1", "doc-3", TOKEN, CONFIG);
+    expect(vi.mocked(deleteDocument).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(startPayment).mock.invocationCallOrder[0] ?? 0);
+    expect(Object.keys(state.uploads ?? {})).toEqual(["ajuploadsupporting_multiupload_1"]);
+  });
+
+  it("should report the api refusing a minor's payment start as a validation failure, recording no hand-over", async () => {
+    const refusal = { kind: "validation", status: 400, message: "deed-poll-api answered 400", fieldErrors: [] } as const;
+    vi.mocked(startPayment).mockResolvedValue({ ok: false, error: refusal });
+    const session = sessionWith({ ...minorJourney("2015"), applicationId: "app-1" });
+
+    const outcome = await payForJourney(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "failed", error: refusal });
+    expect(getJourney(session).paymentHandedOver).toBeUndefined();
+  });
+});
+
 function draft() {
   return {
     id: "app-1",
@@ -330,6 +391,36 @@ function completeJourney(): JourneyState {
     },
     visited: [],
     // Stored, as only the future upload will make a file: these tests are about payment, not the evidence gate.
+    uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048, documentId: "doc-1" }] },
+    citizenship: { section: "Section 6 (1)", provenance: "derived" }
+  };
+}
+
+/** A complete minor journey, born 1 June of `year`, with one parent and a naturalisation certificate. */
+function minorJourney(year: string): JourneyState {
+  return {
+    ...emptyJourney(),
+    answers: {
+      journeytype_radios_1: "Minor",
+      parentsdetails_text_5: "Jo",
+      parentsdetails_text_4: "Parent",
+      parentsdetails_text_2: "Mother",
+      parentsdetails_address_1: { address_line_one: "1 Example Street", city: "Exampleton", postcode: "AA1 1AA", country: "United Kingdom" },
+      parentsdetails_radios_1: "No",
+      minorsnewname_text_1: "Ada",
+      minorsnewname_text_3: "Sample",
+      minorsoldname_text_1: "Augusta",
+      minorsoldname_text_3: "Byron",
+      minorsmaritalstatus_radios_1: "No",
+      minorsdateofbirthandstatus_date_1: { day: "1", month: "6", year },
+      ajnationality_radios_1: "British citizen",
+      naturalisation_radios_1: "Yes",
+      onbehalfofminordeclaration_checkboxes_1: [ONBEHALFOFMINOR_DECLARATION],
+      ajconsent_checkboxes_1: [AJCONSENT_DECLARATION],
+      submittersemailaddress_email_1: "parent@example.com",
+      contacttelephonenumber_number_1: "01632 960001"
+    },
+    visited: [],
     uploads: { ajuploadsupporting_multiupload_1: [{ id: "1", name: "certificate.pdf", mimeType: "application/pdf", size: 2048, documentId: "doc-1" }] },
     citizenship: { section: "Section 6 (1)", provenance: "derived" }
   };

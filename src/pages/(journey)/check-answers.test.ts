@@ -1,7 +1,7 @@
 import { createDraft, getDraft, listDocuments, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
-import { getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
+import { AJCONSENT_DECLARATION, getJourney, type JourneyState, ONBEHALFOFMINOR_DECLARATION } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
 import { isPostedRevisionStale } from "../../journey/draft-session.js";
 import { payForJourney } from "../../payment/pay-for-application.js";
@@ -115,8 +115,8 @@ describe("check-answers page", () => {
 
     await GET(req, res, vi.fn());
 
-    // The minor's declaration belongs to plan 02, so only one of the pair is on this route. What D9
-    // asks for is that the two labels differ, which is a property of the copy.
+    // The minor's declaration is on the minor route only, so one of the pair is on this one; the minor
+    // summary's test below shows both.
     const declaration = rows(render).find((row) => row.key.text.startsWith("Declaration"));
     expect(declaration?.key.text).toBe("Declaration that the information given is true");
     expect(declaration?.key.text).not.toBe("Declaration");
@@ -449,6 +449,165 @@ describe("check-answers page", () => {
   });
 });
 
+describe("check-answers page on a minor journey", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["an under-16 minor", minorJourney],
+    ["a 16-year-old with a consent letter and a second parent", sixteenWithSecondParent]
+  ])("should label every row it shows for %s, rather than falling back to a field name", async (_journey, journey) => {
+    const { req, res, render } = context(journey());
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).complete).toBe(true);
+    expect(rows(render).filter((row) => /_\d$/.test(row.key.text))).toEqual([]);
+  });
+
+  it("should list an under-16 minor's answers in the spec's order, under the captured headings", async () => {
+    const { req, res, render } = context(minorJourney());
+
+    await GET(req, res, vi.fn());
+
+    expect(rows(render).map((row) => row.key.text)).toEqual([
+      "Are you changing the name of an adult or a minor?",
+      "Forenames",
+      "Middle names (optional)",
+      "Surname",
+      "What is your relationship to the minor?",
+      "Address",
+      "Is there more than one person with parental responsibility?",
+      "Minor's new forenames",
+      "Minor's new middle names (optional)",
+      "Minor's new surname",
+      "Minor's old forenames",
+      "Minor's old middle names (optional)",
+      "Minor's old surname",
+      "Minor's marital status",
+      "Minor's date of birth",
+      "Minor's nationality",
+      "Minor's certificate of naturalisation or registration",
+      "Minor's country of birth",
+      "Parent's status when the minor was born",
+      "Section of the British Nationality Act 1981",
+      "Declaration made on behalf of the minor",
+      "Supporting documents",
+      "Declaration that the information given is true",
+      "Email address for correspondence",
+      "Contact number"
+    ]);
+    expect(
+      model(render)
+        .groups.map((group) => group.heading)
+        .filter((heading) => heading !== null)
+    ).toEqual([
+      "Name of person with parental responsibility",
+      "Minor's new name in full",
+      "Minor's old name in full",
+      "Minor's date of birth",
+      "Minor's nationality",
+      "Make a declaration on behalf of the minor"
+    ]);
+    expect(rows(render).find((row) => row.key.text === "Minor's date of birth")?.value.text).toBe("1 June 2015");
+  });
+
+  it("should show the second parent's rows and the consent letter for a 16-year-old with two parents", async () => {
+    const { req, res, render } = context(sixteenWithSecondParent());
+
+    await GET(req, res, vi.fn());
+
+    const labels = rows(render).map((row) => row.key.text);
+    expect(labels.slice(6, 11)).toEqual([
+      "Is there more than one person with parental responsibility?",
+      "Additional parent or guardian's forenames",
+      "Additional parent or guardian's middle names (optional)",
+      "Additional parent or guardian's surname",
+      "What is their relationship to the minor?"
+    ]);
+    expect(model(render).groups.find((group) => group.heading === "Additional parent or guardian")?.rows).toHaveLength(4);
+    expect(rows(render).find((row) => row.key.text === "Minor's letter of consent")?.value.text).toBe("minor-consent.pdf");
+  });
+
+  it("should keep the adult's rows naming the applicant when the journey is not a minor's", async () => {
+    const { req, res, render } = context(completeJourney());
+
+    await GET(req, res, vi.fn());
+
+    const labels = rows(render).map((row) => row.key.text);
+    expect(labels).toContain("Applicant's nationality");
+    expect(labels).toContain("Certificate of naturalisation or registration");
+    expect(labels.filter((label) => label.includes("Minor"))).toEqual([]);
+    expect(model(render).groups.map((group) => group.heading)).toContain("Applicant's nationality");
+  });
+
+  it("should distinguish the two declarations on a minor summary (D9)", async () => {
+    const { req, res, render } = context(minorJourney());
+
+    await GET(req, res, vi.fn());
+
+    const declarations = rows(render).filter((row) => row.key.text.startsWith("Declaration"));
+    expect(declarations.map((row) => row.key.text)).toEqual(["Declaration made on behalf of the minor", "Declaration that the information given is true"]);
+  });
+
+  it("should point each minor row's change link at the minor page that asked it", async () => {
+    const { req, res, render } = context(sixteenWithSecondParent());
+
+    await GET(req, res, vi.fn());
+
+    const hrefs = new Map(rows(render).map((row) => [row.key.text, row.actions.items[0].href]));
+    expect(hrefs.get("Surname")).toBe("/parentsdetails?change=1");
+    expect(hrefs.get("Additional parent or guardian's surname")).toBe("/additionalparentdetails?change=1");
+    expect(hrefs.get("Minor's new surname")).toBe("/minorsnewname?change=1");
+    expect(hrefs.get("Minor's old surname")).toBe("/minorsoldname?change=1");
+    expect(hrefs.get("Minor's marital status")).toBe("/minorsmaritalstatus?change=1");
+    expect(hrefs.get("Minor's date of birth")).toBe("/minorsdateofbirthandstatus?change=1");
+    expect(hrefs.get("Minor's letter of consent")).toBe("/minorsconsentletter?change=1");
+    expect(hrefs.get("Minor's nationality")).toBe("/ajnationality?change=1");
+    expect(hrefs.get("Declaration made on behalf of the minor")).toBe("/onbehalfofminordeclaration?change=1");
+  });
+
+  it("should show the answers-problem copy, and not send the browser to GOV.UK Pay, when the api refuses a minor's payment start (400)", async () => {
+    vi.mocked(payForJourney).mockResolvedValue({
+      status: "failed",
+      error: {
+        kind: "validation",
+        status: 400,
+        message: "deed-poll-api answered 400",
+        fieldErrors: [{ field: "minorsconsentletter_multiupload_1", message: "required" }]
+      }
+    });
+    const { req, res, render, redirect } = context(sixteenWithSecondParent());
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(model(render).errors).toEqual([{ text: "There is a problem with the answers given. Check your answers and try again.", href: "#submit" }]);
+    expect(rows(render).map((row) => row.key.text)).toContain("Minor's letter of consent");
+  });
+
+  it("should say the unworked-out section applies to the minor when a minor's citizenship is unresolved", async () => {
+    vi.mocked(payForJourney).mockResolvedValue({ status: "blocked", blocker: { kind: "no-citizenship-section", page: "/ajnationality" } });
+    const { req, res, render } = context(minorJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(model(render).errors).toEqual([
+      {
+        text: "We have not worked out which section of the British Nationality Act 1981 applies to the minor. Answer the citizenship questions before sending this application.",
+        href: "/ajnationality"
+      }
+    ]);
+  });
+});
+
 describe("check-answers payment-started events", () => {
   const PERSONAL = ["applicant@example.com", "01632 960001", "AA1 1AA", "Sample", "app-1", "card.payments.service.gov.uk", "secure/abc", "citizen-token"];
 
@@ -579,5 +738,56 @@ function completeJourney(): JourneyState {
     // Stored, as only the future upload will make a file: the evidence gate has its own tests here.
     uploads: { ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "doc-1" }] },
     citizenship: { section: "Section 6 (1)", provenance: "derived" }
+  };
+}
+
+/** A complete under-16 minor journey (born 1 June 2015 in England, a parent British at the birth) with one parent. */
+function minorJourney(): JourneyState {
+  return {
+    answers: {
+      journeytype_radios_1: "Minor",
+      parentsdetails_text_5: "Jo",
+      parentsdetails_text_6: "",
+      parentsdetails_text_4: "Parent",
+      parentsdetails_text_2: "Mother",
+      parentsdetails_address_1: { address_line_one: "1 Example Street", city: "Exampleton", postcode: "AA1 1AA", country: "United Kingdom" },
+      parentsdetails_radios_1: "No",
+      minorsnewname_text_1: "Ada",
+      minorsnewname_text_2: "",
+      minorsnewname_text_3: "Sample",
+      minorsoldname_text_1: "Augusta",
+      minorsoldname_text_2: "",
+      minorsoldname_text_3: "Byron",
+      minorsmaritalstatus_radios_1: "No",
+      minorsdateofbirthandstatus_date_1: { day: "1", month: "6", year: "2015" },
+      ajnationality_radios_1: "British citizen",
+      naturalisation_radios_1: "No",
+      placeofbirth_select_1: "England",
+      parentstatusatbirth_radios_1: "Yes",
+      onbehalfofminordeclaration_checkboxes_1: [ONBEHALFOFMINOR_DECLARATION],
+      ajconsent_checkboxes_1: [AJCONSENT_DECLARATION],
+      submittersemailaddress_email_1: "parent@example.com",
+      contacttelephonenumber_number_1: "01632 960001"
+    },
+    visited: [],
+    uploads: { ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "doc-1" }] },
+    citizenship: { section: "Section 1 (1)", provenance: "derived" }
+  };
+}
+
+function sixteenWithSecondParent(): JourneyState {
+  const state = minorJourney();
+  return {
+    ...state,
+    answers: {
+      ...state.answers,
+      parentsdetails_radios_1: "Yes",
+      additionalparentdetails_text_1: "Sam",
+      additionalparentdetails_text_2: "",
+      additionalparentdetails_text_3: "Parent",
+      additionalparentdetails_text_4: "Father",
+      minorsdateofbirthandstatus_date_1: { day: "1", month: "6", year: "2010" }
+    },
+    uploads: { ...state.uploads, minorsconsentletter_multiupload_1: [{ ...HELD_FILE, id: "3", name: "minor-consent.pdf", documentId: "doc-3" }] }
   };
 }
