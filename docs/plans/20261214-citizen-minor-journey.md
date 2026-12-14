@@ -348,7 +348,7 @@ errorMessage, the radios legend and errorMessage (the address parts and errors c
 Yes/No `/naturalisation`'s "Oes"/"Nac oes"); every string on `/additionalparentdetails` and `/minorsoldname`; every
 string on `/minorsnewname` except the titles hint (`/ajnewname`'s Welsh). Test counts: deed-poll-journey 370 → 408
 (four page tests, one registry test), web 1174 → 1223 (four route tests, one journeytype test, template coverage);
-2171 → 2269.
+2171 → 2258.
 
 ### Task 3: Marital status and the married-minor exit
 - [ ] `journey-paths.ts`: `APPLY_AS_ADULT_PATH = "/apply-as-an-adult"`, exported.
