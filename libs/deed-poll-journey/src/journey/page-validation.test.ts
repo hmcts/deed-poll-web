@@ -439,6 +439,32 @@ describe("a date the subject must be younger than", () => {
     expect(result.valid).toBe(true);
   });
 
+  describe("on a summer evening, when London has reached the next day and UTC has not", () => {
+    const adultPage = page([{ name: "dateofbirth_date_1", type: "date", required: true, legend: "Date of birth", mustBePast: true }]);
+
+    beforeEach(() => {
+      vi.setSystemTime(new Date("2026-07-14T23:30:00Z"));
+    });
+
+    it("should still refuse the adult's date of the London day as in the future, as before", () => {
+      const result = validatePage(adultPage, { dateofbirth_date_1: { day: "15", month: "7", year: "2026" } });
+
+      expect(result.valid).toBe(false);
+    });
+
+    it("should accept the minor's date of the London day, as the api does", () => {
+      const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "15", month: "7", year: "2026" } });
+
+      expect(result.valid).toBe(true);
+    });
+
+    it("should refuse the minor's date of the day after the London day", () => {
+      const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "16", month: "7", year: "2026" } });
+
+      expect(result.errors).toEqual([{ text: "Future", href: anchor }]);
+    });
+  });
+
   it("should accept a subject who is 17 years and 364 days old", () => {
     const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "15", month: "12", year: "2008" } });
 
