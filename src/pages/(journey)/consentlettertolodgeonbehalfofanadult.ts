@@ -21,7 +21,6 @@ const en = {
     wholeLetter:
       "You must upload a scan or good quality photograph of the whole consent letter. If the letter is more than one page, you must upload every page.",
     quality: "We will only accept clear images of full pages. If you take a photograph, please make sure all four corners of each page are visible.",
-    returning: "If you leave and come back to your application, you will need to choose your files again. Your other answers are saved.",
     naming: "Include 'Consent letter' in the name of the documents.",
     formatsHeading: "Document formats",
     formats: "You can upload PDF, JPG, PNG, TIFF or Word (.docx) files.",
@@ -62,7 +61,6 @@ const cy: typeof en = {
       "You must upload a scan or good quality photograph of the whole consent letter. If the letter is more than one page, you must upload every page.",
     quality:
       "Dim ond delweddau clir o dudalennau cyfan y byddwn yn eu derbyn. Os ydych yn tynnu ffotograff, gwnewch yn siŵr bod pedair cornel pob tudalen yn weladwy.",
-    returning: "Os byddwch yn gadael ac yn dychwelyd at eich cais, bydd angen i chi ddewis eich ffeiliau eto. Mae eich atebion eraill wedi'u cadw.",
     // TODO(welsh): English placeholder until translated.
     naming: "Include 'Consent letter' in the name of the documents.",
     formatsHeading: "Fformatau dogfennau",

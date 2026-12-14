@@ -40,7 +40,7 @@ import type { Request, RequestHandler, Response } from "express";
 import { signOut } from "../auth/sign-out.js";
 import { CONFIRMATION_PATH } from "../payment/payment-paths.js";
 import { respondToDraftFailure } from "./draft-failure.js";
-import { isPostedForAnotherDraft, openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
+import { type DraftOutcome, isPostedForAnotherDraft, openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
 import { assertMirroredCopy, type LocalisedCopy, localeCopy } from "./page-copy.js";
 import { isSaveAndSignOut, showSavedUntil } from "./saved-until.js";
 
@@ -59,6 +59,8 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
     // The answers are in the citizen's draft, not the session: read them before anything below needs them.
     const opened = await openDraft(req);
     if (!opened.ok) return respondToDraftFailure(opened.failure, req, res);
+    const loaded = await options.load?.(req);
+    if (loaded && !loaded.ok) return respondToDraftFailure(loaded.failure, req, res);
 
     showSavedUntil(req, res);
     showDraftRevision(req, res);
@@ -94,6 +96,10 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
     if (isPostedForAnotherDraft(req)) {
       return respondToDraftFailure("stale", req, res, showWithMessage(getPageData(localised.page, req.session)));
     }
+
+    // No re-render on a failed load: nothing the citizen posted is at fault, and the page cannot be shown without it.
+    const loaded = await options.load?.(req);
+    if (loaded && !loaded.ok) return respondToDraftFailure(loaded.failure, req, res);
 
     // "Save and sign out" saves the page exactly as Continue would, errors included, and then signs out instead of
     // moving on. It skips a page's own POST: a file chosen on the upload page is not kept past a sign-out anyway.
@@ -331,6 +337,11 @@ export interface JourneyPageOptions<C extends PageCopy> {
    * derived text is in the applicant's language.
    */
   view?: (context: { state: JourneyState; page: PageDefinition; copy: C }) => Record<string, unknown>;
+  /**
+   * Read more of the draft than its answers, after `openDraft` and before the page decides anything — check your
+   * answers' held files, which the gate reads. Per page, so the other pages do not pay for a call they do not need.
+   */
+  load?: (req: Request) => Promise<DraftOutcome>;
   /** Values to show in fields the applicant has not answered yet, on a GET. Never stored (`withPrefill`). */
   prefill?: (req: Request) => Record<string, string> | undefined;
   /** Handle the POST. Return true when it has responded; false to validate and continue as usual. */

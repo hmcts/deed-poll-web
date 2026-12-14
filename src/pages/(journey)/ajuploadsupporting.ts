@@ -20,7 +20,6 @@ const en = {
   },
   body: {
     quality: "We will only accept clear images of full pages. If you take a photograph, please make sure all four corners of each page are visible.",
-    returning: "If you leave and come back to your application, you will need to choose your files again. Your other answers are saved.",
     formatsHeading: "Document formats",
     formats: "You can upload PDF, JPG, PNG, TIFF or Word (.docx) files.",
     namingHeading: "How to name documents",
@@ -55,7 +54,6 @@ const cy: typeof en = {
   body: {
     quality:
       "Dim ond delweddau clir o dudalennau cyfan y byddwn yn eu derbyn. Os ydych yn tynnu ffotograff, gwnewch yn siŵr bod pedair cornel pob tudalen yn weladwy.",
-    returning: "Os byddwch yn gadael ac yn dychwelyd at eich cais, bydd angen i chi ddewis eich ffeiliau eto. Mae eich atebion eraill wedi'u cadw.",
     formatsHeading: "Fformatau dogfennau",
     // TODO(welsh): English placeholder until translated.
     formats: "You can upload PDF, JPG, PNG, TIFF or Word (.docx) files.",

@@ -125,15 +125,48 @@ describe("createJourneyPage with a saved application", () => {
     );
   });
 
-  it("should say they have ten saved applications on TOO_MANY_DRAFTS, and keep the session", async () => {
-    const { req, res, render } = context();
+  it("should send the citizen to Your applications with the limit's error on TOO_MANY_DRAFTS, and keep the session", async () => {
+    const { req, res, render, redirect } = context();
     req.body = { answers: { journeytype_radios_1: "Adult" } };
     vi.mocked(saveDraftPage).mockResolvedValue({ ok: false, failure: "too-many" });
 
     await createJourneyPage("journeytype", COPY).POST(req, res, vi.fn());
 
-    expect(render).toHaveBeenCalledWith("draft-notice", expect.objectContaining({ title: "You have 10 saved applications" }));
+    expect(redirect).toHaveBeenCalledWith(303, "/applications?notStarted=too-many-drafts");
+    expect(render).not.toHaveBeenCalled();
     expect(endAndLandOnTimedOut).not.toHaveBeenCalled();
+  });
+
+  it("should show the unavailable page, not the page, when a page's own load fails on a GET", async () => {
+    const { req, res, render } = context();
+    const load = vi.fn(async () => ({ ok: false, failure: "unavailable" }) as const);
+
+    await createJourneyPage("journeytype", COPY, { load }).GET(req, res, vi.fn());
+
+    expect(load).toHaveBeenCalledWith(req);
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(render).toHaveBeenCalledWith("draft-notice", expect.objectContaining({ title: "Sorry, there is a problem with the service" }));
+  });
+
+  it("should show the unavailable page and run no page POST when a page's own load fails on a POST", async () => {
+    const { req, res, render } = context();
+    const post = vi.fn(async () => true);
+    const load = vi.fn(async () => ({ ok: false, failure: "unavailable" }) as const);
+
+    await createJourneyPage("journeytype", COPY, { load, post }).POST(req, res, vi.fn());
+
+    expect(post).not.toHaveBeenCalled();
+    expect(saveDraftPage).not.toHaveBeenCalled();
+    expect(render).toHaveBeenCalledWith("draft-notice", expect.objectContaining({ title: "Sorry, there is a problem with the service" }));
+  });
+
+  it("should render the page once its own load succeeds", async () => {
+    const { req, res, render } = context();
+    const load = vi.fn(async () => ({ ok: true }) as const);
+
+    await createJourneyPage("journeytype", COPY, { load }).GET(req, res, vi.fn());
+
+    expect(render).toHaveBeenCalledWith("journeytype", expect.anything());
   });
 
   it("should keep the citizen's input beside a stale-revision message and not move on", async () => {

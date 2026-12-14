@@ -133,11 +133,25 @@ CSV and plain text are now refused. The Welsh table for the new and changed stri
 carries `// TODO(welsh)`. The "you will need to choose your files again" line stays until Task 3 makes it untrue.
 
 ### Task 3: Opening a draft, the dashboard limit and the gate
-- [ ] Rebuild `uploads` from the api's list on continue, on sign-in resume and before check your answers (decision 3).
-- [ ] The dashboard's `TOO_MANY_DRAFTS` (decision 6).
-- [ ] Tests: a resumed draft shows its files and check your answers then offers payment; a failed list read renders the
+- [x] Rebuild `uploads` from the api's list on continue, on sign-in resume and before check your answers (decision 3).
+- [x] The dashboard's `TOO_MANY_DRAFTS` (decision 6).
+- [x] Tests: a resumed draft shows its files and check your answers then offers payment; a failed list read renders the
   unavailable page, never an empty list; an application with stored files passes the gate and one with a file but no
   `documentId` is still blocked; the fourth "New application" shows the error and creates nothing.
+
+Done as: `openDraftUploads` (`src/journey/draft-session.ts`) replaces the journey's `uploads` with the api's list,
+grouped by field, each file's `id` and `documentId` the api's id. A failed read is a `DraftFailure` and leaves `uploads`
+as it was, never `{}`. Continue calls it after opening the draft; check your answers through a new `load` option on
+`createJourneyPage` (GET and POST, so only that page pays for the call); `/pay` after `openDraft`, because its
+`payForJourney` runs the same gate. The sign-in resume calls it too, but keeps that route's rule that a sign-in never
+fails on the api: a failed read is logged and the files stay unknown (`uploads` unset), so check your answers reads them
+again before the gate decides and the submit path still refuses a session with no record of them. The submit path and
+`/payment-return` are unchanged (decision 7). "New application" creates nothing itself: the draft is created by the
+first page's save, so `TOO_MANY_DRAFTS` there (and on any create) is the `too-many` failure, which now redirects 303 to
+`/applications?notStarted=too-many-drafts`, where the error summary is shown. That replaces the old "You have 10 saved
+applications" notice, which was out of date. Both upload pages lose the "you will need to choose your files again" line,
+now untrue; removed rather than reworded, so it adds no Welsh string. The one new string, `tooManyDrafts`, is English
+in `cy` with `// TODO(welsh)`, for Task 4's table.
 
 ### Task 4: e2e and docs
 - [ ] Extend `e2e-tests/tests/deed-poll/adult-own-name.spec.ts` (and the on-behalf spec) to upload a PDF, see it listed,

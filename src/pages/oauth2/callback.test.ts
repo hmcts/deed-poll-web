@@ -1,4 +1,4 @@
-import { type ApplicationSummary, listApplications } from "@hmcts/deed-poll-api-client";
+import { type ApplicationSummary, listApplications, listDocuments } from "@hmcts/deed-poll-api-client";
 import { getJourney } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,8 @@ import { completeLogin } from "../../auth/idam.js";
 import { GET } from "./callback.js";
 
 vi.mock("@hmcts/deed-poll-api-client");
+// The real read of the newest draft's files, against the mocked adapter.
+vi.unmock("../../journey/draft-session.js");
 
 vi.mock("../../auth/idam.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../auth/idam.js")>()),
@@ -24,8 +26,12 @@ describe("GET /oauth2/callback", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(completeLogin).mockResolvedValue(CITIZEN);
-    vi.mocked(signIn).mockResolvedValue();
+    // As the real one does, minus the new session id: the citizen is on the session the rest of the callback reads.
+    vi.mocked(signIn).mockImplementation(async (req, citizen) => {
+      Object.assign(req.session, { citizenSignIn: { citizen: { uid: citizen.uid, accessToken: citizen.accessToken } } });
+    });
     vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [] });
+    vi.mocked(listDocuments).mockResolvedValue({ ok: true, data: [] });
   });
 
   it("should sign the citizen in and send them where they were going", async () => {
@@ -98,6 +104,38 @@ describe("GET /oauth2/callback", () => {
     expect(getJourney(session as unknown as Request["session"]).applicationId).toBe("d-1");
     expect(session.save).toHaveBeenCalled();
     expect(res.redirect).toHaveBeenCalledWith("/ajnewname");
+  });
+
+  it("should hold the files the api lists for the newest draft it opens", async () => {
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("d-1", "IN_PROGRESS")] });
+    vi.mocked(listDocuments).mockResolvedValue({
+      ok: true,
+      data: [{ id: "doc-1", field: "ajuploadsupporting_multiupload_1", name: "passport.pdf", mimeType: "application/pdf", sizeBytes: 10 }]
+    });
+    const { req, res, session } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/ajuploadsupporting" });
+
+    await GET(req, res);
+
+    expect(listDocuments).toHaveBeenCalledWith("d-1", "a", expect.anything());
+    expect(getJourney(session as unknown as Request["session"]).uploads).toEqual({
+      ajuploadsupporting_multiupload_1: [{ id: "doc-1", documentId: "doc-1", name: "passport.pdf", mimeType: "application/pdf", size: 10 }]
+    });
+    expect(res.redirect).toHaveBeenCalledWith("/ajuploadsupporting");
+  });
+
+  it("should not fail the sign-in, and leave the files unknown rather than empty, when the api cannot list them", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("d-1", "IN_PROGRESS")] });
+    vi.mocked(listDocuments).mockResolvedValue({ ok: false, error: { kind: "timeout", message: "slow" } });
+    const { req, res, session } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/ajnewname" });
+
+    await GET(req, res);
+
+    expect(getJourney(session as unknown as Request["session"]).applicationId).toBe("d-1");
+    expect(getJourney(session as unknown as Request["session"]).uploads).toBeUndefined();
+    expect(error).toHaveBeenCalledWith("Could not list the newest draft's documents at sign-in: unavailable");
+    expect(res.redirect).toHaveBeenCalledWith("/ajnewname");
+    error.mockRestore();
   });
 
   it("should send a citizen heading for a specific page there, opening nothing, when they have no draft", async () => {

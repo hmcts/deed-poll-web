@@ -41,12 +41,12 @@ describe("ajuploadsupporting page", () => {
     expect(view.fields[0]).toMatchObject({ type: "multiupload", label: "Upload a file", legendIsPageHeading: false });
   });
 
-  it("should tell the citizen they will need to choose their files again when they return", async () => {
+  it("should no longer tell the citizen they will need to choose their files again, now the api keeps them", async () => {
     const { req, res, render } = context();
 
     await GET(req, res, vi.fn());
 
-    expect(String(model(render).returning)).toContain("choose your files again");
+    expect(JSON.stringify(model(render))).not.toContain("choose your files again");
   });
 
   it("should offer an accept list rather than accepting anything", async () => {

@@ -15,6 +15,7 @@ import { readIdamSettings } from "../../auth/idam-settings.js";
 import { safeReturnTo } from "../../auth/return-to.js";
 import { APPLICATIONS_PATH } from "../../dashboard/dashboard-paths.js";
 import { saveSession } from "../../dashboard/save-session.js";
+import { openDraftUploads } from "../../journey/draft-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
 import { recordSecurityEvent } from "../../security/security-event.js";
@@ -122,6 +123,11 @@ async function landingPath(req: Request, returnTo: string, accessToken: string):
   const newest = listed.data[0];
   if (!newest) return returnTo;
   setApplicationId(getJourney(req.session), newest.id);
+  // Its files, so its upload pages list what the api holds (plan 5b decision 3). A failed read leaves them unknown
+  // rather than failing the sign-in: check your answers reads them again before the gate decides, and the submit path
+  // refuses a session with no record of them.
+  const uploads = await openDraftUploads(req);
+  if (!uploads.ok) console.error(`Could not list the newest draft's documents at sign-in: ${uploads.failure}`);
   if (!(await saveSession(req))) {
     // The draft is not open if the session could not say so.
     setApplicationId(getJourney(req.session), undefined);
