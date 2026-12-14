@@ -91,7 +91,7 @@ function limiter(limit: number, counted: "posts" | "page-views", skip: (req: Req
      * replica count. That is the honest trade against putting a Redis round trip in front of every POST,
      * and it is recorded rather than hidden — a service under real abuse needs the shared store.
      */
-    handler: (req: Request, res: Response, _next: NextFunction) => {
+    handler: (_req: Request, res: Response, _next: NextFunction) => {
       recordSecurityEvent({ name: "rate-limited", reason: counted });
       const copy = localeCopy({ en, cy }, res);
       res.status(429).render("too-many-requests", copy);
