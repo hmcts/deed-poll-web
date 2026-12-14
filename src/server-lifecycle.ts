@@ -23,7 +23,8 @@ export function installProcessHandlers(options: FaultOptions, proc: ProcessHooks
 
     logger.error(`${what}; exiting. ${describeFault(fault)}`);
     const deadline = new Promise<void>((resolve) => setTimeout(resolve, FAULT_FLUSH_DEADLINE_MS));
-    Promise.race([flush().catch(() => undefined), deadline]).finally(() => proc.exit(1));
+    // Cannot reject: the flush's rejection is caught and the deadline only resolves.
+    void Promise.race([flush().catch(() => undefined), deadline]).finally(() => proc.exit(1));
   };
 
   proc.on("unhandledRejection", exitOnFault("Unhandled promise rejection"));
