@@ -1,4 +1,4 @@
-import * as appInsights from "applicationinsights";
+import appInsights from "applicationinsights";
 
 /**
  * Tracks an exception to Application Insights using the default client.

@@ -795,6 +795,7 @@ __metadata:
   dependencies:
     "@azure/identity": "npm:4.14.1"
     "@azure/keyvault-secrets": "npm:^4.7.0"
+    "@opentelemetry/sdk-trace-base": "npm:2.11.0"
     "@types/express": "npm:5.0.6"
     "@types/js-yaml": "npm:^4.0.9"
     applicationinsights: "npm:3.17.1"

@@ -19,7 +19,8 @@ export function monitoringMiddleware(config: MonitoringMiddlewareConfig): (req: 
       if (monitoringService) {
         monitoringService.trackRequest({
           name: `${req.method} ${req.route?.path || req.path}`,
-          url: req.url,
+          // The path, never the query string: the OAuth callback's carries the authorisation code (OWASP D3).
+          url: req.path,
           duration,
           resultCode: res.statusCode,
           success: res.statusCode < 400,

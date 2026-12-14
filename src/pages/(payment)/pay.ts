@@ -18,6 +18,7 @@ import { payForJourney } from "../../payment/pay-for-application.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
 import { CONFIRMATION_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "../../payment/payment-paths.js";
 import { paymentOutcome, resetPaymentChecks } from "../../payment/payment-status.js";
+import { recordSecurityEvent } from "../../security/security-event.js";
 
 export const GET: RequestHandler = (_req, res) => {
   res.redirect(CHECK_ANSWERS_PATH);
@@ -49,9 +50,11 @@ export const POST: RequestHandler = async (req, res) => {
     case "redirect":
       // A new attempt gets the holding page's full allowance of checks back.
       resetPaymentChecks(state);
+      recordSecurityEvent({ name: "payment-started", reason: "handed-over" }, req.route?.path);
       res.redirect(303, started.nextUrl);
       return;
     case "already-paid":
+      recordSecurityEvent({ name: "payment-started", reason: "already-paid" }, req.route?.path);
       res.redirect(303, paymentReturnPath(started.applicationId));
       return;
     case "submitted":

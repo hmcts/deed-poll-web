@@ -1,4 +1,4 @@
-import * as appInsights from "applicationinsights";
+import appInsights from "applicationinsights";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { trackException } from "./track-exception.js";
 
@@ -8,7 +8,7 @@ vi.mock("applicationinsights", () => {
   };
 
   return {
-    defaultClient: mockClient
+    default: { defaultClient: mockClient }
   };
 });
 

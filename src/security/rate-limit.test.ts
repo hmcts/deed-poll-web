@@ -12,7 +12,7 @@
  */
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET_LIMIT, POST_LIMIT, POST_WINDOW_MINUTES, rateLimitPageViews, rateLimitPosts } from "./rate-limit.js";
 
 const TEST_LIMIT = 2;
@@ -92,6 +92,27 @@ describe("rateLimitPageViews", () => {
     // Roughly eighty walks through a 25-page journey from one address per window: an advice centre behind
     // one NAT is never refused, and one address still cannot leave unbounded records in the store.
     expect(GET_LIMIT).toBe(2000);
+  });
+});
+
+describe("rate-limited events", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["posts", "POST", rateLimitPosts],
+    ["page-views", "GET", rateLimitPageViews]
+  ] as const)("should log one %s refusal, naming no address", async (reason, method, limit) => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    await withServer(async (send) => {
+      for (let attempt = 0; attempt <= TEST_LIMIT; attempt += 1) await send(method);
+    }, limit(TEST_LIMIT));
+
+    expect(info.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([{ securityEvent: "rate-limited", reason, route: "unrouted" }]);
+    const logged = JSON.stringify(info.mock.calls);
+    for (const address of ["127.0.0.1", "::1", "localhost"]) expect(logged).not.toContain(address);
   });
 });
 

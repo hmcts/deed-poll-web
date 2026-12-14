@@ -20,6 +20,7 @@ import { findJourney, isSubmitted } from "@hmcts/deed-poll-journey";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { SessionData } from "express-session";
 import { paymentReturnPath } from "../payment/payment-paths.js";
+import { recordSecurityEvent, type SessionTimeoutReason } from "../security/security-event.js";
 import { ABSOLUTE_TIMEOUT_HOURS, IDLE_TIMEOUT_MINUTES } from "../security/session.js";
 import { endSession, peekFlow, type SessionCitizen, signedInCitizen, touchLastSeen } from "./citizen-session.js";
 import { endSessionUrl } from "./idam.js";
@@ -64,7 +65,8 @@ export function sessionLifetime(): RequestHandler {
     if (!citizen || EXEMPT_PATHS.has(req.path) || isProbeOrAsset(req.path)) return next();
 
     const now = Math.floor(Date.now() / 1000);
-    if (hasEnded(citizen, now)) {
+    const limit = limitPassed(citizen, now);
+    if (limit) {
       // Only the citizen's own navigation, or a form, may spend the timeout (Birch's review, finding 2). A favicon,
       // a prefetch or a late image would be redirected to IDAM's end-session without IDAM's cookie, so IDAM's
       // session would survive and the real navigation after it would be signed straight back in. Left for the next
@@ -80,9 +82,10 @@ export function sessionLifetime(): RequestHandler {
       // and 3).
       if (isSlowPayerReturn(req, now)) {
         await endSession(req);
+        recordSecurityEvent({ name: "session-timeout", reason: "slow-payer-return" });
         return res.redirect(303, `/login?returnTo=${encodeURIComponent(req.originalUrl)}`);
       }
-      return endAndLandOnTimedOut(req, res);
+      return endAndLandOnTimedOut(req, res, limit);
     }
 
     // Public pages are not activity: the start page can sit open in a browser with nobody there.
@@ -92,8 +95,9 @@ export function sessionLifetime(): RequestHandler {
 }
 
 /** End the session here and at IDAM, then land on the timed-out page: what a limit passing does, and what IDAM refusing the token does. */
-export async function endAndLandOnTimedOut(req: Request, res: Response): Promise<void> {
+export async function endAndLandOnTimedOut(req: Request, res: Response, reason: SessionTimeoutReason): Promise<void> {
   const idToken = await endSession(req);
+  recordSecurityEvent({ name: "session-timeout", reason }, req.route?.path);
   const address = await endSessionUrl(readIdamSettings(), idToken, TIMED_OUT_PATH);
   res.redirect(303, address ?? TIMED_OUT_PATH);
 }
@@ -128,8 +132,9 @@ function isSlowPayerReturn(req: Request, now: number): boolean {
   return req.path === paymentReturnPath(handedOver.applicationId);
 }
 
-function hasEnded(citizen: SessionCitizen, now: number): boolean {
-  return now >= absoluteEnd(citizen) || now - citizen.lastSeenAt >= IDLE_SECONDS;
+function limitPassed(citizen: SessionCitizen, now: number): "absolute-limit" | "idle-limit" | undefined {
+  if (now >= absoluteEnd(citizen)) return "absolute-limit";
+  return now - citizen.lastSeenAt >= IDLE_SECONDS ? "idle-limit" : undefined;
 }
 
 function absoluteEnd(citizen: SessionCitizen): number {

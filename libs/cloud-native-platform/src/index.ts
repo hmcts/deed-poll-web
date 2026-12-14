@@ -2,6 +2,7 @@ import { down, raw, up, web } from "./healthcheck/healthcheck.js";
 
 export * from "./healthcheck/healthcheck.js";
 export { configure as healthcheck } from "./healthcheck/healthcheck-middleware.js";
+export { flushTelemetry } from "./monitoring/flush-telemetry.js";
 export * from "./monitoring/monitoring-middleware.js";
 export * from "./monitoring/monitoring-service.js";
 export * from "./monitoring/track-exception.js";

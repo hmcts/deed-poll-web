@@ -172,7 +172,7 @@ rather than preview ones. `PAYMENT_REDIRECT_ORIGINS` is set by the AAT and previ
 ### Two boot-time guards, and why they differ
 
 - **`SESSION_SECRET`** — `src/security/session.ts` throws in production if it is still the placeholder
-  published in this repo.
+  published in this repo, or shorter than 32 characters. The error names the rule, never the value.
 - **The deployed-configuration check** — `src/deployed-configuration.ts`, called from `createApp`
   immediately after `getPropertiesVolumeSecrets` and before anything connects. In production it refuses to
   start the pod when `DEED_POLL_API_URL` is absent or still points at the local mock, when S2S is
@@ -237,7 +237,7 @@ kubectl -n deed-poll get events --sort-by='.lastTimestamp'
 
 | Symptom | Look at |
 |---|---|
-| `CrashLoopBackOff` at boot | `SESSION_SECRET`. `src/security/session.ts` throws in production on the published placeholder |
+| `CrashLoopBackOff` at boot | `SESSION_SECRET`. `src/security/session.ts` throws in production on the published placeholder, or a secret shorter than 32 characters |
 | Readiness never passes | Redis. In preview, whether the `redis` subchart came up; in AAT, whether `redis-url` resolved |
 | Pages render unstyled | The asset manifest — `yarn build` must have run in the image build |
 | Every secret has the wrong name | The chart `values.yaml` is missing from the image. Check `.dockerignore` still permits `charts/` |
@@ -270,6 +270,20 @@ helm -n deed-poll uninstall <release> --no-hooks   # last resort
 Application Insights, shared across all three deed-poll services, created in `deed-poll-infra`. The
 `serviceName` this app reports under is set in `config/default.json` (`deed-poll-web`) — it is what
 distinguishes this service's telemetry from the sister repo's in one shared resource.
+
+Telemetry carries paths, never query strings: `query-redacting-span-processor.ts` in `libs/cloud-native-platform`
+strips them from every request and dependency span, automatic or not, so an `/oauth2/callback?code=…` never reaches
+App Insights. Security and business events (`sign-in`, `sign-out`, `session-timeout`, `csrf-refused`,
+`rate-limited`, `payment-started`, `submitted`, `submission-refused` and the rest) are single JSON `console.info`
+lines from `src/security/security-event.ts`, shipped by console collection. Each carries a fixed name, a fixed
+reason and the route pattern, and no uid, email, IP, draft, payment or session id, token or file name.
+
+On `SIGTERM` the server stops accepting connections, closes idle ones and exits once it has closed, or at a hard
+10 s deadline (`src/server-lifecycle.ts`). That assumes the pod's `terminationGracePeriodSeconds` is above 10. This
+chart's values set none, so it is whatever the HMCTS `nodejs` chart renders, or Kubernetes' default of 30 if that
+sets none either. An unhandled rejection or uncaught exception exits 1, after flushing batched telemetry (bounded at
+2 s) so the fault App Insights records is sent before the process goes. The handlers are installed after
+`createApp()`, so App Insights' own listener records the fault first.
 
 ## References
 

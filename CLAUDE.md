@@ -108,7 +108,8 @@ deed-poll-web/
 │   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
 │   ├── payment/                # Payment start, hand-over, return, status and destination
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
-│   ├── security/               # CSRF, session, rate limit, multipart parsing
+│   ├── analytics/              # whether GTM is on (enabled and a container id), which the CSP follows
+│   ├── security/               # CSRF, session, rate limit, multipart parsing, Redis client options, security events
 │   ├── submission/             # Submit the paid application, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite
 │   └── pages/                  # Routes (simple-router). (journey)/ (payment)/ (errors)/ (components)/

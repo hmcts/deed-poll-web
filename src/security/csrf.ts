@@ -19,6 +19,7 @@ import { START_AGAIN_PATH } from "@hmcts/deed-poll-journey";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { Session } from "express-session";
 import { assertMirroredCopy, localeCopy } from "../journey/page-copy.js";
+import { recordSecurityEvent } from "./security-event.js";
 
 /** The form field carrying the token. Named `_csrf` because that is what the template's own forms use. */
 export const CSRF_FIELD = "_csrf";
@@ -71,10 +72,12 @@ export function csrfProtection(): RequestHandler {
       return;
     }
 
-    if (matches(expected, submittedToken(req))) {
+    const submitted = submittedToken(req);
+    if (matches(expected, submitted)) {
       next();
       return;
     }
+    recordSecurityEvent({ name: "csrf-refused", reason: submitted === undefined ? "missing-token" : "wrong-token" });
 
     // 403 and a page, not a redirect: a redirect to the start would silently discard whatever the
     // applicant just filled in, and would tell an attacker's page nothing either way. The far more

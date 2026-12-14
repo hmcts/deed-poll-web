@@ -53,12 +53,13 @@ One application at the repo root, plus a `libs/` workspace:
 deed-poll-web/
 ├── src/                        # the application
 │   ├── app.ts                  # composition root: middleware order, asset entries, chart path
-│   ├── server.ts               # listen
+│   ├── server.ts               # listen, then fault handlers and graceful shutdown (server-lifecycle.ts)
 │   ├── api/                    # deed-poll-api configuration (base URL, timeout)
 │   ├── journey/                # Express glue for journey pages
 │   ├── payment/                # payment start, hand-over, return, status, destination
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
-│   ├── security/               # CSRF, session, rate limit, multipart parsing
+│   ├── analytics/              # whether GTM is on (enabled and a container id), which the CSP follows
+│   ├── security/               # CSRF, session, rate limit, multipart parsing, Redis client options, security events
 │   ├── submission/             # submit the paid draft, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles
 │   └── pages/                  # routes: (journey)/ (payment)/ (errors)/ (components)/ __conformance/
@@ -144,7 +145,10 @@ deletes the draft and, for a signed-in citizen, moves them to a new session id c
 write cannot put the abandoned draft back (plan [`plans/20261213-start-again-stale-session.md`](plans/20261213-start-again-stale-session.md)). The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
 `SESSION_SECRET`, ending after 24 idle minutes, 8 hours or the access token's expiry (see "Security posture" below). Consequences worth stating:
 
-- **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks.
+- **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks. During an
+  outage a session command fails at once or after a 5 s timeout rather than queueing (`src/security/redis-client.ts`),
+  so the request reaches the 500 error page; it is never treated as signed in or signed out
+  (`src/auth/session-store-outage.test.ts`).
 - **The session is serialised on every request.** It holds the sign-in and the draft id, not the answers.
 - **Nothing applicant-specific is cached anywhere else**, and nothing is written to disk.
 - Payment is a redirect out and back, and the citizen pays **before** the application is submitted (plan
@@ -237,7 +241,8 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   silently refuses the hand-over from check your answers' `POST` (and `POST /pay`). AAT and preview set
   `PAYMENT_REDIRECT_ORIGINS` to `https://card.payments.service.gov.uk`; production sets nothing, so it refuses
   every hand-over. The strict policy applies in `dev:nowatch` too, so the
-  e2e suite runs under it.
+  e2e suite runs under it. Google's origins are allowed only when `gtm.enabled` is set *and* a container id is
+  given (`src/analytics/google-tag-manager.ts`), which no deployed environment does today.
 - **Rate limiting**: `src/security/rate-limit.ts`.
 - **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return. Until a held file carries a stored `documentId`, which only a future citizen upload route will set, check your answers will not start a payment and the return route will not submit; no setting switches this off. Every branch reaches the required `/ajuploadsupporting`, so today no online application can be sent (plan `docs/plans/completed/20261213-upload-evidence-gate.md`).
 - **Applicant data never leaves the API call and the draft it is saved in.** It is not logged, and
