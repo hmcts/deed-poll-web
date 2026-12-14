@@ -138,7 +138,7 @@ describe("uploadPage", () => {
       expect(held(req, FIELD)).toBeUndefined();
     });
 
-    it("should read the api's list after a timeout, so a file the api stored anyway is shown and can be removed", async () => {
+    it("should read the api's list after a timeout, and show a file the api stored anyway as attached", async () => {
       vi.mocked(uploadDocument).mockResolvedValue({ ok: false, error: { kind: "timeout", message: "m" } });
       vi.mocked(openDraftUploads).mockImplementationOnce(async ({ session }) => {
         getJourney(session).uploads = {
@@ -146,15 +146,33 @@ describe("uploadPage", () => {
         };
         return { ok: true };
       });
-      const { req, res, render } = context();
+      const { req, res, render, redirect } = context();
       req.files = [PDF];
 
       await post(req, res);
 
       expect(openDraftUploads).toHaveBeenCalledWith(req);
-      expect(model(render).errors).toEqual([{ text: "not taking files", href: `#${FIELD}` }]);
-      expect(model(render).files.map((file) => file.id)).toEqual([DOCUMENT_ID]);
+      expect(redirect).toHaveBeenCalledWith(303, "/secondupload");
+      expect(render).not.toHaveBeenCalled();
       expect(held(req, FIELD)).toEqual([expect.objectContaining({ id: DOCUMENT_ID })]);
+    });
+
+    it("should refuse with the list as the api holds it when the re-read finds no new file for this field", async () => {
+      vi.mocked(uploadDocument).mockResolvedValue({ ok: false, error: { kind: "timeout", message: "m" } });
+      const kept = { id: "doc-0", documentId: "doc-0", name: "earlier.pdf", mimeType: "application/pdf", size: 1024 };
+      vi.mocked(openDraftUploads).mockImplementationOnce(async ({ session }) => {
+        getJourney(session).uploads = { [FIELD]: [kept], [OTHER_FIELD]: [{ ...kept, id: "doc-9", documentId: "doc-9" }] };
+        return { ok: true };
+      });
+      const { req, res, render, redirect } = context();
+      getJourney(req.session).uploads = { [FIELD]: [kept] };
+      req.files = [PDF];
+
+      await post(req, res);
+
+      expect(redirect).not.toHaveBeenCalled();
+      expect(model(render).errors).toEqual([{ text: "not taking files", href: `#${FIELD}` }]);
+      expect(model(render).files.map((file) => file.id)).toEqual(["doc-0"]);
     });
 
     it("should leave the files unknown and show the draft failure when that list cannot be read either", async () => {
