@@ -1,8 +1,8 @@
 # The contract between deed-poll-web and deed-poll-api.
 #
 # THE CONSUMER'S VIEW. `hmcts/deed-poll-api` serves the `/citizen/applications` operations below: the drafts
-# (its #293), and payment and submit (its #301, #303, #304). They are restated here from its generated spec and
-# source. Documents are still this app's proposal: api has not built them.
+# (its #293), payment and submit (its #301, #303, #304), and the citizen's documents (its phase 5a, #315). They are
+# restated here from its generated spec and source.
 #
 # It is not documentation of the adapter: `src/api/contract.test.ts` reads this file and fails if the
 # schemas here and the schemas the adapter parses with disagree on property names, required-ness,
@@ -99,7 +99,7 @@ paths:
     post:
       operationId: createCitizenApplication
       summary: Start a draft application with its first page
-      description: At most 10 drafts per citizen; an eleventh is 409 TOO_MANY_DRAFTS.
+      description: At most 3 open drafts per citizen; a fourth is 409 TOO_MANY_DRAFTS. Submitted applications do not count.
       security: *citizenSecurity
       requestBody:
         required: true
@@ -336,43 +336,116 @@ paths:
         "503":
           $ref: "#/components/responses/CitizenUnavailable"
 
-  /applications/{id}/documents:
+  # The citizen's evidence (deed-poll-api phase 5a). Restated from the pinned
+  # docs/plans/20261214-citizen-5b-api-contract.json (hmcts/deed-poll-api#315 at 12c0a654). snake_case on the wire,
+  # like the drafts. One file per request, so the no-JavaScript add-another-file round trip maps to one call.
+  /citizen/applications/{id}/documents:
     post:
-      operationId: uploadDocument
-      summary: Attach a supporting document
+      operationId: uploadCitizenDocument
+      summary: Upload one file to a draft
       description: |
-        One file per request, so the no-JavaScript add-another-file round trip maps to one call.
-        deed-poll-web has already enforced size, count and MIME allowlist server-side before
-        forwarding (libs/deed-poll-journey/src/journey/uploads.ts); a 422 from here means the two
-        ends disagree about the rules.
+        Multipart: one file part (`file`) and one part naming the upload question (`field`). `Idempotency-Key` (a UUID,
+        one per file) makes a retry safe: the same key and the same file again answers 200 with the same body and stores
+        nothing; the same key with another file is 409 OPERATION_REUSED. PDF, JPEG, PNG, TIFF and DOCX only, at most
+        7 MB, checked before anything is stored. At most 10 files per question and 20 per draft, 140 MB per draft and
+        210 MB across the citizen's drafts.
+      security: *citizenSecurity
       parameters:
         - $ref: "#/components/parameters/ApplicationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
+        description: One file and the question it answers.
         content:
           multipart/form-data:
             schema:
               type: object
-              required: [file]
+              required: [field, file]
               properties:
+                field:
+                  type: string
+                  description: The upload question the file answers.
+                  enum: [ajuploadsupporting_multiupload_1, consentlettertolodgeonbehalfofanadult_multiupload_1]
                 file:
                   type: string
                   format: binary
+                  description: The file. PDF, JPEG, PNG, TIFF or DOCX, at most 7 MB.
       responses:
-        "201":
-          description: Document stored
+        "200":
+          description: A replay of the same Idempotency-Key and file; nothing stored
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Document"
+                $ref: "#/components/schemas/CitizenDocument"
+        "201":
+          description: The file was stored on the draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CitizenDocument"
+        "400":
+          $ref: "#/components/responses/DocumentRefused"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
+          $ref: "#/components/responses/CitizenNotFound"
+        "409":
+          $ref: "#/components/responses/DocumentConflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "503":
-          $ref: "#/components/responses/Unavailable"
+          $ref: "#/components/responses/DocumentUnavailable"
+    get:
+      operationId: listCitizenDocuments
+      summary: The files on a draft, in upload order
+      description: Each live file, in the shape the upload answers, so a resumed draft can show what it holds.
+      security: *citizenSecurity
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: The draft's files, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CitizenDocument"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/CitizenNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/DocumentUnavailable"
+
+  /citizen/applications/{id}/documents/{documentId}:
+    delete:
+      operationId: removeCitizenDocument
+      summary: Remove one file from a draft
+      description: 204, and 204 again for a file already removed. 404 is also a file that was never on the draft.
+      security: *citizenSecurity
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+        - $ref: "#/components/parameters/DocumentId"
+      responses:
+        "204":
+          description: The file is no longer on the draft
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/CitizenNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/DocumentUnavailable"
 
 components:
   securitySchemes:
@@ -402,6 +475,20 @@ components:
         MUST BE UNGUESSABLE — a UUIDv4 or equivalent, never a sequence. It is the only thing that
         identifies an application, and `GET /citizen/applications/{id}` returns the applicant's full
         personal data; a sequential id would make the whole store enumerable to any caller holding one token.
+      schema:
+        type: string
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      description: The file's id, as the upload answered it.
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: A fresh UUID for each file. The same key and the same file again stores nothing.
       schema:
         type: string
 
@@ -441,7 +528,7 @@ components:
     DraftConflict:
       description: |
         `STALE_REVISION`: the draft was changed since the revision sent, so nothing was saved.
-        `TOO_MANY_DRAFTS`: the citizen already has 10.
+        `TOO_MANY_DRAFTS`: on create, the citizen already has 3 open drafts.
         `PAYMENT_ALREADY_USED`: on submit, the payment found is already another case's.
         `HOLDS_PAYMENT`: on delete, the draft has a payment that was taken, may still be taken, or could not be
         checked with GOV.UK Pay, so nothing was deleted.
@@ -475,18 +562,27 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
-    ValidationFailed:
-      description: The application or document was rejected
+    DocumentRefused:
+      description: |
+        DOCUMENT_TYPE, DOCUMENT_TOO_LARGE, DOCUMENT_CONTENT or DOCUMENT_EMPTY; or `field` or `Idempotency-Key` is missing
+        or invalid, with no code. This app checks the type, size and emptiness first, so the last two mean the ends
+        disagree.
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/ValidationProblem"
-    Unavailable:
-      description: The API, or something it depends on, is unavailable
+            $ref: "#/components/schemas/DocumentError"
+    DocumentConflict:
+      description: DOCUMENT_LIMIT_FIELD, DOCUMENT_LIMIT_DRAFT, DOCUMENT_LIMIT_CITIZEN, DOCUMENT_CAPACITY or OPERATION_REUSED.
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Problem"
+            $ref: "#/components/schemas/DocumentError"
+    DocumentUnavailable:
+      description: "DOCUMENT_UPLOAD_UNAVAILABLE: uploads are switched off in this environment."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/DocumentError"
 
   schemas:
     AnswerValue:
@@ -749,18 +845,46 @@ components:
               message:
                 type: string
 
-    Document:
+    CitizenDocument:
       type: object
-      required: [id, name, mime_type, size]
+      description: One file on a draft. The bytes are never returned.
+      # The api's generator marks no property of a record required; its record sets every one, and a stored file
+      # without an id is no evidence at all, so this app requires them.
+      required: [id, field, name, mime_type, size_bytes]
       properties:
         id:
           type: string
+          description: The api's id for the file. Unguessable.
+        field:
+          type: string
+          description: The upload question it answers.
         name:
           type: string
         mime_type:
           type: string
-        size:
+        size_bytes:
           type: integer
+
+    DocumentError:
+      type: object
+      description: The api's refusal of a file. `code` is absent when `field` or `Idempotency-Key` is missing or invalid.
+      properties:
+        code:
+          type: string
+          enum:
+            - DOCUMENT_TYPE
+            - DOCUMENT_TOO_LARGE
+            - DOCUMENT_CONTENT
+            - DOCUMENT_EMPTY
+            - DOCUMENT_LIMIT_FIELD
+            - DOCUMENT_LIMIT_DRAFT
+            - DOCUMENT_LIMIT_CITIZEN
+            - DOCUMENT_CAPACITY
+            - OPERATION_REUSED
+            - DOCUMENT_UPLOAD_UNAVAILABLE
+        error:
+          type: string
+          description: Fixed words, for logs here; pages carry their own copy.
 
     Problem:
       type: object

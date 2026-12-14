@@ -15,13 +15,15 @@
  * No logging, deliberately: request bodies are the applicant's name, address and date of birth, and
  * the no-PII-in-logs rule has no exception for debugging an integration.
  */
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   APPLICATION_STATUSES,
   WIRE_SCHEMAS,
   type WireApplicationSummary,
+  type WireCitizenDocument,
   type WireConflictCode,
-  type WireDocument,
+  type WireDocumentErrorCode,
   type WireDraft,
   type WirePaymentResponse,
   type WirePaymentState
@@ -38,7 +40,7 @@ export const DEFAULT_TIMEOUT_MS = 10_000;
  * service's S2S token: the api owns a draft by the token's `uid`, so nothing here ever names a user.
  */
 
-/** Start a draft with its first page. The api answers 409 `TOO_MANY_DRAFTS` at ten. */
+/** Start a draft with its first page. The api answers 409 `TOO_MANY_DRAFTS` when the citizen has three open. */
 export async function createDraft(content: DraftContent, accessToken: string, config: ApiConfig): Promise<ApiResult<Draft>> {
   const result = await request(
     config,
@@ -148,18 +150,52 @@ export async function submitApplication(id: string, accessToken: string, config:
 }
 
 /**
- * Forward one supporting document.
+ * Store one file on a draft, as it is attached.
  *
- * One call per file, matching the no-JavaScript add-another-file round trip. The bytes are never
- * stored here: this app has no store, and a 7MB buffer in a session is not one.
+ * One call per file, matching the no-JavaScript add-another-file round trip. The bytes are never kept here: this
+ * app has no store, and a 7MB buffer in a session is not one. Each call carries a fresh `Idempotency-Key`, and
+ * nothing here retries, so a key is never reused and the api's `OPERATION_REUSED` cannot be earned by this app.
+ *
+ * A refusal is a failure whose `code` says why: `validation` with `DOCUMENT_TYPE`, `DOCUMENT_TOO_LARGE`,
+ * `DOCUMENT_CONTENT` or `DOCUMENT_EMPTY`, a `conflict` with a `DOCUMENT_LIMIT_*` or `DOCUMENT_CAPACITY`, or
+ * `unavailable` with `DOCUMENT_UPLOAD_UNAVAILABLE` where uploads are switched off.
  */
-export async function uploadDocument(id: string, file: DocumentUpload, config: ApiConfig): Promise<ApiResult<StoredDocument>> {
+export async function uploadDocument(id: string, upload: DocumentUpload, accessToken: string, config: ApiConfig): Promise<ApiResult<CitizenDocument>> {
   const form = new FormData();
-  form.append("file", new Blob([file.bytes as Uint8Array<ArrayBuffer>], { type: file.mimeType }), file.name);
+  form.append("field", upload.field);
+  form.append("file", new Blob([upload.bytes as Uint8Array<ArrayBuffer>], { type: upload.mimeType }), upload.name);
 
-  const result = await request(config, "POST", `/applications/${encodeURIComponent(id)}/documents`, WIRE_SCHEMAS.Document, form);
+  const result = await request(config, "POST", `/citizen/applications/${encodeURIComponent(id)}/documents`, WIRE_SCHEMAS.CitizenDocument, form, accessToken, {
+    "Idempotency-Key": randomUUID()
+  });
 
-  return mapResult(result, toStoredDocument);
+  return mapResult(result, toCitizenDocument);
+}
+
+/** The files on a draft, oldest first: the api's list is the truth about what a draft holds. */
+export async function listDocuments(id: string, accessToken: string, config: ApiConfig): Promise<ApiResult<CitizenDocument[]>> {
+  const result = await request(
+    config,
+    "GET",
+    `/citizen/applications/${encodeURIComponent(id)}/documents`,
+    z.array(WIRE_SCHEMAS.CitizenDocument),
+    undefined,
+    accessToken
+  );
+
+  return mapResult(result, (documents) => documents.map(toCitizenDocument));
+}
+
+/** Remove one file. A file already removed answers success again; `not-found` is one never on the draft, or no draft. */
+export async function deleteDocument(id: string, documentId: string, accessToken: string, config: ApiConfig): Promise<ApiResult<undefined>> {
+  return request(
+    config,
+    "DELETE",
+    `/citizen/applications/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentId)}`,
+    z.undefined(),
+    undefined,
+    accessToken
+  );
 }
 
 /**
@@ -175,9 +211,10 @@ async function request<S extends z.ZodType>(
   path: string,
   schema: S,
   body?: unknown,
-  accessToken?: string
+  accessToken?: string,
+  extraHeaders: Record<string, string> = {}
 ): Promise<ApiResult<z.infer<S>>> {
-  const result = await send(config, method, path, schema, body, accessToken);
+  const result = await send(config, method, path, schema, body, accessToken, extraHeaders);
   if (!result.ok) report(config, { method, path, error: result.error });
   return result;
 }
@@ -199,12 +236,13 @@ async function send<S extends z.ZodType>(
   method: string,
   path: string,
   schema: S,
-  body?: unknown,
-  accessToken?: string
+  body: unknown,
+  accessToken: string | undefined,
+  extraHeaders: Record<string, string>
 ): Promise<ApiResult<z.infer<S>>> {
   const url = `${withoutTrailingSlashes(config.baseUrl)}${path}`;
   const isForm = body instanceof FormData;
-  const headers: Record<string, string> = { accept: "application/json" };
+  const headers: Record<string, string> = { accept: "application/json", ...extraHeaders };
 
   // Let fetch set the multipart content-type: it has to append the boundary it generated, and
   // setting the header by hand produces a body no server can parse.
@@ -279,6 +317,7 @@ function transportError(error: unknown): ApiError {
 async function failureFromResponse(response: Response, hasCitizenBearer: boolean): Promise<ApiError> {
   const payload = await readJsonOrNull(response);
   const message = failureMessage(payload) ?? `deed-poll-api answered ${response.status}`;
+  const refused = documentCode(payload);
 
   if (response.status === 400 || response.status === 422) {
     const validation = WIRE_SCHEMAS.ValidationProblem.safeParse(payload);
@@ -286,7 +325,7 @@ async function failureFromResponse(response: Response, hasCitizenBearer: boolean
 
     const refusal = WIRE_SCHEMAS.DraftRefusal.safeParse(payload);
     const fieldErrors = refusal.success ? Object.entries(refusal.data.fieldErrors ?? {}).map(([field, text]) => ({ field, message: text })) : [];
-    return { kind: "validation", status: response.status, message, fieldErrors };
+    return { kind: "validation", status: response.status, message, fieldErrors, ...refused };
   }
 
   // On a citizen operation the api answers 401 for a missing, expired or foreign bearer and for a bad S2S
@@ -301,15 +340,22 @@ async function failureFromResponse(response: Response, hasCitizenBearer: boolean
 
   if (response.status === 409) {
     const conflict = WIRE_SCHEMAS.DraftConflict.safeParse(payload);
-    return { kind: "conflict", status: response.status, message, ...(conflict.success ? { code: conflict.data.code } : {}) };
+    return { kind: "conflict", status: response.status, message, ...(conflict.success ? { code: conflict.data.code } : refused) };
   }
 
   // 408 and 429 sit with the 5xxs: all of them are "come back shortly", not "your answers are wrong".
   if (response.status === 408 || response.status === 429 || response.status >= 500) {
-    return { kind: "unavailable", status: response.status, message };
+    return { kind: "unavailable", status: response.status, message, ...refused };
   }
 
   return { kind: "unknown", status: response.status, message };
+}
+
+/** A document refusal's `code`, spread into the failure, or nothing when the body carries none. */
+function documentCode(payload: unknown): { code?: WireDocumentErrorCode } {
+  const refusal = WIRE_SCHEMAS.DocumentError.safeParse(payload);
+
+  return refusal.success && refusal.data.code !== undefined ? { code: refusal.data.code } : {};
 }
 
 /** The drafts' `Problem` says `message`; the payment and submit operations' `ApiError` says `error`. */
@@ -380,8 +426,8 @@ function toPayment(wire: WirePaymentResponse): Payment {
   return { state: wire.state, nextUrl: wire.nextUrl ?? null, amountPence: wire.amountPence ?? null };
 }
 
-function toStoredDocument(wire: WireDocument): StoredDocument {
-  return { id: wire.id, name: wire.name, mimeType: wire.mime_type, size: wire.size };
+function toCitizenDocument(wire: WireCitizenDocument): CitizenDocument {
+  return { id: wire.id, field: wire.field, name: wire.name, mimeType: wire.mime_type, sizeBytes: wire.size_bytes };
 }
 
 function withoutTrailingSlashes(value: string): string {
@@ -439,7 +485,8 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError 
  * - `validation` — the API rejected the content; `fieldErrors` map onto an error summary
  * - `not-found` — no such draft, or not this citizen's
  * - `conflict` — a draft operation's `STALE_REVISION` or `TOO_MANY_DRAFTS`, submit's `STALE_REVISION` or
- *   `PAYMENT_ALREADY_USED`, or delete's `HOLDS_PAYMENT`; `code` says which
+ *   `PAYMENT_ALREADY_USED`, delete's `HOLDS_PAYMENT`, or an upload's `DOCUMENT_LIMIT_*`, `DOCUMENT_CAPACITY` or
+ *   `OPERATION_REUSED`; `code` says which
  * - `payment-required` — submit found no acceptable payment. The api does not say why: ask `paymentStatus`
  * - `unavailable` / `timeout` — nobody's fault; try again shortly
  * - `invalid-response` — a 2xx whose body does not match the contract. A bug at one end or the other,
@@ -464,9 +511,11 @@ export interface ApiError {
    */
   message: string;
   fieldErrors?: readonly ApiFieldError[];
-  /** On a `conflict`: which kind. */
-  code?: WireConflictCode;
+  /** On a `conflict`: which kind. On a refused or unavailable upload: the api's reason. */
+  code?: ApiErrorCode;
 }
+
+export type ApiErrorCode = WireConflictCode | WireDocumentErrorCode;
 
 export type ApiErrorKind =
   | "validation"
@@ -591,15 +640,19 @@ export interface Payment {
 /** GOV.UK Pay's `state.status` as the api reports it, or `not_started`. Only `success` means the money was taken. */
 export type PaymentState = WirePaymentState;
 
+/** One file to store. `field` is the upload question it answers. */
 export interface DocumentUpload {
+  field: string;
   name: string;
   mimeType: string;
   bytes: Uint8Array;
 }
 
-export interface StoredDocument {
+/** A file the api holds on a draft. `id` is its document id, which is what makes a held file evidence. */
+export interface CitizenDocument {
   id: string;
+  field: string;
   name: string;
   mimeType: string;
-  size: number;
+  sizeBytes: number;
 }

@@ -35,7 +35,9 @@ const IMPLEMENTED_OPERATIONS = [
   "POST /citizen/applications/{id}/payment",
   "GET /citizen/applications/{id}/payment",
   "POST /citizen/applications/{id}/submit",
-  "POST /applications/{id}/documents"
+  "POST /citizen/applications/{id}/documents",
+  "GET /citizen/applications/{id}/documents",
+  "DELETE /citizen/applications/{id}/documents/{documentId}"
 ];
 
 describe("openapi.yaml and the wire schemas", () => {
@@ -93,8 +95,8 @@ describe("openapi.yaml and the wire schemas", () => {
   describe("the citizen operations", () => {
     const citizen = httpOperations().filter(({ name }) => name.includes(" /citizen/"));
 
-    it("should include the five draft operations, payment's two and submit", () => {
-      expect(citizen).toHaveLength(8);
+    it("should include the five draft operations, payment's two, submit and the three document operations", () => {
+      expect(citizen).toHaveLength(11);
     });
 
     for (const { name, operation } of citizen) {
@@ -111,6 +113,24 @@ describe("openapi.yaml and the wire schemas", () => {
       expect(codes("GET /citizen/applications/{id}")).toContain("404");
       expect(codes("DELETE /citizen/applications/{id}")).toEqual(expect.arrayContaining(["204", "404", "409"]));
       expect(codes("GET /citizen/applications")).toEqual(expect.arrayContaining(["200", "400"]));
+    });
+
+    it("should document every refusal of a file the upload pages map to copy", () => {
+      const codes = (operationName: string) => Object.keys(citizen.find(({ name }) => name === operationName)?.operation.responses ?? {});
+
+      expect(codes("POST /citizen/applications/{id}/documents")).toEqual(expect.arrayContaining(["200", "201", "400", "404", "409", "503"]));
+      expect(codes("GET /citizen/applications/{id}/documents")).toEqual(expect.arrayContaining(["200", "404", "503"]));
+      expect(codes("DELETE /citizen/applications/{id}/documents/{documentId}")).toEqual(expect.arrayContaining(["204", "404", "503"]));
+    });
+
+    it("should require an Idempotency-Key header on the upload, and a field and a file in its body", () => {
+      const upload = citizen.find(({ name }) => name === "POST /citizen/applications/{id}/documents")?.operation;
+      const parameters = (upload?.parameters ?? []).map((parameter) => resolveParameter(parameter as { $ref: string }));
+      const body = upload?.requestBody?.content["multipart/form-data"].schema;
+
+      expect(parameters).toContainEqual(expect.objectContaining({ name: "Idempotency-Key", in: "header", required: true }));
+      expect(body?.required).toEqual(["field", "file"]);
+      expect(body?.properties.field.enum).toEqual(["ajuploadsupporting_multiupload_1", "consentlettertolodgeonbehalfofanadult_multiupload_1"]);
     });
 
     it("should offer the list's include parameter with submitted as its only value", () => {
@@ -213,6 +233,11 @@ function resolveResponse(ref: string): OpenApiResponse | undefined {
   return spec.components.responses[name];
 }
 
+/** A `#/components/parameters/…` reference resolved against the spec. */
+function resolveParameter(parameter: { $ref: string }): unknown {
+  return spec.components.parameters[parameter.$ref.replace("#/components/parameters/", "")];
+}
+
 /** Members of a shared enum schema the spec reaches by `$ref`, or undefined if it is not one. */
 function enumFromRef(ref: string | undefined): readonly string[] | undefined {
   const name = ref?.replace("#/components/schemas/", "");
@@ -241,6 +266,7 @@ interface OpenApiSpec {
   components: {
     securitySchemes: Record<string, { type: string; in?: string; name?: string; scheme?: string }>;
     responses: Record<string, OpenApiResponse>;
+    parameters: Record<string, unknown>;
     schemas: Record<string, OpenApiSchema>;
   };
 }
@@ -248,6 +274,7 @@ interface OpenApiSpec {
 interface OpenApiOperation {
   security?: Record<string, string[]>[];
   parameters?: unknown[];
+  requestBody?: { content: Record<string, { schema: { required?: string[]; properties: Record<string, { enum?: string[] }> } }> };
   responses?: Record<string, unknown>;
 }
 

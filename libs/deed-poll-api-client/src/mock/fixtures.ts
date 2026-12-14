@@ -10,7 +10,21 @@
  * different environment variable, so one Playwright run can walk the happy path and then the failure
  * path without a second server.
  */
-import type { APPLICATION_STATUSES, WireCitizenNextStep, WirePaymentState } from "../api/wire.js";
+import { type APPLICATION_STATUSES, DOCUMENT_ERROR_CODES, type WireCitizenNextStep, type WireDocumentErrorCode, type WirePaymentState } from "../api/wire.js";
+
+const ALL_CITIZEN_OPERATIONS = [
+  "list",
+  "create",
+  "read",
+  "save",
+  "delete",
+  "start-payment",
+  "read-payment",
+  "submit",
+  "upload",
+  "list-documents",
+  "delete-document"
+] as const;
 
 /**
  * `payment-success` is not a duplicate of `happy-path`: it stays `started` until the applicant is standing on
@@ -57,28 +71,28 @@ export const MOCK_CITIZEN_FAILURES = {
   "session-over": {
     status: 401,
     body: { error: "Unauthorized" },
-    operations: ["list", "create", "read", "save", "delete", "start-payment", "read-payment", "submit"]
+    operations: ALL_CITIZEN_OPERATIONS
   },
   "draft-gone": {
     status: 404,
     body: { error: "Application not found" },
-    operations: ["read", "save", "delete", "start-payment", "read-payment", "submit"]
+    operations: ["read", "save", "delete", "start-payment", "read-payment", "submit", "upload", "list-documents", "delete-document"]
   },
   "draft-stale": { status: 409, body: { error: "The application was changed", code: "STALE_REVISION" }, operations: ["save"] },
   "draft-limit": { status: 409, body: { error: "Too many saved applications", code: "TOO_MANY_DRAFTS" }, operations: ["create"] },
   "draft-refused": { status: 400, body: { error: "Invalid request", fieldErrors: { ajnewname_text_1: "refused" } }, operations: ["create", "save"] },
   "draft-too-large": { status: 413, body: { error: "The answers are too large" }, operations: ["create", "save"] },
-  "api-forbidden": { status: 403, body: {}, operations: ["list", "create", "read", "save", "delete", "start-payment", "read-payment", "submit"] },
+  "api-forbidden": { status: 403, body: {}, operations: ALL_CITIZEN_OPERATIONS },
   "api-throttled": {
     status: 429,
     body: { error: "Too many requests" },
     headers: { "retry-after": "1" },
-    operations: ["list", "create", "read", "save", "delete", "start-payment", "read-payment", "submit"]
+    operations: ALL_CITIZEN_OPERATIONS
   },
   "api-error": {
     status: 500,
     body: { error: "Internal error" },
-    operations: ["list", "create", "read", "save", "delete", "start-payment", "read-payment", "submit"]
+    operations: ALL_CITIZEN_OPERATIONS
   },
   // GOV.UK Pay down while the api still serves drafts: the api answers a start 503, and nothing else fails.
   "payments-unavailable": { status: 503, body: { error: "Payments are unavailable" }, operations: ["start-payment"] }
@@ -148,6 +162,27 @@ export function isMockScenario(value: unknown): value is MockScenario {
   return typeof value === "string" && Object.hasOwn(MOCK_SCENARIOS, value);
 }
 
+/**
+ * What `POST /__mock/refuse-upload` makes the next upload answer, per code: the api's status for it. One-shot, so an
+ * e2e spec can see one refusal and then attach the file that is accepted.
+ */
+export const MOCK_UPLOAD_REFUSALS: Readonly<Record<WireDocumentErrorCode, 400 | 409 | 503>> = {
+  DOCUMENT_TYPE: 400,
+  DOCUMENT_TOO_LARGE: 400,
+  DOCUMENT_CONTENT: 400,
+  DOCUMENT_EMPTY: 400,
+  DOCUMENT_LIMIT_FIELD: 409,
+  DOCUMENT_LIMIT_DRAFT: 409,
+  DOCUMENT_LIMIT_CITIZEN: 409,
+  DOCUMENT_CAPACITY: 409,
+  OPERATION_REUSED: 409,
+  DOCUMENT_UPLOAD_UNAVAILABLE: 503
+};
+
+export function isDocumentErrorCode(value: unknown): value is WireDocumentErrorCode {
+  return typeof value === "string" && (DOCUMENT_ERROR_CODES as readonly string[]).includes(value);
+}
+
 export function isMockSeedApplication(value: unknown): value is MockSeedName {
   return typeof value === "string" && Object.hasOwn(MOCK_SEED_APPLICATIONS, value);
 }
@@ -165,7 +200,7 @@ function submittedSeed(status: Exclude<ApplicationStatus, "IN_PROGRESS">, name: 
   };
 }
 
-export type CitizenOperation = "list" | "create" | "read" | "save" | "delete" | "start-payment" | "read-payment" | "submit";
+export type CitizenOperation = (typeof ALL_CITIZEN_OPERATIONS)[number];
 
 export interface CitizenFailure {
   status: number;

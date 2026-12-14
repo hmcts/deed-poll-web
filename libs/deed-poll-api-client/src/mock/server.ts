@@ -5,13 +5,16 @@
  * contract, not a prototype of the API: there is no database, no GOV.UK Pay call and no queue, and it forgets
  * everything when it stops.
  *
- * Three routes are OUTSIDE the contract and exist only here, all under `/__mock` so no route in this
+ * These routes are OUTSIDE the contract and exist only here, all under `/__mock` so no route in this
  * file could ever be mistaken for one the real API serves:
  *
- *   POST /__mock/scenario   switch behaviour (see fixtures.ts)
- *   POST /__mock/reset      forget every application
- *   POST /__mock/seed       stage applications for the next citizen to call (see fixtures.ts)
- *   GET  /__mock/pay/{ref}  a stand-in for the GOV.UK Pay card page
+ *   POST /__mock/scenario       switch behaviour (see fixtures.ts)
+ *   POST /__mock/reset          forget every application
+ *   POST /__mock/seed           stage applications for the next citizen to call (see fixtures.ts)
+ *   POST /__mock/refuse-upload  make the next upload answer `{"code": X}`, once (see fixtures.ts)
+ *   GET  /__mock/pay/{ref}      a stand-in for the GOV.UK Pay card page
+ *
+ * Uploaded files are held as metadata only: the bytes are counted and hashed, then dropped.
  *
  * The pay page carries no amount and no state in its URL, and it sends the browser straight on to the
  * return path the api is configured with, plus `/{draftId}`, as GOV.UK Pay does. There is nothing in the URL
@@ -20,13 +23,14 @@
  * `GET /health` is also outside the contract, so `yarn dev` and Playwright's `webServer` have
  * something to wait for.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type {
   WireApplicationSummary,
+  WireCitizenDocument,
   WireCitizenNextStep,
   WireCitizenship,
-  WireDocument,
+  WireDocumentErrorCode,
   WireDraft,
   WirePaymentResponse,
   WirePaymentState
@@ -37,12 +41,14 @@ import {
   type CitizenFailure,
   type CitizenOperation,
   DEFAULT_SCENARIO,
+  isDocumentErrorCode,
   isMockScenario,
   isMockSeedApplication,
   MOCK_AMOUNT_PENCE,
   MOCK_CITIZEN_FAILURES,
   MOCK_SCENARIOS,
   MOCK_SEED_APPLICATIONS,
+  MOCK_UPLOAD_REFUSALS,
   MOCK_VALIDATION_ERRORS,
   type MockScenario,
   type MockSeedName
@@ -50,13 +56,29 @@ import {
 
 /** How long a draft is kept: the Delivery Manager setting, 30 days to start. */
 const DRAFT_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
-const MAX_DRAFTS_PER_CITIZEN = 10;
+const MAX_DRAFTS_PER_CITIZEN = 3;
 const MAX_ANSWERS_BYTES = 64 * 1024;
 const MAX_PROGRESS_NAMES = 200;
 const MAX_PROGRESS_NAME_LENGTH = 128;
 const FIELD_NAME_PATTERN = /^[a-z0-9_]{1,64}$/;
 const NEW_NAME_FIELDS = ["ajnewname_text_1", "ajnewname_text_2", "ajnewname_text_3"];
 const KINDS: Record<string, "adult" | "minor"> = { Adult: "adult", Minor: "minor" };
+
+/** The api's file rules (phase 5a): its five types, 7 MB a file, and the per-question, per-draft and per-citizen limits. */
+const DOCUMENT_FIELDS: readonly string[] = ["ajuploadsupporting_multiupload_1", "consentlettertolodgeonbehalfofanadult_multiupload_1"];
+const DOCUMENT_MIME_TYPES: readonly string[] = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/tiff",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+];
+const MB = 1024 * 1024;
+const MAX_DOCUMENT_BYTES = 7 * MB;
+const MAX_DOCUMENTS_PER_FIELD = 10;
+const MAX_DOCUMENTS_PER_DRAFT = 20;
+const MAX_DRAFT_DOCUMENT_BYTES = 140 * MB;
+const MAX_CITIZEN_DOCUMENT_BYTES = 210 * MB;
 
 /** `{year}` is the year the reference was ALLOCATED, so the counter restarts with the calendar. */
 const REFERENCE_SERIAL_DIGITS = 6;
@@ -86,6 +108,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   // test's IDAM sign-in will be issued.
   let unclaimed: MockSeedName[] = [];
   let scenario: MockScenario = options.scenario ?? DEFAULT_SCENARIO;
+  // What the next upload answers instead of being stored, then forgotten.
+  let refuseNextUpload: WireDocumentErrorCode | null = null;
   let serial = 0;
 
   const nextReference = () => `KBDP${new Date().getFullYear()}-${String(++serial).padStart(REFERENCE_SERIAL_DIGITS, "0")}`;
@@ -116,7 +140,15 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
       applications.clear();
       payments.clear();
       unclaimed = [];
+      refuseNextUpload = null;
       return send(res, 200, { scenario });
+    }
+
+    if (method === "POST" && pathname === "/__mock/refuse-upload") {
+      const code = ((await readJsonBody(req)) as { code?: unknown } | null)?.code;
+      if (!isDocumentErrorCode(code)) return send(res, 400, { message: `unknown document code: ${String(code)}` });
+      refuseNextUpload = code;
+      return send(res, 200, { code });
     }
 
     if (method === "POST" && pathname === "/__mock/seed") {
@@ -133,24 +165,26 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     // API is down — including reads, which is what makes `api-unavailable` a realistic outage.
     if (!MOCK_SCENARIOS[scenario].reachable) return send(res, 503, { message: "deed-poll-api is unavailable" });
 
-    const citizen = pathname.match(/^\/citizen\/applications(?:\/([^/]+)(\/payment|\/submit)?)?$/);
-    if (citizen) return citizenRoute(req, res, method, citizen[1] === undefined ? undefined : decodeURIComponent(citizen[1]), citizen[2]);
+    const citizen = pathname.match(/^\/citizen\/applications(?:\/([^/]+)(\/payment|\/submit|\/documents(?:\/([^/]+))?)?)?$/);
+    if (!citizen) return send(res, 404, { message: `no such route: ${method} ${pathname}` });
 
-    const documents = pathname.match(/^\/applications\/([^/]+)\/documents$/);
-    if (method !== "POST" || !documents) return send(res, 404, { message: `no such route: ${method} ${pathname}` });
-
-    const application = applications.get(decodeURIComponent(documents[1]));
-    if (!application) return send(res, 404, { message: "no such application" });
-
-    return addDocument(req, res, application);
+    const decode = (part: string | undefined) => (part === undefined ? undefined : decodeURIComponent(part));
+    return citizenRoute(req, res, method, decode(citizen[1]), citizen[2], decode(citizen[3]));
   }
 
   /**
    * The citizen operations. Owner-scoped by the bearer, as the api scopes by its `uid`: another citizen's
    * draft is the same 404 as an unknown one, so a test cannot pass by reading someone else's.
    */
-  async function citizenRoute(req: IncomingMessage, res: ServerResponse, method: string, id: string | undefined, sub: string | undefined): Promise<void> {
-    const operation = citizenOperation(method, id, sub);
+  async function citizenRoute(
+    req: IncomingMessage,
+    res: ServerResponse,
+    method: string,
+    id: string | undefined,
+    sub: string | undefined,
+    documentId: string | undefined
+  ): Promise<void> {
+    const operation = citizenOperation(method, id, sub, documentId);
     if (!operation) return send(res, 404, { message: `no such route: ${method} ${req.url}` });
 
     const staged = stagedFailure(operation);
@@ -202,6 +236,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
         updatedAt: now,
         expiresAt: now + DRAFT_LIFETIME_MS,
         documents: [],
+        removedDocumentIds: [],
+        idempotency: new Map(),
         nextStep: null
       };
       applications.set(application.id, application);
@@ -218,6 +254,21 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     }
 
     if (operation === "read") return send(res, 200, toDraftWire(draft));
+    if (operation === "upload") return sendAnswer(res, await addDocument(req, draft, open));
+    if (operation === "list-documents") return send(res, 200, draft.documents);
+
+    if (operation === "delete-document") {
+      const held = draft.documents.find((document) => document.id === documentId);
+      // A file already removed is 204 again; one never on this draft is 404.
+      if (!held && !draft.removedDocumentIds.includes(documentId ?? "")) return send(res, 404, { error: "Document not found" });
+      if (held) {
+        draft.documents = draft.documents.filter((document) => document !== held);
+        draft.removedDocumentIds.push(held.id);
+      }
+      res.writeHead(204);
+      res.end();
+      return;
+    }
 
     if (operation === "delete") {
       // The api never deletes a draft that may hold money: one paid, or still payable.
@@ -269,6 +320,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
         updatedAt: at,
         expiresAt: at + DRAFT_LIFETIME_MS,
         documents: [],
+        removedDocumentIds: [],
+        idempotency: new Map(),
         nextStep: seed.nextStep
       };
       if (seed.payment) {
@@ -393,14 +446,44 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     return states[Math.min(payment.reads, states.length - 1)];
   }
 
-  async function addDocument(req: IncomingMessage, res: ServerResponse, application: MockApplication): Promise<void> {
-    const file = parseMultipartFile(await readRawBody(req), req.headers["content-type"] ?? "");
-    if (!file) return send(res, 422, { errors: [{ field: "file", message: "no file was uploaded" }] });
+  /**
+   * Store one file's metadata, by the api's rules in the api's order: the request's shape, a staged refusal, the
+   * file itself, then a replay of its key, then the limits. `open` is the citizen's open drafts, for the
+   * across-drafts limit.
+   */
+  async function addDocument(req: IncomingMessage, draft: MockApplication, open: MockApplication[]): Promise<MockAnswer> {
+    const key = req.headers["idempotency-key"];
+    const parsed = parseMultipart(await readRawBody(req), req.headers["content-type"] ?? "");
+    const field = parsed?.fields.field;
+    if (typeof key !== "string" || key === "" || !parsed?.file || field === undefined || !DOCUMENT_FIELDS.includes(field)) {
+      return { status: 400, body: { error: "The upload is not valid" } };
+    }
 
-    const document: WireDocument = { id: randomUUID(), name: file.name, mime_type: file.mimeType, size: file.size };
-    application.documents.push(document);
+    if (refuseNextUpload !== null) {
+      const code = refuseNextUpload;
+      refuseNextUpload = null;
+      return refusal(code);
+    }
 
-    return send(res, 201, document);
+    const { file } = parsed;
+    if (!DOCUMENT_MIME_TYPES.includes(file.mimeType)) return refusal("DOCUMENT_TYPE");
+    if (file.size > MAX_DOCUMENT_BYTES) return refusal("DOCUMENT_TOO_LARGE");
+    if (file.size === 0) return refusal("DOCUMENT_EMPTY");
+
+    const digest = `${field}:${file.digest}`;
+    const replay = draft.idempotency.get(key);
+    if (replay) return replay.digest === digest ? { status: 200, body: replay.wire } : refusal("OPERATION_REUSED");
+
+    const bytesOf = (application: MockApplication) => application.documents.reduce((total, document) => total + document.size_bytes, 0);
+    if (draft.documents.filter((document) => document.field === field).length >= MAX_DOCUMENTS_PER_FIELD) return refusal("DOCUMENT_LIMIT_FIELD");
+    if (draft.documents.length >= MAX_DOCUMENTS_PER_DRAFT || bytesOf(draft) + file.size > MAX_DRAFT_DOCUMENT_BYTES) return refusal("DOCUMENT_LIMIT_DRAFT");
+    if (open.reduce((total, application) => total + bytesOf(application), 0) + file.size > MAX_CITIZEN_DOCUMENT_BYTES) return refusal("DOCUMENT_LIMIT_CITIZEN");
+
+    const wire: WireCitizenDocument = { id: randomUUID(), field, name: file.name, mime_type: file.mimeType, size_bytes: file.size };
+    draft.documents.push(wire);
+    draft.idempotency.set(key, { digest, wire });
+
+    return { status: 201, body: wire };
   }
 
   return {
@@ -507,8 +590,10 @@ function iso(epochMs: number): string {
   return new Date(epochMs).toISOString();
 }
 
-function citizenOperation(method: string, id: string | undefined, sub: string | undefined): CitizenOperation | null {
+function citizenOperation(method: string, id: string | undefined, sub: string | undefined, documentId: string | undefined): CitizenOperation | null {
   if (id === undefined) return ({ GET: "list", POST: "create" } as const)[method as "GET" | "POST"] ?? null;
+  if (documentId !== undefined) return method === "DELETE" ? "delete-document" : null;
+  if (sub === "/documents") return ({ GET: "list-documents", POST: "upload" } as const)[method as "GET" | "POST"] ?? null;
   if (sub === "/payment") return ({ GET: "read-payment", POST: "start-payment" } as const)[method as "GET" | "POST"] ?? null;
   if (sub === "/submit") return method === "POST" ? "submit" : null;
 
@@ -592,6 +677,11 @@ function isAnswerValue(value: unknown): value is MockAnswers[string] {
   return typeof value === "object" && value !== null && Object.values(value).every(clean);
 }
 
+/** The api's refusal of a file: its status for the code, and its `{error, code}` body. */
+function refusal(code: WireDocumentErrorCode): MockAnswer {
+  return { status: MOCK_UPLOAD_REFUSALS[code], body: { error: "The file was not accepted", code } };
+}
+
 function sendAnswer(res: ServerResponse, answer: MockAnswer): void {
   send(res, answer.status, answer.body);
 }
@@ -620,33 +710,42 @@ async function readRawBody(req: IncomingMessage): Promise<Buffer> {
 }
 
 /**
- * Pull the first file part out of a multipart body.
+ * Pull the text parts and the first file part out of a multipart body.
  *
- * Enough of RFC 7578 to read a filename, a content type and a byte count, which is all the contract
- * returns. Parsed as latin1 so string length equals byte length — decoding a JPEG as UTF-8 would
- * report a size that is neither the file's nor reproducible.
+ * Enough of RFC 7578 to read a field, a filename, a content type and the file's bytes, which are counted and hashed
+ * and go no further. Parsed as latin1 so string length equals byte length — decoding a JPEG as UTF-8 would report a
+ * size that is neither the file's nor reproducible.
  */
-function parseMultipartFile(body: Buffer, contentType: string): ParsedFile | null {
+function parseMultipart(body: Buffer, contentType: string): ParsedMultipart | null {
   const boundary = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/);
   if (!boundary) return null;
 
-  const parts = body.toString("latin1").split(`--${boundary[1] ?? boundary[2]}`);
-  for (const part of parts) {
+  const fields: Record<string, string> = {};
+  let file: ParsedFile | undefined;
+  for (const part of body.toString("latin1").split(`--${boundary[1] ?? boundary[2]}`)) {
     const separator = part.indexOf("\r\n\r\n");
     if (separator === -1) continue;
 
     const headers = part.slice(0, separator);
-    const filename = headers.match(/filename="([^"]*)"/);
-    if (!filename) continue;
-
-    const mimeType = headers.match(/content-type:\s*([^\r\n]+)/i);
     // The part's payload ends with the CRLF that precedes the next boundary delimiter.
-    const content = part.slice(separator + 4).replace(/\r\n$/, "");
+    const content = Buffer.from(part.slice(separator + 4).replace(/\r\n$/, ""), "latin1");
+    const filename = headers.match(/filename="([^"]*)"/);
+    const name = headers.match(/name="([^"]*)"/);
 
-    return { name: filename[1], mimeType: mimeType?.[1].trim() ?? "application/octet-stream", size: Buffer.byteLength(content, "latin1") };
+    if (filename && !file) {
+      const mimeType = headers.match(/content-type:\s*([^\r\n]+)/i);
+      file = {
+        name: filename[1],
+        mimeType: mimeType?.[1].trim() ?? "application/octet-stream",
+        size: content.length,
+        digest: createHash("sha256").update(content).digest("hex")
+      };
+    } else if (!filename && name) {
+      fields[name[1]] = content.toString("utf8");
+    }
   }
 
-  return null;
+  return { fields, file };
 }
 
 export interface MockApiOptions {
@@ -696,7 +795,12 @@ interface MockApplication {
   expiresAt: number;
   /** The current payment; a new start replaces one that ended unpaid. */
   payment?: MockPayment;
-  documents: WireDocument[];
+  /** The files on it, oldest first: metadata only. */
+  documents: WireCitizenDocument[];
+  /** Files removed from it, so removing one again is 204, not 404. */
+  removedDocumentIds: string[];
+  /** Each `Idempotency-Key` it has stored a file under, and which file, so a replay answers the same body. */
+  idempotency: Map<string, { digest: string; wire: WireCitizenDocument }>;
   /** What the api would say about the step it waits for; null for a draft and for one the journey submitted. */
   nextStep: WireCitizenNextStep | null;
 }
@@ -721,8 +825,15 @@ interface MockPayment {
   lastRead?: WirePaymentState;
 }
 
+interface ParsedMultipart {
+  fields: Record<string, string>;
+  file: ParsedFile | undefined;
+}
+
 interface ParsedFile {
   name: string;
   mimeType: string;
   size: number;
+  /** The bytes' sha256, so a replay can be told from another file under the same key. */
+  digest: string;
 }

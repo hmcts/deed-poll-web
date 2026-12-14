@@ -138,11 +138,35 @@ const apiErrorSchema = z.object({
   errors: z.array(z.object({ field: z.string().optional(), message: z.string().optional() })).optional()
 });
 
-const documentSchema = z.object({
+/** One file on a draft, as the upload and the list answer it. The bytes never come back. */
+const citizenDocumentSchema = z.object({
   id: z.string(),
+  field: z.string(),
   name: z.string(),
   mime_type: z.string(),
-  size: z.number().int()
+  size_bytes: z.number().int()
+});
+
+/**
+ * The codes the api refuses a file with, in the spec's order. `contract.test.ts` pins this list against `openapi.yaml`.
+ */
+export const DOCUMENT_ERROR_CODES = [
+  "DOCUMENT_TYPE",
+  "DOCUMENT_TOO_LARGE",
+  "DOCUMENT_CONTENT",
+  "DOCUMENT_EMPTY",
+  "DOCUMENT_LIMIT_FIELD",
+  "DOCUMENT_LIMIT_DRAFT",
+  "DOCUMENT_LIMIT_CITIZEN",
+  "DOCUMENT_CAPACITY",
+  "OPERATION_REUSED",
+  "DOCUMENT_UPLOAD_UNAVAILABLE"
+] as const;
+
+/** A refused file. Neither property is required: a missing `field` or `Idempotency-Key` is refused with no code. */
+const documentErrorSchema = z.object({
+  code: z.enum(DOCUMENT_ERROR_CODES).optional(),
+  error: z.string().optional()
 });
 
 const problemSchema = z.object({
@@ -172,7 +196,8 @@ export const WIRE_SCHEMAS = {
   PaymentResponse: paymentResponseSchema,
   SubmitApplicationResponse: submitApplicationResponseSchema,
   ApiError: apiErrorSchema,
-  Document: documentSchema,
+  CitizenDocument: citizenDocumentSchema,
+  DocumentError: documentErrorSchema,
   Problem: problemSchema,
   ValidationProblem: validationProblemSchema
 } as const;
@@ -194,5 +219,6 @@ export type WireSaveDraftRequest = z.infer<typeof saveDraftRequestSchema>;
 export type WirePaymentResponse = z.infer<typeof paymentResponseSchema>;
 export type WirePaymentState = WirePaymentResponse["state"];
 export type WireSubmitApplicationResponse = z.infer<typeof submitApplicationResponseSchema>;
-export type WireDocument = z.infer<typeof documentSchema>;
+export type WireCitizenDocument = z.infer<typeof citizenDocumentSchema>;
+export type WireDocumentErrorCode = (typeof DOCUMENT_ERROR_CODES)[number];
 export type WireValidationProblem = z.infer<typeof validationProblemSchema>;

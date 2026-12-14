@@ -108,10 +108,10 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: Contract, adapter and mock
-- [ ] `openapi.yaml` from the contract file: the three document operations and `TOO_MANY_DRAFTS` on create; the legacy
+- [x] `openapi.yaml` from the contract file: the three document operations and `TOO_MANY_DRAFTS` on create; the legacy
   route removed (decision 8). Wire schemas, domain types and the three adapter functions.
-- [ ] The mock's routes, limits and refusal seed (decision 9).
-- [ ] Tests: each operation's success and every documented refusal parse; the adapter returns `ApiResult` failures for a
+- [x] The mock's routes, limits and refusal seed (decision 9).
+- [x] Tests: each operation's success and every documented refusal parse; the adapter returns `ApiResult` failures for a
   timeout and an unreachable api; `contract.test.ts` green; the mock refuses another citizen's draft, the eleventh file
   on a field and the fourth draft.
 

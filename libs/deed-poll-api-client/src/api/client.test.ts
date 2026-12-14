@@ -13,9 +13,11 @@ import {
   type ApiConfig,
   type ApiFailure,
   createDraft,
+  deleteDocument,
   deleteDraft,
   getDraft,
   listApplications,
+  listDocuments,
   paymentStatus,
   saveDraft,
   startPayment,
@@ -30,8 +32,8 @@ const DRAFT = {
 
 const CITIZEN = "mock-citizen-ada";
 
-/** The one operation that carries no citizen bearer, for the tests about the service's own credential. */
-const FILE = { name: "deed.pdf", mimeType: "application/pdf", bytes: new Uint8Array([1, 2, 3]) };
+const FIELD = "ajuploadsupporting_multiupload_1";
+const FILE = { field: FIELD, name: "deed.pdf", mimeType: "application/pdf", bytes: new Uint8Array([1, 2, 3]) };
 
 let mock: RunningMockApi;
 let config: ApiConfig;
@@ -47,7 +49,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   mock.setScenario("happy-path");
-  // Ten drafts per citizen is a real rule of the contract, so tests must not accumulate them.
+  // Three open drafts per citizen is a real rule of the contract, so tests must not accumulate them.
   await fetch(`${mock.url}/__mock/reset`, { method: "POST" });
 });
 
@@ -134,9 +136,9 @@ describe("the draft operations", () => {
     expect(result).toMatchObject({ ok: false, error: { kind: "too-large", status: 413 } });
   });
 
-  it("should report TOO_MANY_DRAFTS from the eleventh draft", async () => {
+  it("should report TOO_MANY_DRAFTS from the fourth open draft", async () => {
     await fetch(`${mock.url}/__mock/reset`, { method: "POST" });
-    for (let i = 0; i < 10; i++) await createDraft({}, CITIZEN, config);
+    for (let i = 0; i < 3; i++) await createDraft({}, CITIZEN, config);
 
     const result = await createDraft({}, CITIZEN, config);
 
@@ -500,17 +502,173 @@ describe("submitApplication", () => {
   });
 });
 
-describe("uploadDocument", () => {
-  it("should forward the file's name, type and exact byte count", async () => {
+describe("the document operations", () => {
+  it("should store a file with its field, name, type and exact byte count, camelCased", async () => {
     const id = await draftId();
     const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0d, 0x0a, 0x00, 0xff]);
 
-    const result = await uploadDocument(id, { name: "birth-certificate.pdf", mimeType: "application/pdf", bytes }, config);
+    const result = await uploadDocument(id, { field: FIELD, name: "birth-certificate.pdf", mimeType: "application/pdf", bytes }, CITIZEN, config);
 
     expect(result).toEqual({
       ok: true,
-      data: { id: expect.stringMatching(/./), name: "birth-certificate.pdf", mimeType: "application/pdf", size: bytes.length }
+      data: { id: expect.stringMatching(/./), field: FIELD, name: "birth-certificate.pdf", mimeType: "application/pdf", sizeBytes: bytes.length }
     });
+  });
+
+  it("should send a fresh Idempotency-Key with each upload", async () => {
+    const keys: (string | undefined)[] = [];
+    const recorder = await listen(
+      createServer((req, res) => {
+        req.on("data", () => {});
+        req.on("end", () => {
+          keys.push(req.headers["idempotency-key"] as string | undefined);
+          res.writeHead(500, { "content-type": "application/json" });
+          res.end("{}");
+        });
+      })
+    );
+
+    try {
+      await uploadDocument("d-1", FILE, CITIZEN, { baseUrl: recorder.url, timeoutMs: 2000 });
+      await uploadDocument("d-1", FILE, CITIZEN, { baseUrl: recorder.url, timeoutMs: 2000 });
+
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(keys[1]).not.toBe(keys[0]);
+    } finally {
+      await recorder.close();
+    }
+  });
+
+  it("should list a draft's files oldest first, and no longer list one removed", async () => {
+    const id = await draftId();
+    const first = await uploadDocument(id, { ...FILE, name: "first.pdf" }, CITIZEN, config);
+    const second = await uploadDocument(id, { ...FILE, name: "second.pdf" }, CITIZEN, config);
+    if (!first.ok || !second.ok) throw new Error("files were not stored");
+
+    const listed = await listDocuments(id, CITIZEN, config);
+    const removed = await deleteDocument(id, first.data.id, CITIZEN, config);
+    const removedAgain = await deleteDocument(id, first.data.id, CITIZEN, config);
+    const after = await listDocuments(id, CITIZEN, config);
+
+    expect(listed).toEqual({ ok: true, data: [first.data, second.data] });
+    expect(removed).toEqual({ ok: true, data: undefined });
+    expect(removedAgain).toEqual({ ok: true, data: undefined });
+    expect(after).toEqual({ ok: true, data: [second.data] });
+  });
+
+  it("should report not-found for a file that was never on the draft", async () => {
+    const id = await draftId();
+
+    const result = await deleteDocument(id, "never-uploaded", CITIZEN, config);
+
+    expect(result).toMatchObject({ ok: false, error: { kind: "not-found", status: 404 } });
+  });
+
+  it("should report not-found for every document operation on another citizen's draft", async () => {
+    const id = await draftId();
+    const stored = await uploadDocument(id, FILE, CITIZEN, config);
+    if (!stored.ok) throw new Error("file was not stored");
+
+    const upload = await uploadDocument(id, FILE, "mock-citizen-grace", config);
+    const list = await listDocuments(id, "mock-citizen-grace", config);
+    const remove = await deleteDocument(id, stored.data.id, "mock-citizen-grace", config);
+
+    for (const result of [upload, list, remove]) expect(result).toMatchObject({ ok: false, error: { kind: "not-found" } });
+  });
+
+  it("should report the api's code when the mock is told to refuse the next upload", async () => {
+    const id = await draftId();
+    await fetch(`${mock.url}/__mock/refuse-upload`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: "DOCUMENT_CONTENT" })
+    });
+
+    const refused = await uploadDocument(id, FILE, CITIZEN, config);
+    const accepted = await uploadDocument(id, FILE, CITIZEN, config);
+
+    expect(refused).toMatchObject({ ok: false, error: { kind: "validation", status: 400, code: "DOCUMENT_CONTENT" } });
+    expect(accepted.ok).toBe(true);
+  });
+
+  it.each([
+    [400, "DOCUMENT_TYPE", "validation"],
+    [400, "DOCUMENT_TOO_LARGE", "validation"],
+    [400, "DOCUMENT_CONTENT", "validation"],
+    [400, "DOCUMENT_EMPTY", "validation"],
+    [409, "DOCUMENT_LIMIT_FIELD", "conflict"],
+    [409, "DOCUMENT_LIMIT_DRAFT", "conflict"],
+    [409, "DOCUMENT_LIMIT_CITIZEN", "conflict"],
+    [409, "DOCUMENT_CAPACITY", "conflict"],
+    [409, "OPERATION_REUSED", "conflict"],
+    [503, "DOCUMENT_UPLOAD_UNAVAILABLE", "unavailable"]
+  ] as const)("should report a %i %s as %s with its code", async (status, code, kind) => {
+    const refusing = await listen(answering(status, { error: "The file was not accepted", code }));
+
+    try {
+      const result = await uploadDocument("d-1", FILE, CITIZEN, { baseUrl: refusing.url, timeoutMs: 2000 });
+
+      expect(result).toEqual({ ok: false, error: expect.objectContaining({ kind, status, code, message: "The file was not accepted" }) });
+    } finally {
+      await refusing.close();
+    }
+  });
+
+  it("should report a 400 with no code, a missing field or key, as validation without a code", async () => {
+    const refusing = await listen(answering(400, { error: "The upload is not valid" }));
+
+    try {
+      const result = await uploadDocument("d-1", FILE, CITIZEN, { baseUrl: refusing.url, timeoutMs: 2000 });
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.kind).toBe("validation");
+      expect(result.error).not.toHaveProperty("code");
+    } finally {
+      await refusing.close();
+    }
+  });
+
+  it("should report invalid-response for a stored file with no id", async () => {
+    const liar = await listen(answering(201, { field: FIELD, name: "deed.pdf", mime_type: "application/pdf", size_bytes: 3 }));
+
+    try {
+      const result = await uploadDocument("d-1", FILE, CITIZEN, { baseUrl: liar.url, timeoutMs: 2000 });
+
+      expect(result).toMatchObject({ ok: false, error: { kind: "invalid-response" } });
+    } finally {
+      await liar.close();
+    }
+  });
+
+  it("should report a timeout on each document operation when the API never answers", async () => {
+    const silent = await listen(createServer(() => {}));
+    const slow: ApiConfig = { baseUrl: silent.url, timeoutMs: 50 };
+
+    try {
+      const results = [
+        await uploadDocument("d-1", FILE, CITIZEN, slow),
+        await listDocuments("d-1", CITIZEN, slow),
+        await deleteDocument("d-1", "f-1", CITIZEN, slow)
+      ];
+
+      for (const result of results) expect(result).toMatchObject({ ok: false, error: { kind: "timeout" } });
+    } finally {
+      await silent.close();
+    }
+  });
+
+  it("should report unavailable on each document operation when the connection is refused", async () => {
+    const down: ApiConfig = { baseUrl: "http://localhost:1", timeoutMs: 2000 };
+
+    const results = [
+      await uploadDocument("d-1", FILE, CITIZEN, down),
+      await listDocuments("d-1", CITIZEN, down),
+      await deleteDocument("d-1", "f-1", CITIZEN, down)
+    ];
+
+    for (const result of results) expect(result).toMatchObject({ ok: false, error: { kind: "unavailable" } });
   });
 });
 
@@ -645,7 +803,7 @@ describe("the ServiceAuthorization header", () => {
       await startPayment("a-1", CITIZEN, secured);
       await paymentStatus("a-1", CITIZEN, secured);
       await submitApplication("a-1", CITIZEN, secured);
-      await uploadDocument("a-1", FILE, secured);
+      await uploadDocument("a-1", FILE, CITIZEN, secured);
 
       expect(seen).toHaveLength(5);
       // Unprefixed. openapi.yaml declares an apiKey header, every other CFT caller sends the bare
@@ -661,7 +819,7 @@ describe("the ServiceAuthorization header", () => {
     const recorder = await listen(recording(seen));
 
     try {
-      await uploadDocument("a-1", FILE, { baseUrl: recorder.url, timeoutMs: 2000 });
+      await uploadDocument("a-1", FILE, CITIZEN, { baseUrl: recorder.url, timeoutMs: 2000 });
 
       expect(seen).toEqual([undefined]);
     } finally {
@@ -675,7 +833,7 @@ describe("the ServiceAuthorization header", () => {
     const failure = { kind: "auth" as const, message: "service-auth-provider-api refused a lease for deed_poll_web (403)" };
 
     try {
-      const result = await uploadDocument("a-1", FILE, {
+      const result = await uploadDocument("a-1", FILE, CITIZEN, {
         baseUrl: recorder.url,
         timeoutMs: 2000,
         getServiceToken: async () => ({ ok: false, error: failure })
@@ -690,36 +848,28 @@ describe("the ServiceAuthorization header", () => {
     }
   });
 
-  it("should report auth, not unavailable, when the API rejects the token", async () => {
-    for (const status of [401, 403]) {
-      const rejecting = await listen(
-        createServer((_req, res) => {
-          res.writeHead(status, { "content-type": "application/json" });
-          res.end(JSON.stringify({ message: "ServiceAuthorization is not valid" }));
-        })
-      );
+  it("should report auth, not unavailable, when the API refuses this service with a 403", async () => {
+    const rejecting = await listen(answering(403, { message: "ServiceAuthorization is not permitted" }));
 
-      try {
-        const result = await uploadDocument("a-1", FILE, {
-          baseUrl: rejecting.url,
-          timeoutMs: 2000,
-          getServiceToken: async () => ({ ok: true, token: TOKEN })
-        });
+    try {
+      const result = await uploadDocument("a-1", FILE, CITIZEN, {
+        baseUrl: rejecting.url,
+        timeoutMs: 2000,
+        getServiceToken: async () => ({ ok: true, token: TOKEN })
+      });
 
-        expect(result.ok).toBe(false);
-        if (result.ok) return;
-        // The call presents no citizen credential, so neither status can be about a citizen.
-        expect(result.error.kind).toBe("auth");
-        expect(result.error.status).toBe(status);
-      } finally {
-        await rejecting.close();
-      }
+      expect(result).toMatchObject({ ok: false, error: { kind: "auth", status: 403 } });
+    } finally {
+      await rejecting.close();
     }
   });
 
-  it.each([401, 403])("should report auth with a generic message when a %i carries no body", async (status) => {
+  it.each([
+    [401, "unauthorized"],
+    [403, "auth"]
+  ] as const)("should report a %i that carries no body as %s with a generic message", async (status, kind) => {
     // What the API actually sends: its S2S filter sets the status and writes nothing, which is why
-    // openapi.yaml's `Forbidden` declares no content.
+    // openapi.yaml's `Forbidden` declares no content. A 401 on a citizen operation is the citizen's session.
     const refusing = await listen(
       createServer((_req, res) => {
         res.writeHead(status);
@@ -728,9 +878,13 @@ describe("the ServiceAuthorization header", () => {
     );
 
     try {
-      const result = await uploadDocument("a-1", FILE, { baseUrl: refusing.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
+      const result = await uploadDocument("a-1", FILE, CITIZEN, {
+        baseUrl: refusing.url,
+        timeoutMs: 2000,
+        getServiceToken: async () => ({ ok: true, token: TOKEN })
+      });
 
-      expect(result).toEqual({ ok: false, error: { kind: "auth", status, message: `deed-poll-api answered ${status}` } });
+      expect(result).toEqual({ ok: false, error: { kind, status, message: `deed-poll-api answered ${status}` } });
     } finally {
       await refusing.close();
     }
@@ -745,7 +899,11 @@ describe("the ServiceAuthorization header", () => {
     );
 
     try {
-      const result = await uploadDocument("a-1", FILE, { baseUrl: rejecting.url, timeoutMs: 2000, getServiceToken: async () => ({ ok: true, token: TOKEN }) });
+      const result = await uploadDocument("a-1", FILE, CITIZEN, {
+        baseUrl: rejecting.url,
+        timeoutMs: 2000,
+        getServiceToken: async () => ({ ok: true, token: TOKEN })
+      });
 
       // An error is logged and a log is retained. The token must not travel with it.
       expect(JSON.stringify(result)).not.toContain(TOKEN);
@@ -756,7 +914,7 @@ describe("the ServiceAuthorization header", () => {
 });
 
 describe("the citizen's bearer", () => {
-  it("should be sent on every citizen operation and not on the upload", async () => {
+  it("should be sent on every citizen operation, the document operations included", async () => {
     const seen: (string | undefined)[] = [];
     const recorder = await listen(
       createServer((req, res) => {
@@ -773,9 +931,11 @@ describe("the citizen's bearer", () => {
       await startPayment("d-1", "citizen-token", unauthenticated);
       await paymentStatus("d-1", "citizen-token", unauthenticated);
       await submitApplication("d-1", "citizen-token", unauthenticated);
-      await uploadDocument("a-1", FILE, unauthenticated);
+      await uploadDocument("d-1", FILE, "citizen-token", unauthenticated);
+      await listDocuments("d-1", "citizen-token", unauthenticated);
+      await deleteDocument("d-1", "f-1", "citizen-token", unauthenticated);
 
-      expect(seen).toEqual([...Array(4).fill("Bearer citizen-token"), undefined]);
+      expect(seen).toEqual(Array(7).fill("Bearer citizen-token"));
     } finally {
       await recorder.close();
     }
@@ -889,6 +1049,17 @@ describe("ApiConfig.onFailure", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+/** A bare server answering every request `status` with `body` as JSON, once it has read the request. */
+function answering(status: number, body: unknown): Server {
+  return createServer((req, res) => {
+    req.on("data", () => {});
+    req.on("end", () => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    });
+  });
+}
 
 /** A bare server answering every request 200 with `answer(url)` as JSON, for list shapes the mock never sends. */
 function stubServer(answer: (url: string) => unknown): Promise<{ url: string; close: () => Promise<void> }> {
