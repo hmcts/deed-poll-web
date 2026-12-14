@@ -22,6 +22,12 @@ export type DraftOutcome = { ok: true } | { ok: false; failure: DraftFailure };
 /** The hidden field a journey form carries the draft revision in. */
 const REVISION_FIELD = "_revision";
 
+/**
+ * The hidden field a journey form carries the draft id in. The session's open draft can change under a form left open
+ * (Continue on "Your applications" in another tab), and revisions are per draft, so the revision alone cannot tell.
+ */
+const DRAFT_FIELD = "_draft";
+
 const OK: DraftOutcome = { ok: true };
 
 /** The revision each request read, so its own save can quote it. Per request, so nothing about it is kept. */
@@ -61,6 +67,7 @@ export async function saveDraftPage(req: Request, page: PageDefinition, config: 
   // as STALE_REVISION rather than overwriting. A post without it (a crafted one) is saved against what this request read.
   const revision = postedRevision(req) ?? OPEN_REVISIONS.get(req);
   if (state.applicationId && OPEN_REVISIONS.get(req) === undefined) return { ok: false, failure: "unavailable" };
+  if (isPostedForAnotherDraft(req)) return { ok: false, failure: "stale" };
 
   const result =
     state.applicationId && revision !== undefined
@@ -85,17 +92,36 @@ export async function saveDraftPage(req: Request, page: PageDefinition, config: 
 }
 
 /**
- * Whether the page being posted was rendered against an older draft than the one this request read. A post that
- * carries no revision is not stale: it is the crafted case `saveDraftPage` already treats as "against what was read".
+ * Whether the page being posted was rendered against an older draft than the one this request read, or against another
+ * draft altogether. A post that carries neither field is not stale: it is the crafted case `saveDraftPage` already
+ * treats as "against what was read".
  */
 export function isPostedRevisionStale(req: Request): boolean {
   const posted = postedRevision(req);
   const current = OPEN_REVISIONS.get(req);
+  if (isPostedForAnotherDraft(req)) return true;
   return posted !== undefined && current !== undefined && posted !== current;
 }
 
-/** Put the open draft's revision where the page's form can carry it back. Nothing is set while there is no draft. */
+/**
+ * Whether the form was rendered while another draft, or none, was open. An empty field is the form of a new application,
+ * so it does not match a draft opened since in another tab. Every form that carries a revision now carries the draft
+ * too, so a revision without one is a form rendered before the field existed: it cannot say which draft it belongs to,
+ * and revisions are per draft, so it is treated as another's. A post with neither field is the crafted case: it can
+ * only reach the citizen's own open draft, which the api scopes to them.
+ */
+export function isPostedForAnotherDraft(req: Request): boolean {
+  const posted: unknown = req.body?.[DRAFT_FIELD];
+  if (typeof posted !== "string") return postedRevision(req) !== undefined;
+  return posted !== (getJourney(req.session).applicationId ?? "");
+}
+
+/**
+ * Put the open draft's id, empty while there is none, and its revision where the page's form can carry them back.
+ * Called on a failed read too, so a page re-shown with the citizen's input still names the draft it belongs to.
+ */
 export function showDraftRevision(req: Request, res: Response): void {
+  res.locals.draftId = getJourney(req.session).applicationId ?? "";
   const revision = OPEN_REVISIONS.get(req);
   if (revision !== undefined) res.locals.draftRevision = revision;
 }

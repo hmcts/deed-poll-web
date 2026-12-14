@@ -2,7 +2,7 @@ import { createDraft, getDraft, saveDraft } from "@hmcts/deed-poll-api-client";
 import { emptyJourney, getJourney, pageForId } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { draftContentNotKept, isPostedRevisionStale, openDraft, saveDraftPage } from "./draft-session.js";
+import { draftContentNotKept, isPostedForAnotherDraft, isPostedRevisionStale, openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
 
 vi.unmock("./draft-session.js");
 vi.mock("@hmcts/deed-poll-api-client");
@@ -74,11 +74,54 @@ describe("isPostedRevisionStale", () => {
     [undefined, false]
   ])("should report posted revision %s against a read revision of 1 as stale: %s", async (posted, stale) => {
     const req = request({ applicationId: "d-1" });
-    req.body = posted === undefined ? {} : { _revision: posted };
+    req.body = posted === undefined ? {} : { _revision: posted, _draft: "d-1" };
     vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft() });
     await openDraft(req, CONFIG);
 
     expect(isPostedRevisionStale(req)).toBe(stale);
+  });
+});
+
+describe("isPostedRevisionStale for a form rendered against another draft", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it.each([
+    ["d-2", true],
+    ["d-1", false],
+    ["", true]
+  ])("should report a post for draft %j with a matching revision, while d-1 is open, as stale: %s", async (postedDraft, stale) => {
+    const req = request({ applicationId: "d-1" });
+    req.body = { _revision: "1", _draft: postedDraft };
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft() });
+    await openDraft(req, CONFIG);
+
+    expect(isPostedRevisionStale(req)).toBe(stale);
+  });
+});
+
+describe("isPostedForAnotherDraft while no draft is open", () => {
+  it.each([
+    ["", false],
+    ["d-1", true],
+    [undefined, false]
+  ])("should report a post for draft %j as for another draft: %s", (postedDraft, isAnother) => {
+    const req = request({});
+    req.body = postedDraft === undefined ? {} : { _draft: postedDraft };
+
+    expect(isPostedForAnotherDraft(req)).toBe(isAnother);
+  });
+});
+
+describe("showDraftRevision", () => {
+  it("should give a new application's form an empty draft id and no revision, so a draft opened since does not match it", () => {
+    const req = request({});
+    const res = { locals: {} } as unknown as Response;
+
+    showDraftRevision(req, res);
+
+    expect(res.locals).toEqual({ draftId: "" });
   });
 });
 
@@ -132,12 +175,48 @@ describe("saveDraftPage", () => {
     const req = request({ applicationId: "d-1" });
     vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ revision: 7 }) });
     await openDraft(req, CONFIG);
-    req.body = { _revision: "4" };
+    req.body = { _revision: "4", _draft: "d-1" };
     vi.mocked(saveDraft).mockResolvedValue({ ok: false, error: { kind: "conflict", code: "STALE_REVISION", message: "x" } });
 
     const outcome = await saveDraftPage(req, PAGE, CONFIG);
 
     expect(saveDraft).toHaveBeenCalledWith("d-1", expect.objectContaining({ revision: 4 }), TOKEN, CONFIG);
+    expect(outcome).toEqual({ ok: false, failure: "stale" });
+  });
+
+  it("should save nothing when the form of a new application is posted after a draft was opened in another tab", async () => {
+    const req = request({ applicationId: "d-2" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ id: "d-2", revision: 4 }) });
+    await openDraft(req, CONFIG);
+    req.body = { _draft: "" };
+
+    const outcome = await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(saveDraft).not.toHaveBeenCalled();
+    expect(outcome).toEqual({ ok: false, failure: "stale" });
+  });
+
+  it("should save nothing when a form from before the draft field existed posts a revision without a draft", async () => {
+    const req = request({ applicationId: "d-2" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ id: "d-2", revision: 4 }) });
+    await openDraft(req, CONFIG);
+    req.body = { _revision: "4" };
+
+    const outcome = await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(saveDraft).not.toHaveBeenCalled();
+    expect(outcome).toEqual({ ok: false, failure: "stale" });
+  });
+
+  it("should save nothing when the form was rendered against another draft than the one now open", async () => {
+    const req = request({ applicationId: "d-2" });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft({ id: "d-2", revision: 4 }) });
+    await openDraft(req, CONFIG);
+    req.body = { _revision: "4", _draft: "d-1" };
+
+    const outcome = await saveDraftPage(req, PAGE, CONFIG);
+
+    expect(saveDraft).not.toHaveBeenCalled();
     expect(outcome).toEqual({ ok: false, failure: "stale" });
   });
 

@@ -11,11 +11,18 @@ import { describe, expect, it } from "vitest";
 const JOURNEY_PAGES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "../pages/(journey)");
 
 const REVISION_INPUT = /<input[^>]*name="_revision"[^>]*value="\{\{ draftRevision \}\}"/;
+const DRAFT_INPUT = /<input[^>]*name="_draft"[^>]*value="\{\{ draftId \}\}"/;
 
 describe("journey forms that post against a draft", () => {
   it.each(["journey-question.njk", "check-answers.njk"])("should carry the draft revision in %s", (file) => {
     const template = readFileSync(path.join(JOURNEY_PAGES_DIR, file), "utf8");
 
     expect(template).toMatch(REVISION_INPUT);
+  });
+
+  it.each(["journey-question.njk", "check-answers.njk", "ajuploadsupporting.njk"])("should carry the draft id in %s", (file) => {
+    const template = readFileSync(path.join(JOURNEY_PAGES_DIR, file), "utf8");
+
+    expect(template).toMatch(DRAFT_INPUT);
   });
 });

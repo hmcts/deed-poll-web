@@ -69,8 +69,9 @@ const en = {
   }
 };
 
-// The English, pending translation (plan decision 6): listed in docs/external-dependencies.md.
-const cy: typeof en = { ...en };
+// The English, pending translation (plan decision 6): listed in docs/external-dependencies.md. The contact labels
+// reuse the reviewed Welsh `/payment-problem` already carries.
+const cy: typeof en = { ...en, sendMessage: "Anfonwch neges atom", telephone: "Ffôn" };
 
 const COPY = { en, cy };
 

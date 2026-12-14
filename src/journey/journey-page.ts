@@ -40,7 +40,7 @@ import type { Request, RequestHandler, Response } from "express";
 import { signOut } from "../auth/sign-out.js";
 import { CONFIRMATION_PATH } from "../payment/payment-paths.js";
 import { respondToDraftFailure } from "./draft-failure.js";
-import { openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
+import { isPostedForAnotherDraft, openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
 import { assertMirroredCopy, type LocalisedCopy, localeCopy } from "./page-copy.js";
 import { isSaveAndSignOut, showSavedUntil } from "./saved-until.js";
 
@@ -75,6 +75,7 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
       render(res, id, { ...model, errors: [{ text: message, href: `#${fieldNames(localised.page)[0] ?? ""}` }] }, extras(options, req, localised));
 
     const opened = await openDraft(req);
+    showDraftRevision(req, res);
     if (!opened.ok) {
       // Nothing was read, so the page is shown from what was posted: the citizen keeps their input.
       const posted = {
@@ -87,7 +88,12 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
       return respondToDraftFailure(opened.failure, req, res, showWithMessage(posted));
     }
     showSavedUntil(req, res);
-    showDraftRevision(req, res);
+
+    // Before a page's own POST, which may change what the session holds (the upload page's files): a form left open while
+    // "Your applications" opened another draft must touch neither.
+    if (isPostedForAnotherDraft(req)) {
+      return respondToDraftFailure("stale", req, res, showWithMessage(getPageData(localised.page, req.session)));
+    }
 
     // "Save and sign out" saves the page exactly as Continue would, errors included, and then signs out instead of
     // moving on. It skips a page's own POST: a file chosen on the upload page is not kept past a sign-out anyway.

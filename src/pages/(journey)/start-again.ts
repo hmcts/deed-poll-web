@@ -20,6 +20,7 @@ import type { RequestHandler } from "express";
 import { apiConfig } from "../../api/deed-poll-api.js";
 import { signedInCitizen } from "../../auth/citizen-session.js";
 import { HOLDS_PAYMENT_PATH, KEEP_OPEN_DRAFT } from "../../dashboard/dashboard-paths.js";
+import { saveSession } from "../../dashboard/save-session.js";
 import { clearEligibility } from "../../eligibility/eligibility.js";
 import { respondToDraftFailure } from "../../journey/draft-failure.js";
 
@@ -47,12 +48,12 @@ export const POST: RequestHandler = async (req, res) => {
     }
     clearJourney(req.session);
     clearEligibility(req.session);
-    await new Promise<void>((resolve) => {
-      req.session.save((error) => {
-        if (error) console.error("Could not save the session on starting again");
-        resolve();
-      });
-    });
+    // Unsaved, the stored session still holds the old journey, and the first page would carry on with that draft
+    // rather than start a new one.
+    if (!(await saveSession(req))) {
+      console.error("Could not save the session on starting again");
+      return respondToDraftFailure("unavailable", req, res);
+    }
     return res.redirect(303, JOURNEY_START_PATH);
   }
 

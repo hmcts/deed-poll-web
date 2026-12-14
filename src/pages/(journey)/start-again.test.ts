@@ -72,6 +72,21 @@ describe("start-again", () => {
     expect(redirect).toHaveBeenCalledWith(303, "/journeytype");
   });
 
+  it("should show the problem page rather than start a new application when the session cannot be saved", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { req, res, redirect, session } = context({ answers: {}, visited: [], applicationId: "d-1" });
+    const save = vi.fn((cb: (error?: Error) => void) => cb(new Error("redis is down")));
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } }, save });
+    Object.assign(req, { body: { _keepDraft: "keep" } });
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(logged).toHaveBeenCalledWith("Could not save the session on starting again");
+    logged.mockRestore();
+  });
+
   it("should not delete a filed application, which is the api's record", async () => {
     vi.mocked(deleteDraft).mockClear();
     const { req, res, session } = context({ answers: {}, visited: [], applicationId: "d-1", reference: "DP-1" });

@@ -27,6 +27,7 @@
   <form method="post" novalidate {% if hasUpload %}enctype="multipart/form-data"{% endif %}>
     {% include "csrf-token.njk" %}
     {% if draftRevision is defined %}<input type="hidden" name="_revision" value="{{ draftRevision }}">{% endif %}
+    {% if draftId is defined %}<input type="hidden" name="_draft" value="{{ draftId }}">{% endif %}
 
     {{ journey.journeyFields(fields) }}
 

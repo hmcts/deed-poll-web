@@ -294,6 +294,15 @@ describe("/applications", () => {
     expect(cards(render)[0]?.title).toBe("New application");
   });
 
+  it("should give a Welsh visitor the contact labels already translated elsewhere", async () => {
+    listed([]);
+    const { req, res, render } = context({ locale: "cy" });
+
+    await GET(req, res, vi.fn());
+
+    expect(render).toHaveBeenCalledWith("applications/index", expect.objectContaining({ sendMessage: "Anfonwch neges atom", telephone: "Ffôn" }));
+  });
+
   it("should show a problem page, and log only the error kind, when the api cannot be reached", async () => {
     vi.mocked(listApplications).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "connect ECONNREFUSED" } });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);

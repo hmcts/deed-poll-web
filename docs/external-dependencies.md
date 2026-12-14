@@ -286,8 +286,8 @@ Every new string ships with the English in `cy` (the plan's decision 6). Nothing
 | `/applications` | You have no applications. | awaiting translation |
 | `/applications` | Start a new application | awaiting translation |
 | `/applications` | Applications you made by post are not shown here. To ask about one, contact the court. | awaiting translation |
-| `/applications` | Send us a message | awaiting translation |
-| `/applications` | Telephone | awaiting translation |
+| `/applications` | Send us a message | Anfonwch neges atom (as `/payment-problem`) |
+| `/applications` | Telephone | Ffôn (as `/payment-problem`) |
 | `/applications` | Sorry, there is a problem with the service | awaiting translation |
 | `/applications` | We could not show your applications. Try again later. | awaiting translation |
 | `/applications` | Success | awaiting translation |
