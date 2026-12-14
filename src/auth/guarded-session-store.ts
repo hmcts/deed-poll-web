@@ -58,6 +58,15 @@ if not inc then return -1 end
 if inc ~= ARGV[1] then return -2 end
 return redis.call('EXPIRE', KEYS[1], ARGV[2])`;
 const DESTROY = "return redis.call('DEL', KEYS[1])";
+// An update that also mints a new incarnation, in the same atomic step, so no snapshot read before it can write after it.
+const REINCARNATE = `
+local inc = redis.call('HGET', KEYS[1], 'inc')
+if not inc then return -1 end
+if inc ~= ARGV[1] then return -2 end
+local rev = redis.call('HINCRBY', KEYS[1], 'rev', 1)
+redis.call('HSET', KEYS[1], 'inc', ARGV[2], 'sess', ARGV[3])
+redis.call('EXPIRE', KEYS[1], ARGV[4])
+return rev`;
 
 const REVISION = /^[1-9]\d*$/;
 
@@ -137,6 +146,31 @@ export class GuardedSessionStore extends Store {
 
   override destroy(sid: string, callback: (err?: unknown) => void = () => {}): void {
     this.#run(DESTROY, sid, []).then(() => callback(), callback);
+  }
+
+  /**
+   * Write a session it has read under a new incarnation, refusing every request still holding the old one as a destroy
+   * would, while keeping the record. For when a destroy cannot be done and the record must not be left as it was.
+   */
+  reincarnate(sid: string, sess: SessionData, callback: (err?: unknown) => void): void {
+    const version = this.#versions.get(sess);
+    if (!version) {
+      callback(new SessionWriteRefusedError("missing"));
+      return;
+    }
+    const ttl = Math.ceil(this.#ttl(sess));
+    if (!Number.isSafeInteger(ttl) || ttl <= 0) {
+      this.destroy(sid, callback);
+      return;
+    }
+    const inc = randomUUID();
+    this.#run(REINCARNATE, sid, [version.inc, inc, JSON.stringify(sess), String(ttl)])
+      .then((rev) => {
+        if (rev === -1) throw new SessionWriteRefusedError("missing");
+        if (typeof rev !== "number" || rev < 1) throw new SessionWriteRefusedError("conflict");
+        this.#versions.set(sess, { inc, rev: String(rev), data: dataOf(sess) });
+      })
+      .then(() => callback(), callback);
   }
 
   async #create(sid: string, sess: SessionData, body: string, ttl: number): Promise<void> {

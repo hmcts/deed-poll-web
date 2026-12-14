@@ -52,6 +52,23 @@ describe("sessionSettings", () => {
     expect(() => sessionSettings("", true)).toThrow(/SESSION_SECRET/);
   });
 
+  it("should refuse to start a deployed service with a secret shorter than 32 characters, without echoing it", () => {
+    const shortSecret = "x".repeat(31);
+
+    const message = thrownMessage(() => sessionSettings(shortSecret, true));
+
+    expect(message).toBe("SESSION_SECRET is too short: it must be at least 32 characters");
+    expect(message).not.toContain(shortSecret);
+  });
+
+  it("should start a deployed service with a 32-character secret", () => {
+    expect(() => sessionSettings("x".repeat(32), true)).not.toThrow();
+  });
+
+  it("should allow a short secret outside production, where nothing is at risk", () => {
+    expect(() => sessionSettings("short", false)).not.toThrow();
+  });
+
   it("should allow the placeholder secret outside production, where nothing is at risk", () => {
     expect(() => sessionSettings("session-secret", false)).not.toThrow();
   });
@@ -60,3 +77,12 @@ describe("sessionSettings", () => {
     expect(sessionSettings(SECRET, true).secret).toBe(SECRET);
   });
 });
+
+function thrownMessage(action: () => unknown): string {
+  try {
+    action();
+  } catch (error) {
+    return (error as Error).message;
+  }
+  return "";
+}

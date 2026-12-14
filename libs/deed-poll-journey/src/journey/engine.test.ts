@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { getJourney, setReturnTo } from "./answer-store.js";
 import { getPageData, getPreviousPage, submitPage } from "./engine.js";
 import { type PageDefinition, withDerivedFields } from "./page-definition.js";
+import { pageForId } from "./page-registry.js";
 import { AJCONSENT_DECLARATION, ajconsent } from "./pages/ajconsent.js";
 
 const fakeSession = (): Session => ({}) as unknown as Session;
@@ -122,6 +123,24 @@ describe("submitPage", () => {
     expect(getJourney(session).answers).toEqual({ ajnewname_text_1: "Ada", ajnewname_text_3: "Lovelace" });
   });
 
+  it("should never store a posted value for an upload field when a crafted POST supplies one", () => {
+    const session = fakeSession();
+    const state = getJourney(session);
+    state.uploads = { evidence_multiupload_1: [{ id: "1", name: "letter.pdf", mimeType: "application/pdf", size: 10 }] };
+    const uploadPage = withDerivedFields({
+      id: "evidence",
+      path: "/evidence",
+      backLink: "/ajyourself",
+      next: () => "/ajnewname",
+      fields: [{ name: "evidence_multiupload_1", type: "multiupload", required: true }]
+    } satisfies PageDefinition);
+
+    const result = submitPage(uploadPage, session, { answers: { evidence_multiupload_1: "not a file" } });
+
+    expect(result).toEqual({ valid: true, next: "/ajnewname" });
+    expect(state.answers).toEqual({});
+  });
+
   it("should delete an optional answer the applicant has withdrawn", () => {
     const session = fakeSession();
     submitPage(newNamePage, session, { answers: { ajnewname_text_1: "Ada", ajnewname_text_2: "Byron", ajnewname_text_3: "Lovelace" } });
@@ -158,6 +177,38 @@ describe("getPreviousPage", () => {
     getPageData(journeyTypePage, session);
 
     expect(getPreviousPage(journeyTypePage, session)).toBe("https://www.gov.uk/change-name-deed-poll");
+  });
+
+  describe("after the applicant changes branch at /ajyourself", () => {
+    const LEGAL_REPRESENTATIVE = "No, I am a legal representative changing a client's name";
+    const ON_BEHALF = "No, I am completing this form on behalf of someone else, who is unable to complete the form";
+    const OWN_NAME = "Yes, I am changing my own name";
+
+    const journeyAt = (answer: string, visited: string[]): Session => {
+      const session = fakeSession();
+      const state = getJourney(session);
+      state.answers = { journeytype_radios_1: "Adult", ajyourself_radios_1: answer };
+      state.visited = visited;
+      return session;
+    };
+
+    it("should send /legalrepresentative back to the consent letter when legal rep became on behalf", () => {
+      const session = journeyAt(ON_BEHALF, ["/journeytype", "/ajyourself", "/legalrepresentative", "/ajnewname", "/consentlettertolodgeonbehalfofanadult"]);
+
+      expect(getPreviousPage(pageForId("legalrepresentative"), session)).toBe("/consentlettertolodgeonbehalfofanadult");
+    });
+
+    it("should send /ajnewname back to /legalrepresentative when own name became legal rep", () => {
+      const session = journeyAt(LEGAL_REPRESENTATIVE, ["/journeytype", "/ajyourself", "/ajnewname", "/legalrepresentative"]);
+
+      expect(getPreviousPage(pageForId("ajnewname"), session)).toBe("/legalrepresentative");
+    });
+
+    it("should send /ajnewname back to /ajyourself when legal rep became own name", () => {
+      const session = journeyAt(OWN_NAME, ["/journeytype", "/ajyourself", "/legalrepresentative", "/ajnewname"]);
+
+      expect(getPreviousPage(pageForId("ajnewname"), session)).toBe("/ajyourself");
+    });
   });
 
   it("should point back at the summary while the applicant is following a change link", () => {

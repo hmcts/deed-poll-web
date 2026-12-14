@@ -25,7 +25,7 @@ describe("britishcitizen page", () => {
     expect(view.fields[0].hint).toContain("your application can still continue");
   });
 
-  // Nothing stores an uploaded file yet (docs/plans/20261213-upload-evidence-gate.md), so the hint must not promise a check.
+  // Nothing stores an uploaded file yet (docs/plans/completed/20261213-upload-evidence-gate.md), so the hint must not promise a check.
   it("should not promise that anyone will check uploaded evidence, in English or Welsh", async () => {
     const english = context();
     const welsh = context({ locale: "cy" });

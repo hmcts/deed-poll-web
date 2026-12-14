@@ -20,7 +20,7 @@ export const MAX_UPLOAD_BYTES = 7_340_032;
 export const MAX_UPLOAD_FILES = 10;
 
 /**
- * The captured `accept` allowlist, verbatim.
+ * The captured `accept` allowlist, plus `text/rtf` (below).
  *
  * Wider than the visible page copy admits: spreadsheets, ODF and plain text are all accepted while
  * the page advertises only PDF, JPG/PNG and Word. That gap is a copy defect rather than a rule to
@@ -37,6 +37,9 @@ export const ALLOWED_UPLOAD_MIME_TYPES: readonly string[] = [
   "application/vnd.oasis.opendocument.text",
   "application/vnd.oasis.opendocument.spreadsheet",
   "application/rtf",
+  // The same format under its other registered name. The spec lists it for the consent letter page
+  // (`journey-map.md` §4.4); one shared list rather than a per-field one, since it adds no new format.
+  "text/rtf",
   "application/csv",
   "text/csv",
   "text/plain"
@@ -90,7 +93,7 @@ export function addUpload(state: JourneyState, field: string, file: HeldFile): v
  *
  * Only a `documentId` the api returned counts. An empty one is not evidence of storage, and nothing
  * else may stand in for it: the gate in `submissionBlocker` has no switch, by design
- * (`docs/plans/20261213-upload-evidence-gate.md` decision 2).
+ * (`docs/plans/completed/20261213-upload-evidence-gate.md` decision 2).
  */
 export function isStored(file: HeldFile): boolean {
   return (file.documentId ?? "") !== "";

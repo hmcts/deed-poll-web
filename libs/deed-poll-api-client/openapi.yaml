@@ -225,7 +225,8 @@ paths:
         Takes no body. 201 with `nextUrl` when a payment was created. 200 when the draft's payment is still in
         progress (with its `nextUrl` while it can still be paid) or already paid (`state` success, no `nextUrl`),
         creating nothing. Only a payment GOV.UK Pay reports failed, cancelled or expired is replaced. GOV.UK Pay
-        returns the citizen to deed-poll-web's return page for the draft, a URL the api configures.
+        returns the citizen to deed-poll-web's return page for the draft, a URL the api configures. 400: the
+        draft would not become a case if submitted, so no payment is taken; the errors name journey fields only.
       security: *citizenSecurity
       parameters:
         - $ref: "#/components/parameters/ApplicationId"
@@ -242,6 +243,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaymentResponse"
+        "400":
+          description: The draft is incomplete or invalid, so no payment was started; the errors name journey fields only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationProblem"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":

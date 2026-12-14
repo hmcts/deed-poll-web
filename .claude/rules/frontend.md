@@ -111,6 +111,12 @@ data plus copy:
    page needs a heading of its own (`page_heading`) or content after the fields (`after_fields`).
 5. **Co-located test** `<id>.test.ts`.
 
+A page with a `multiupload` field passes `uploadPage(FIELD)` from `src/journey/upload-page.ts` as
+`createJourneyPage`'s third argument, and its template includes `upload-file-list.njk` and
+`upload-button.njk`. Do not write a per-page upload POST or copy the file list: the upload pages share one
+handler and one markup so they cannot drift. A page needing template copy beyond its fields passes
+`{ view: ({ copy }) => ({ … }) }` instead, as `legalrepresentative.ts` does.
+
 Shared helpers must live **outside** `pages/` — `simple-router` mounts every `.ts` under `pages/` as a
 URL. `src/journey/` is where they go.
 

@@ -1,6 +1,6 @@
 /**
  * `/application-not-sent` — the return route refused to submit, because the journey holds uploaded evidence the api
- * has not stored, or the session has no record of its files at all (`docs/plans/20261213-upload-evidence-gate.md`,
+ * has not stored, or the session has no record of its files at all (`docs/plans/completed/20261213-upload-evidence-gate.md`,
  * decision 3).
  *
  * Check your answers stops this before payment, so only a payment started before the gate, a return after signing

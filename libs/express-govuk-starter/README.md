@@ -121,7 +121,9 @@ Options:
 
 ### `errorHandler()` / `notFoundHandler()`
 
-Express error and 404 handlers that render GOV.UK-styled error pages.
+Express error and 404 handlers that render GOV.UK-styled error pages. `errorHandler()` keeps an error's own integer
+`status`/`statusCode` when it is 400 to 499 (a body-parser 400 or 413, for example) and uses 500 otherwise. Once
+headers have been sent it passes to `next(err)` and renders nothing. Production shows no message or stack.
 
 ### `localeMiddleware()` / `translationMiddleware(translations)`
 

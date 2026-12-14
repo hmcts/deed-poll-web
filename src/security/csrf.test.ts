@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import type { Session } from "express-session";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CSRF_FIELD, csrfProtection } from "./csrf.js";
 
 describe("csrfProtection", () => {
@@ -132,6 +132,39 @@ function tokenFor(session: Session): string {
   csrfProtection()(req, res, next);
   return res.locals.csrfToken as string;
 }
+
+describe("csrf-refused events", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["missing-token", {}],
+    ["wrong-token", { [CSRF_FIELD]: "forged-token-1" }]
+  ])("should log one %s refusal, carrying neither token nor anything identifying", (reason, body) => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const session = { id: "sess-1" } as unknown as Session;
+    const issued = tokenFor(session);
+    const { req, res, next } = request("POST", { session, body });
+    Object.assign(req, { ip: "203.0.113.9", sessionID: "sess-1" });
+
+    csrfProtection()(req, res, next);
+
+    expect(info.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([{ securityEvent: "csrf-refused", reason, route: "unrouted" }]);
+    const logged = JSON.stringify(info.mock.calls);
+    for (const value of [issued, "forged-token-1", "sess-1", "203.0.113.9"]) expect(logged).not.toContain(value);
+  });
+
+  it("should log nothing for a POST carrying this session's token", () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const session = {} as Session;
+    const { req, res, next } = request("POST", { session, body: { [CSRF_FIELD]: tokenFor(session) } });
+
+    csrfProtection()(req, res, next);
+
+    expect(info).not.toHaveBeenCalled();
+  });
+});
 
 function request(
   method: string,

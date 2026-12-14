@@ -9,7 +9,7 @@
  * No template: it always redirects or hands over to `respondToDraftFailure`.
  */
 import { getDraft } from "@hmcts/deed-poll-api-client";
-import { clearJourney, findJourney, getJourney, nextUnansweredPath } from "@hmcts/deed-poll-journey";
+import { clearJourney, findJourney, getJourney, nextUnansweredPath, setApplicationId } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { apiConfig } from "../../../api/deed-poll-api.js";
 import { signedInCitizen } from "../../../auth/citizen-session.js";
@@ -36,7 +36,7 @@ export const POST: RequestHandler = async (req, res) => {
   // Another draft's journey holds that draft's uploaded files and payment hand-over, which must not follow the citizen
   // into this one. The draft already open keeps its journey.
   if (findJourney(req.session)?.applicationId !== draft.data.id) clearJourney(req.session);
-  getJourney(req.session).applicationId = draft.data.id;
+  setApplicationId(getJourney(req.session), draft.data.id);
 
   if (!(await saveSession(req))) {
     console.error("Could not save the session while opening a draft from the dashboard");

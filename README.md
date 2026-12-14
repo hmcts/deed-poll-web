@@ -15,7 +15,7 @@ session holds only the sign-in and the open draft's id. Persistence, fee resolut
 `deed-poll-api`, which takes the payment through GOV.UK Pay before this app submits the application, whose citizen operations are restated here in [`libs/deed-poll-api-client/openapi.yaml`](libs/deed-poll-api-client/openapi.yaml) and an
 in-memory mock stands in for it locally and in tests. Uploaded evidence is not stored yet, so until it is every
 journey stops at check your answers: no payment is started and nothing is submitted
-([`docs/plans/20261213-upload-evidence-gate.md`](docs/plans/20261213-upload-evidence-gate.md)).
+([`docs/plans/completed/20261213-upload-evidence-gate.md`](docs/plans/completed/20261213-upload-evidence-gate.md)).
 
 | Where to look | For |
 |---|---|
@@ -87,7 +87,8 @@ deed-poll-web/
 │   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
 │   ├── payment/                # Payment start, hand-over, return, status and destination
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
-│   ├── security/               # CSRF, session, rate limit, multipart parsing
+│   ├── analytics/              # whether GTM is on (enabled and a container id), which the CSP follows
+│   ├── security/               # CSRF, session, rate limit, multipart parsing, Redis client options, security events
 │   ├── submission/             # Submit the paid application, double-submit latch
 │   ├── dashboard/              # "Your applications": its paths, the keep-draft field, session save
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite
@@ -363,9 +364,8 @@ workspace by the library) and a Sonar stage configured by `sonar-project.propert
 [`docs/PIPELINES.md`](docs/PIPELINES.md) for what each stage runs and which gaps remain — Sonar in
 particular does not yet get a coverage report it can read.
 
-`.github/osv-scanner.toml` is still there as a suppression list, but nothing invokes it now that
-`.github/workflows/` is gone — and neither does anything call `.github/scripts/setup-sonarcloud-project.sh`,
-whose caller was one of those workflows. The Claude AI security scan went with them too.
+Nothing calls `.github/scripts/setup-sonarcloud-project.sh` now that `.github/workflows/` is gone, since its
+caller was one of those workflows. The Claude AI security scan went with them too.
 
 In the application itself, the checks that matter most are server-side. `yarn test:conformance:integrity`
 is the suite that asks whether a crafted request can get past a required field, an upload limit or a

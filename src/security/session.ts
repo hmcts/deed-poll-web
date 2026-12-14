@@ -33,6 +33,9 @@ export const ABSOLUTE_TIMEOUT_HOURS = 8;
  */
 const PUBLISHED_SECRETS = new Set(["session-secret", "default-secret-change-in-production"]);
 
+/** A shorter key can be guessed offline from one signed cookie (OWASP A04, plan 20261213 decision 4). */
+const MIN_SECRET_LENGTH = 32;
+
 /**
  * Session options for `expressSessionRedis`.
  *
@@ -85,7 +88,7 @@ export function sessionCookieName(isProduction = process.env.NODE_ENV === "produ
 }
 
 /**
- * Refuse to start a deployed service whose session secret is one of the placeholders in this repo.
+ * Refuse to start a deployed service whose session secret is one of the placeholders in this repo, or too short.
  *
  * A thrown error at boot is a failed deployment, which is noisy and recoverable. The alternative is a
  * service that runs perfectly while every session cookie it issues can be forged.
@@ -95,5 +98,9 @@ function assertUsableSecret(secret: string, isProduction: boolean): void {
 
   if (!secret || PUBLISHED_SECRETS.has(secret)) {
     throw new Error("SESSION_SECRET is not set: the session cookie would be signed with a secret published in this repository");
+  }
+
+  if (secret.length < MIN_SECRET_LENGTH) {
+    throw new Error(`SESSION_SECRET is too short: it must be at least ${MIN_SECRET_LENGTH} characters`);
   }
 }

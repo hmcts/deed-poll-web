@@ -8,6 +8,7 @@ import type { Express } from "express";
 import express from "express";
 import session from "express-session";
 import { createClient } from "redis";
+import { isGoogleTagManagerOn } from "./analytics/google-tag-manager.js";
 import { GuardedSessionStore } from "./auth/guarded-session-store.js";
 import { readIdamSettings } from "./auth/idam-settings.js";
 import { requireCitizen } from "./auth/require-citizen.js";
@@ -21,6 +22,7 @@ import { csrfProtection } from "./security/csrf.js";
 import { noStore } from "./security/no-store.js";
 import { parseMultipart } from "./security/parse-multipart.js";
 import { rateLimitPageViews, rateLimitPosts } from "./security/rate-limit.js";
+import { redisClientOptions } from "./security/redis-client.js";
 import { sessionSettings } from "./security/session.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -59,7 +61,14 @@ export async function createApp(): Promise<Express> {
   // the same strict CSP a deployed environment does, in a real browser.
   // IDAM's origin as well as the payment provider's: signing out, and a timed-out form, end with a redirect to IDAM's
   // end-session address, and `form-action` governs where a form's redirects may go.
-  app.use(configureHelmet({ formActionSources: [...paymentRedirectOrigins(), new URL(readIdamSettings().issuerUrl).origin], isDevelopment: isDev }));
+  // Google's origins only when a container actually loads; see `analytics/google-tag-manager.ts`.
+  app.use(
+    configureHelmet({
+      enableGoogleTagManager: isGoogleTagManagerOn(config.get("gtm")),
+      formActionSources: [...paymentRedirectOrigins(), new URL(readIdamSettings().issuerUrl).origin],
+      isDevelopment: isDev
+    })
+  );
   // The guarded store (deed-poll-admin's E01 fix), so a request still in flight cannot write a session back after it
   // was signed out or timed out. Its own key prefix: the records are hashes, not `connect-redis`'s strings, and a
   // pod of either version reading the other's would fail rather than start a fresh session.
@@ -149,7 +158,7 @@ export async function createApp(): Promise<Express> {
 }
 
 const getRedisClient = async (config: any) => {
-  const redisClient = createClient({ url: config.get("redis.url") });
+  const redisClient = createClient(redisClientOptions(config.get("redis.url")));
   redisClient.on("error", (err) => console.error("Redis Client Error", err));
 
   await redisClient.connect();

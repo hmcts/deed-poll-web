@@ -273,7 +273,7 @@ Symptom-to-cause, specific to this service:
 
 | Symptom | Cause to check first |
 |---|---|
-| `CrashLoopBackOff` at boot | `SESSION_SECRET`. `src/security/session.ts` throws in production on the placeholder published in this repo |
+| `CrashLoopBackOff` at boot | `SESSION_SECRET`. `src/security/session.ts` throws in production on the placeholder published in this repo, or a secret shorter than 32 characters |
 | Readiness never passes | Redis — the only thing the readiness check touches |
 | Every secret has its Key Vault name, not its alias | The chart `values.yaml` is missing from the image. Check `.dockerignore` still permits `charts/` |
 | Probe returns 200 but the service is broken | `healthcheck-middleware` calls `res.json(result).status(...)`, so a DOWN check still answers 200. **Read the body** |
