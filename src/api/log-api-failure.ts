@@ -30,6 +30,12 @@ const MAX_FIELDS = 25;
 
 const ID_SEGMENT = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])/gi;
 
+/**
+ * The segment after `applications/` or `documents/`, whatever it looks like: `openapi.yaml` types both ids as a plain
+ * string, required only to be unguessable, so a UUID's shape alone would let any other format into the log.
+ */
+const NAMED_ID_SEGMENT = /\/(applications|documents)\/[^/\s?#]+/g;
+
 export function logApiFailure({ method, path, error }: ApiFailure): void {
   if (EXPECTED.has(error.kind)) return;
 
@@ -51,7 +57,7 @@ function refusedFields(fieldErrors: ApiFailure["error"]["fieldErrors"]): string 
   return `: fields ${shown.join(", ")}${more}`;
 }
 
-/** A draft's id in a URL is an unguessable key to the citizen's answers, so it is not put in a log either. */
+/** A draft's or a file's id in a URL is an unguessable key to the citizen's data, so it is not put in a log either. */
 function withoutIds(text: string): string {
-  return text.replace(ID_SEGMENT, "/{id}");
+  return text.replace(NAMED_ID_SEGMENT, "/$1/{id}").replace(ID_SEGMENT, "/{id}");
 }
