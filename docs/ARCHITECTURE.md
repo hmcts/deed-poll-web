@@ -140,7 +140,8 @@ sent with the S2S token and the citizen's own bearer. Authenticating this app **
 Answers live in the citizen's draft at `deed-poll-api` (`src/journey/draft-session.ts`): the first valid page creates it,
 each later page merges into it with the revision it read, and a draft is kept for the period a Delivery Manager sets (30
 days to start). Failures are shown as copy (`src/journey/draft-failure.ts`); only a 401 ends the session. Start again
-deletes the draft. The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
+deletes the draft and, for a signed-in citizen, moves them to a new session id carrying only the sign-in, so a delayed
+write cannot put the abandoned draft back (plan [`plans/20261213-start-again-stale-session.md`](plans/20261213-start-again-stale-session.md)). The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
 `SESSION_SECRET`, ending after 24 idle minutes, 8 hours or the access token's expiry (see "Security posture" below). Consequences worth stating:
 
 - **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks.
@@ -225,7 +226,9 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   `src/auth/`); every journey and payment page is behind an allowlist gate (`src/auth/require-citizen.ts`).
   The session ends after 24 idle minutes, 8 hours or the token's expiry, decided from its own timestamps
   (`src/auth/session-lifetime.ts`), and ending it here ends it at IDAM (ADR-0012). The store is
-  deed-poll-admin's guarded one, so a request in flight cannot write a session back after it ended. The
+  deed-poll-admin's guarded one, so a request in flight cannot write a session back after it ended. The one
+  exception to ending at IDAM, a citizen returning late from GOV.UK Pay, applies only to the draft that was handed
+  over: every change of the draft id goes through `setApplicationId`, which drops the hand-over marker. The
   deployed cookie is `__Host-connect.sid`. Drafts are owned by the IDAM `uid`, which the api takes from the
   bearer and this repo never sends. Application ids from the API must
   be unguessable — the contract says so — because `GET /citizen/applications/{id}` returns personal data.

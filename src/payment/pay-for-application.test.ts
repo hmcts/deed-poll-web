@@ -74,6 +74,16 @@ describe("payForJourney", () => {
     expect(startPayment).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
   });
 
+  it("should drop a hand-over marker left with no draft when it creates one, even if the payment then cannot start", async () => {
+    vi.mocked(startPayment).mockResolvedValue({ ok: false, error: { kind: "unavailable", status: 503, message: "down" } });
+    const session = sessionWith({ ...completeJourney(), paymentHandedOver: { applicationId: "app-1", at: 1 } });
+
+    await payForJourney(session, CONFIG, { error: vi.fn() });
+
+    expect(getJourney(session).applicationId).toBe("app-1");
+    expect(getJourney(session).paymentHandedOver).toBeUndefined();
+  });
+
   it("should never submit: the return route submits once the payment has succeeded", async () => {
     const session = sessionWith({ ...completeJourney(), applicationId: "app-1" });
 

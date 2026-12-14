@@ -31,6 +31,17 @@ describe("resumeSavedApplication", () => {
     expect(session.save).toHaveBeenCalled();
   });
 
+  it("should not let a payment hand-over marker for another draft survive the resume", async () => {
+    vi.mocked(listDrafts).mockResolvedValue({ ok: true, data: [{ id: "new", updatedAt: "2026-12-04T09:00:00Z", expiresAt: "2027-01-03T00:00:00Z" }] });
+    vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft("new", {}, []) });
+    const { req, session } = request();
+    session.deedPollJourney = { answers: {}, visited: [], paymentHandedOver: { applicationId: "old", at: 1 } };
+
+    await resumeSavedApplication(req, "token", CONFIG);
+
+    expect(session.deedPollJourney).not.toHaveProperty("paymentHandedOver");
+  });
+
   it("should keep none of the answers on the session", async () => {
     vi.mocked(listDrafts).mockResolvedValue({ ok: true, data: [{ id: "d", updatedAt: "2026-12-04T09:00:00Z", expiresAt: "2027-01-03T00:00:00Z" }] });
     vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft("d", { journeytype_radios_1: "Adult" }, ["/journeytype"]) });

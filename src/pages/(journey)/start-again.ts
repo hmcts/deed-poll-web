@@ -8,9 +8,16 @@
  * shared or library machine was unusable for the next person. It is also what the 403 page's "Start again"
  * has always claimed to offer.
  *
- * A POST, not a link. It destroys the session, and a GET that changes what the service holds can be fired
+ * A POST, not a link. It discards the session, and a GET that changes what the service holds can be fired
  * by an `<img src>` on any other site — which would discard a stranger's part-finished application. The
  * CSRF token makes it the applicant's own decision.
+ *
+ * Neither branch keeps the old session record. A visitor who is not signed in has it destroyed. A signed-in
+ * citizen stays signed in, but on a new session id carrying only the sign-in: clearing the journey on the
+ * same record let a slower request write the abandoned draft id and its payment hand-over marker back,
+ * which reopened the slow-payer exception to the idle timeout (OWASP finding D2, plan
+ * `docs/plans/20261213-start-again-stale-session.md`). A delayed write to the old id is refused by the store,
+ * and the old cookie then reads as signed out.
  *
  * No template: it always redirects.
  */
@@ -18,13 +25,12 @@ import { deleteDraft } from "@hmcts/deed-poll-api-client";
 import { clearJourney, getJourney, isSubmitted, JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { apiConfig } from "../../api/deed-poll-api.js";
-import { signedInCitizen } from "../../auth/citizen-session.js";
-import { clearEligibility } from "../../eligibility/eligibility.js";
+import { signedInCitizen, startAfresh } from "../../auth/citizen-session.js";
 import { respondToDraftFailure } from "../../journey/draft-failure.js";
 
 export const POST: RequestHandler = async (req, res) => {
-  // A signed-in citizen starting another application stays signed in: only the journey is cleared. Leaving a shared
-  // machine is what "Sign out" is for now (plan `docs/plans/20261201-citizen-sign-in.md`).
+  // A signed-in citizen starting another application stays signed in, on a new session id that carries only the sign-in
+  // (`startAfresh`). Leaving a shared machine is what "Sign out" is for (plan `docs/plans/20261201-citizen-sign-in.md`).
   const citizen = signedInCitizen(req.session);
   if (citizen) {
     // The open draft goes first, so abandoning an application does not leave it saved for the retention period. A
@@ -38,14 +44,7 @@ export const POST: RequestHandler = async (req, res) => {
         return respondToDraftFailure(deleted.error.kind === "unauthorized" ? "session-over" : "unavailable", req, res);
       }
     }
-    clearJourney(req.session);
-    clearEligibility(req.session);
-    await new Promise<void>((resolve) => {
-      req.session.save((error) => {
-        if (error) console.error("Could not save the session on starting again");
-        resolve();
-      });
-    });
+    await startAfresh(req);
     return res.redirect(303, JOURNEY_START_PATH);
   }
 

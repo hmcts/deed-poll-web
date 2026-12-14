@@ -8,7 +8,7 @@
  * keeps only the draft's id and the parts of the journey that are not the application's content.
  */
 import { type ApiConfig, type ApiError, createDraft, type Draft, getDraft, saveDraft } from "@hmcts/deed-poll-api-client";
-import { fieldNames, findJourney, getJourney, isSubmitted, type JourneyState, type PageDefinition } from "@hmcts/deed-poll-journey";
+import { fieldNames, findJourney, getJourney, isSubmitted, type JourneyState, type PageDefinition, setApplicationId } from "@hmcts/deed-poll-journey";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
@@ -78,7 +78,7 @@ export async function saveDraftPage(req: Request, page: PageDefinition, config: 
       : await createDraft({ answers: state.answers, progress: state.visited, citizenship: state.citizenship ?? null }, accessToken, config);
   if (!result.ok) return failed(result.error, state);
 
-  state.applicationId = result.data.id;
+  setApplicationId(state, result.data.id);
   OPEN_REVISIONS.set(req, result.data.revision);
   noteExpiry(req, result.data.expiresAt);
   return OK;
@@ -148,7 +148,7 @@ function failureOf(error: ApiError, state: JourneyState): DraftFailure {
       return "session-over";
     case "not-found":
       // Expired or deleted: the id names nothing, so it is forgotten and the citizen can start again.
-      delete state.applicationId;
+      setApplicationId(state, undefined);
       return "gone";
     case "conflict":
       if (error.code === "STALE_REVISION") return "stale";

@@ -8,7 +8,7 @@
  * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call.
  */
 import { type ApiConfig, type ApiResult, type SubmittedApplication, submitApplication } from "@hmcts/deed-poll-api-client";
-import { ensureJourneyId, getJourney, hasUnstoredUpload } from "@hmcts/deed-poll-journey";
+import { ensureJourneyId, getJourney, hasUnstoredUpload, setApplicationId } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
@@ -45,7 +45,7 @@ export async function submitPaidApplication(session: Session, config: ApiConfig 
     if (!record) return { status: "payment", outcome: "checking" };
 
     // Write the winner's result into this request's own copy of the session — see `awaitSubmission`.
-    state.applicationId = record.applicationId;
+    setApplicationId(state, record.applicationId);
     state.reference = record.reference;
     return { status: "submitted", reference: record.reference };
   }
