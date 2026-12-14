@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyJourney, type JourneyState } from "./answer-store.js";
 import {
   answerGroups,
@@ -58,6 +58,8 @@ const ON_BEHALF = "No, I am completing this form on behalf of someone else, who 
 const YOUR_DETAILS = ["legalrepresentative_text_1", "legalrepresentative_email_1", "legalrepresentative_address_1"];
 // Stored, as only the future upload will make a file: the rest of the summary is not about the gate.
 const STORED_FILE = { id: "1", name: "birth-certificate.pdf", mimeType: "application/pdf", size: 2048, documentId: "doc-1" };
+const MINOR_CONSENT_FIELD = "minorsconsentletter_multiupload_1";
+const MINOR_CONSENT_FILE = { id: "3", name: "minor-consent.pdf", mimeType: "application/pdf", size: 1024, documentId: "doc-3" };
 const CONSENT_FILE = { id: "2", name: "consent.pdf", mimeType: "application/pdf", size: 1024, documentId: "doc-2" };
 
 describe("journeyStatus", () => {
@@ -145,6 +147,49 @@ describe("the married-minor exit", () => {
 
     expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/apply-as-an-adult" });
     expect(submissionBlocker(state)).toEqual({ kind: "incomplete", page: "/apply-as-an-adult" });
+  });
+});
+
+describe("the minor's consent letter", () => {
+  // The declaration page is not registered yet (Task 6), so a minor route still ends incomplete there and
+  // `submissionBlocker` answers "incomplete". The gate's own walk, `unstoredEvidencePage`, is what decides here.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("should put /minorsconsentletter on a 16-year-old's route and send its files", () => {
+    const state = minorJourney("2010");
+
+    expect(routePages(state)).toContain("/minorsconsentletter");
+    expect(onRouteUploads(state)[MINOR_CONSENT_FIELD]).toEqual([MINOR_CONSENT_FILE]);
+  });
+
+  it("should name /minorsconsentletter as unstored evidence when a 16-year-old's consent letter is not stored", () => {
+    const state = minorJourney("2010");
+    state.uploads = { ...state.uploads, [MINOR_CONSENT_FIELD]: [{ ...MINOR_CONSENT_FILE, documentId: undefined }] };
+
+    expect(unstoredEvidencePage(state)).toBe("/minorsconsentletter");
+  });
+
+  it("should neither block on nor send a consent letter left over when the date makes the minor 15", () => {
+    const state = minorJourney("2011");
+    state.uploads = { ...state.uploads, [MINOR_CONSENT_FIELD]: [{ ...MINOR_CONSENT_FILE, documentId: undefined }] };
+
+    expect(routePages(state)).not.toContain("/minorsconsentletter");
+    expect(unstoredEvidencePage(state)).toBeNull();
+    expect(onRouteUploads(state)[MINOR_CONSENT_FIELD]).toBeUndefined();
+  });
+
+  it("should report a 17-year-old with no consent letter held incomplete at the consent letter page", () => {
+    const state = minorJourney("2009");
+    delete state.uploads?.[MINOR_CONSENT_FIELD];
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/minorsconsentletter" });
   });
 });
 
@@ -524,5 +569,21 @@ function marriedMinorJourney(): JourneyState {
     visited: [],
     uploads: {},
     citizenship: { section: "Section 6 (1)", provenance: "derived" }
+  };
+}
+
+/** A minor born on 1 June of `year`, with answers up to the citizenship section and a stored consent letter. */
+function minorJourney(year: string): JourneyState {
+  const state = marriedMinorJourney();
+  return {
+    ...state,
+    answers: {
+      ...state.answers,
+      minorsmaritalstatus_radios_1: "No",
+      minorsdateofbirthandstatus_date_1: { day: "1", month: "6", year },
+      ajnationality_radios_1: "British citizen",
+      naturalisation_radios_1: "Yes"
+    },
+    uploads: { [MINOR_CONSENT_FIELD]: [MINOR_CONSENT_FILE] }
   };
 }

@@ -703,6 +703,7 @@ describe("the citizen operations", () => {
 describe("the citizen document operations", () => {
   const SUPPORTING = "ajuploadsupporting_multiupload_1";
   const CONSENT = "consentlettertolodgeonbehalfofanadult_multiupload_1";
+  const MINOR_CONSENT = "minorsconsentletter_multiupload_1";
 
   function upload(id: string, options: UploadOptions = {}): Promise<Response> {
     const form = new FormData();
@@ -777,6 +778,16 @@ describe("the citizen document operations", () => {
     expect((await list(id, AS_GRACE)).status).toBe(404);
     expect((await remove(id, documentId, AS_GRACE)).status).toBe(404);
     expect(await (await list(id)).json()).toHaveLength(1);
+  });
+
+  it("should store and list a file under the minor's consent letter field", async () => {
+    const id = await draftId();
+
+    const stored = await upload(id, { field: MINOR_CONSENT, name: "minor-consent.pdf" });
+    const listed = await (await list(id)).json();
+
+    expect(stored.status).toBe(201);
+    expect(listed).toEqual([expect.objectContaining({ field: MINOR_CONSENT, name: "minor-consent.pdf" })]);
   });
 
   it("should refuse a submitted application's documents with 404", async () => {

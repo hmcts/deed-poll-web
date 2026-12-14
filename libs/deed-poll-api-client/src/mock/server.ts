@@ -65,7 +65,11 @@ const NEW_NAME_FIELDS = ["ajnewname_text_1", "ajnewname_text_2", "ajnewname_text
 const KINDS: Record<string, "adult" | "minor"> = { Adult: "adult", Minor: "minor" };
 
 /** The api's file rules (phase 5a): its five types, 7 MB a file, and the per-question, per-draft and per-citizen limits. */
-const DOCUMENT_FIELDS: readonly string[] = ["ajuploadsupporting_multiupload_1", "consentlettertolodgeonbehalfofanadult_multiupload_1"];
+const DOCUMENT_FIELDS: readonly string[] = [
+  "ajuploadsupporting_multiupload_1",
+  "consentlettertolodgeonbehalfofanadult_multiupload_1",
+  "minorsconsentletter_multiupload_1"
+];
 const DOCUMENT_MIME_TYPES: readonly string[] = [
   "application/pdf",
   "image/jpeg",

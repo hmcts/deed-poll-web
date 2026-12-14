@@ -37,6 +37,8 @@ import { contacttelephonenumber } from "./pages/contacttelephonenumber.js";
 import { dateofbirth } from "./pages/dateofbirth.js";
 import { journeytype } from "./pages/journeytype.js";
 import { legalrepresentative } from "./pages/legalrepresentative.js";
+import { minorsconsentletter } from "./pages/minorsconsentletter.js";
+import { minorsdateofbirthandstatus } from "./pages/minorsdateofbirthandstatus.js";
 import { minorsmaritalstatus } from "./pages/minorsmaritalstatus.js";
 import { minorsnewname } from "./pages/minorsnewname.js";
 import { minorsoldname } from "./pages/minorsoldname.js";
@@ -60,6 +62,8 @@ const DEFINITIONS: readonly PageDefinition[] = [
   minorsnewname,
   minorsoldname,
   minorsmaritalstatus,
+  minorsdateofbirthandstatus,
+  minorsconsentletter,
   ajnationality,
   naturalisation,
   placeofbirth,

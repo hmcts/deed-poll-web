@@ -390,24 +390,24 @@ legend, hint, errorMessage and the Yes option's hint (Yes/No carry "Oes"/"Nac oe
 2258 → 2283.
 
 ### Task 4: Date of birth and the minor's consent letter
-- [ ] `pages/minorsdateofbirthandstatus.ts`: one field (decision 2); `backLink: "/minorsmaritalstatus"`; `next`:
+- [x] `pages/minorsdateofbirthandstatus.ts`: one field (decision 2); `backLink: "/minorsmaritalstatus"`; `next`:
   `isSixteenOrSeventeen(answers, londonToday())` → `/minorsconsentletter`, else `/ajnationality`. Register after
   `minorsmaritalstatus`. Route copy: title and legend "Minor's date of birth" (the legend is the h1, so title and h1
   agree: D2), hint "For example, 27 3 2015", `errorMessage` "Enter the minor's date of birth", per-problem `errors.date`
   ("Minor's date of birth must include a real day", …, `future`: "…must be in the past", `tooOld`: "The minor must be 17
   or under. If they are 18 or over, go back and choose Adult"), date part labels with their Welsh from `dateofbirth.ts`.
   The template is `{% extends "journey-question.njk" %}`.
-- [ ] `pages/minorsconsentletter.ts`: decision 10; `backLink: "/minorsdateofbirthandstatus"`, `next: () =>
+- [x] `pages/minorsconsentletter.ts`: decision 10; `backLink: "/minorsdateofbirthandstatus"`, `next: () =>
   "/ajnationality"`. Register after `minorsdateofbirthandstatus`. Route file with `uploadPage(FIELD)`; template modelled
   on `consentlettertolodgeonbehalfofanadult.njk`. Body copy: the four §5.1 paragraphs (the captured double spaces made
   single), the "clear images" line, and naming "Include 'Minor consent letter' in the name of the documents."
-- [ ] `ajnationality.ts` comment and `backLink` note: reached from `/minorsdateofbirthandstatus` or
+- [x] `ajnationality.ts` comment and `backLink` note: reached from `/minorsdateofbirthandstatus` or
   `/minorsconsentletter` on the minor route; the route walk resolves it.
-- [ ] Contract and mock: `openapi.yaml`'s upload `field` enum gains `minorsconsentletter_multiupload_1` (matching the
+- [x] Contract and mock: `openapi.yaml`'s upload `field` enum gains `minorsconsentletter_multiupload_1` (matching the
   api plan's published spec; if that plan pins a contract JSON, pin it here as
   `docs/plans/20261214-citizen-minor-api-contract.json` as 5b did); `contract.test.ts`'s enum expectation;
   `src/mock/server.ts` `DOCUMENT_FIELDS`; a `server.test.ts` case that the mock stores a file under the new field.
-- [ ] Tests: the date page refuses empty, impossible, future and 18th-birthday-today dates and continues to
+- [x] Tests: the date page refuses empty, impossible, future and 18th-birthday-today dates and continues to
   `/minorsconsentletter` for a 16- and a 17-year-old and to `/ajnationality` for a 15-year-old (fixed clock);
   `/minorsconsentletter` attaches through the mocked adapter with the new field name, removes, refuses Continue with
   nothing held, continues to `/ajnationality` with a stored file, and its Back link; the lib's `check-answers.test.ts`:
@@ -415,6 +415,21 @@ legend, hint, errorMessage and the Yes option's hint (Yes/No carry "Oes"/"Nac oe
   `unstored-evidence` naming it (with stored supporting documents), while a 15-year-old holding a consent letter left
   over from an earlier date of birth is not blocked by it and `onRouteUploads` omits it. Templates in
   `journey-templates.test.ts`.
+
+Done as: as planned, with these choices. The api plan pins no contract JSON (its Task 5 only widens the published
+enum), so none is pinned here; `openapi.yaml`'s enum gains the third name and nothing else. `/minorsconsentletter`'s
+route copy is `/consentlettertolodgeonbehalfofanadult`'s with a `witness` body key for the second §5.1 paragraph (the
+template renders it after the intro). The lib's gate test cannot yet go through `submissionBlocker`: the minor route
+stops, incomplete, at `/onbehalfofminordeclaration` until Task 6 registers it, so the 16-year-old and leftover-letter
+cases assert `unstoredEvidencePage` and `onRouteUploads` directly (the two halves `submissionBlocker` and payment use),
+plus `journeyStatus` for a 17-year-old holding no letter; Task 7's complete minor journeys cover `submissionBlocker`.
+`// TODO(welsh)` placeholders added: `/minorsdateofbirthandstatus` title, legend, hint, errorMessage and the six
+`errors.date` sentences (part labels carry `/dateofbirth`'s Welsh); `/minorsconsentletter` title, intro, witness,
+wholeLetter, naming, formats and the placeholders it shares with the adult consent page (label, hint, limits, the
+other refusals and the format heading carry that page's Welsh). Test counts: deed-poll-journey 417 → 436 (new
+`minorsdateofbirthandstatus.test.ts` 10, `minorsconsentletter.test.ts` 5, four in `check-answers.test.ts`), web
+1239 → 1267 (two route tests, 10 and 9, and template coverage), deed-poll-api-client 249 → 250 (one mock case);
+2283 → 2331.
 
 ### Task 5: The minor through the citizenship chain, with minor copy
 - [ ] `page-copy.ts`: `CopyOverride<T>`, `withOverride`, `assertOverridesBase` (decision 3). `journey-page.ts`:

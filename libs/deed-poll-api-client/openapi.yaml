@@ -365,7 +365,7 @@ paths:
                 field:
                   type: string
                   description: The upload question the file answers.
-                  enum: [ajuploadsupporting_multiupload_1, consentlettertolodgeonbehalfofanadult_multiupload_1]
+                  enum: [ajuploadsupporting_multiupload_1, consentlettertolodgeonbehalfofanadult_multiupload_1, minorsconsentletter_multiupload_1]
                 file:
                   type: string
                   format: binary
