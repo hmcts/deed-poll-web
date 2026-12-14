@@ -1,0 +1,18 @@
+{#
+  The married-minor exit (`apply-as-an-adult.ts`). The one action POSTs to `/start-again` with the CSRF token and no
+  keep-draft field, so the minor draft is deleted rather than kept: see `start-again.ts`.
+#}
+{% extends "layouts/default.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block page_content %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ reason }}</p>
+  <p class="govuk-body">{{ warning }}</p>
+
+  <form method="post" action="{{ startAgainPath }}" novalidate>
+    {% include "csrf-token.njk" %}
+    {{ govukButton({ text: action, preventDoubleClick: true }) }}
+  </form>
+{% endblock %}

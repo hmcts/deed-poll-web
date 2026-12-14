@@ -120,6 +120,7 @@ describe("journey templates", () => {
     "additionalparentdetails",
     "minorsnewname",
     "minorsoldname",
+    "minorsmaritalstatus",
     "ajnationality",
     "naturalisation",
     "placeofbirth",

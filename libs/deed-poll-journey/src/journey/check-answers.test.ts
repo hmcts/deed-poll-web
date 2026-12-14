@@ -139,6 +139,15 @@ describe("submissionBlocker", () => {
   });
 });
 
+describe("the married-minor exit", () => {
+  it("should report a married minor's journey incomplete at /apply-as-an-adult, so it can never reach payment", () => {
+    const state = marriedMinorJourney();
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/apply-as-an-adult" });
+    expect(submissionBlocker(state)).toEqual({ kind: "incomplete", page: "/apply-as-an-adult" });
+  });
+});
+
 describe("unstoredEvidencePage", () => {
   it("should name the upload page when a file held for it on the route has no document id", () => {
     const state = ownNameJourney();
@@ -488,6 +497,32 @@ function ownNameJourney(): JourneyState {
     uploads: {
       [UPLOAD_FIELD]: [STORED_FILE]
     },
+    citizenship: { section: "Section 6 (1)", provenance: "derived" }
+  };
+}
+
+function marriedMinorJourney(): JourneyState {
+  return {
+    answers: {
+      journeytype_radios_1: "Minor",
+      parentsdetails_text_5: "Jo",
+      parentsdetails_text_4: "Parent",
+      parentsdetails_text_2: "Mother",
+      parentsdetails_address_1: {
+        address_line_one: "1 Example Street",
+        city: "Exampleton",
+        postcode: "AA1 1AA",
+        country: "United Kingdom"
+      },
+      parentsdetails_radios_1: "No",
+      minorsnewname_text_1: "Ada",
+      minorsnewname_text_3: "Sample",
+      minorsoldname_text_1: "Augusta",
+      minorsoldname_text_3: "Byron",
+      minorsmaritalstatus_radios_1: "Yes"
+    },
+    visited: [],
+    uploads: {},
     citizenship: { section: "Section 6 (1)", provenance: "derived" }
   };
 }

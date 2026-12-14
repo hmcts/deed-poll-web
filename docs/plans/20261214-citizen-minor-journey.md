@@ -351,13 +351,13 @@ string on `/minorsnewname` except the titles hint (`/ajnewname`'s Welsh). Test c
 2171 → 2258.
 
 ### Task 3: Marital status and the married-minor exit
-- [ ] `journey-paths.ts`: `APPLY_AS_ADULT_PATH = "/apply-as-an-adult"`, exported.
-- [ ] `pages/minorsmaritalstatus.ts`: `minorsmaritalstatus_radios_1`, radios `Yes`/`No`, required;
+- [x] `journey-paths.ts`: `APPLY_AS_ADULT_PATH = "/apply-as-an-adult"`, exported.
+- [x] `pages/minorsmaritalstatus.ts`: `minorsmaritalstatus_radios_1`, radios `Yes`/`No`, required;
   `backLink: "/minorsoldname"`; `next`: Yes → `APPLY_AS_ADULT_PATH`, No → `/minorsdateofbirthandstatus`. Register after
   `minorsoldname`. Route copy: legend "Minor's marital status" as h1, the captured hint, option hint on Yes "You will be
   directed to complete an adult application", error "Select whether the minor is or has been married or in a civil
   partnership".
-- [ ] `src/pages/(journey)/apply-as-an-adult.ts` and `.njk` (decision 1). Proposed `en` copy (settled point 1):
+- [x] `src/pages/(journey)/apply-as-an-adult.ts` and `.njk` (decision 1). Proposed `en` copy (settled point 1):
   - title / h1: "You need to make an adult application"
   - "Because the minor is, or has been, married or in a civil partnership, their name cannot be changed with a minor
     application. You need to make an adult application instead."
@@ -366,15 +366,28 @@ string on `/minorsnewname` except the titles hint (`/ajnewname`'s Welsh). Test c
   - button: "Start an adult application"
   The form posts to `START_AGAIN_PATH` with the CSRF include; the Back link is `/minorsmaritalstatus`.
   `src/security/csrf-forms.test.ts` must pass with it.
-- [ ] `resume.ts`: return `APPLY_AS_ADULT_PATH` when the route reaches it (decision 1). Update `journeyRoute`'s
+- [x] `resume.ts`: return `APPLY_AS_ADULT_PATH` when the route reaches it (decision 1). Update `journeyRoute`'s
   "A page the registry does not hold yet — a branch belonging to plan 02" comment: the one unregistered destination is
   now this exit, deliberately incomplete.
-- [ ] Tests: the definition routes both answers; `apply-as-an-adult.test.ts` renders en and cy, carries the CSRF
+- [x] Tests: the definition routes both answers; `apply-as-an-adult.test.ts` renders en and cy, carries the CSRF
   field, posts to `/start-again` without `_keepDraft`, and its Back link; `start-again.test.ts` (existing behaviour, one
   new case): a signed-in citizen posting from this form has the open draft deleted, a new session and a 303 to
   `/journeytype`, and the new journey holds no answers; `check-answers.ts` lib test: a married-minor journey is incomplete
   at `/apply-as-an-adult` and `submissionBlocker` returns `incomplete`; `resume.test.ts`: such a draft resumes on the
   exit page. Add both templates to `journey-templates.test.ts` if it covers non-journey templates (else note it).
+
+Done as: as planned, with these choices. `/apply-as-an-adult` renders `title`, `reason`, `warning` and `action` with
+the constant Back link and `START_AGAIN_PATH`; its template extends `layouts/default.njk` and keeps the layout's Back
+link. `journey-templates.test.ts` covers registered journey pages only (it reads `pageForId`), so `minorsmaritalstatus`
+is added there and the exit page's template is compiled by its own `apply-as-an-adult.test.ts` (one posting form, the
+CSRF field, no `_keepDraft`, the Back link, one h1); `csrf-forms.test.ts` passes over it unchanged. The start-again case
+runs the real `startAfresh` over a session double whose `regenerate` hands back an empty record. The marital-status
+error message is new (the capture records none). `// TODO(welsh)` placeholders added: `/minorsmaritalstatus` title,
+legend, hint, errorMessage and the Yes option's hint (Yes/No carry "Oes"/"Nac oes"); every string on
+`/apply-as-an-adult` (title, reason, warning, action). Test counts: deed-poll-journey 408 → 417 (new
+`minorsmaritalstatus.test.ts` 7, one in `check-answers.test.ts`, one in `resume.test.ts`), web 1223 → 1239 (new
+`minorsmaritalstatus.test.ts` 7, `apply-as-an-adult.test.ts` 4, one in `start-again.test.ts`, template coverage 4);
+2258 → 2283.
 
 ### Task 4: Date of birth and the minor's consent letter
 - [ ] `pages/minorsdateofbirthandstatus.ts`: one field (decision 2); `backLink: "/minorsmaritalstatus"`; `next`:

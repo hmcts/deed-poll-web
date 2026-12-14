@@ -24,3 +24,10 @@ export const FEE_PATH = "/pay";
  * `<img src>` on another site.
  */
 export const START_AGAIN_PATH = "/start-again";
+
+/**
+ * Where a married minor is sent: a minor who is, or has been, married or in a civil partnership must apply as an adult
+ * (`.business_context/MoJ_forms/journey-map.md` §5, "Two conditional inserts and one exit"). Not a registered page, so a
+ * route that reaches it is incomplete there and can never reach payment.
+ */
+export const APPLY_AS_ADULT_PATH = "/apply-as-an-adult";

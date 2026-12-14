@@ -3,7 +3,7 @@
  * describe that they have not yet answered (plan `docs/plans/completed/20261202-citizen-2c-save-and-return.md`, decision 5).
  */
 import type { Answers } from "./answer-store.js";
-import { CHECK_ANSWERS_PATH, JOURNEY_START_PATH } from "./journey-paths.js";
+import { APPLY_AS_ADULT_PATH, CHECK_ANSWERS_PATH, JOURNEY_START_PATH } from "./journey-paths.js";
 import { fieldNames, type PageDefinition } from "./page-definition.js";
 import { pageForPath } from "./page-registry.js";
 
@@ -13,13 +13,14 @@ const MAX_STEPS = 50;
 /**
  * Walk the route from the first page, following each answered page's own `next`, and stop at the first page with no
  * answer. A page with no fields is answered once it is in `visited`: the draft's progress is saved with a later page.
- * A route that reaches the summary, or a page this service does not serve, lands on the summary or the start.
+ * A route that reaches the summary lands there, and one that reaches the married-minor exit lands on the exit, so the
+ * citizen is told again why the application cannot go on; any other page this service does not serve lands on the start.
  */
 export function nextUnansweredPath(answers: Answers, visited: readonly string[]): string {
   let path = JOURNEY_START_PATH;
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    if (path === CHECK_ANSWERS_PATH) return path;
+    if (path === CHECK_ANSWERS_PATH || path === APPLY_AS_ADULT_PATH) return path;
     const page = pageForPath(path);
     if (!page) return JOURNEY_START_PATH;
     if (!isAnswered(page, answers, visited)) return path;

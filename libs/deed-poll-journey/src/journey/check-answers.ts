@@ -155,8 +155,9 @@ function journeyRoute(state: JourneyState): { pages: PageDefinition[]; firstUnan
     if (path === CHECK_ANSWERS_PATH) return { pages, firstUnanswered: null };
 
     const page = byPath.get(path);
-    // A page the registry does not hold yet — a branch belonging to plan 02. The journey cannot be
-    // complete without it, and guessing otherwise would offer submission on a route nobody can verify.
+    // A page the registry does not hold. The one such destination a route can reach is the married-minor exit,
+    // `/apply-as-an-adult`, and a journey there is deliberately incomplete: it must never reach payment. Anything
+    // else is a definition fault, and guessing past it would offer submission on a route nobody can verify.
     if (!page) return { pages, firstUnanswered: path };
 
     if (page.fields.length > 0 && !isAnswered(page, state)) return { pages, firstUnanswered: page.path };
