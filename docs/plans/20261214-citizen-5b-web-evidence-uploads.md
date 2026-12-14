@@ -116,11 +116,21 @@ git diff --check
   on a field and the fourth draft.
 
 ### Task 2: The upload pages
-- [ ] Attach sends the bytes and keeps the api's id (decision 1); withdraw deletes at the api (decision 2); the refusal
+- [x] Attach sends the bytes and keeps the api's id (decision 1); withdraw deletes at the api (decision 2); the refusal
   mapping and its copy (decision 5); the narrowed types, `accept` and hint (decision 4).
-- [ ] Tests: a 201 adds a stored file; every refusal code renders its copy as a 200 with the error anchored to the
+- [x] Tests: a 201 adds a stored file; every refusal code renders its copy as a 200 with the error anchored to the
   input; a timeout keeps nothing; withdraw after a 204 and a 404 removes, after a 503 keeps it with the error; a
   `.doc` and a `.xlsx` are refused here before any api call; no file name in any log line (captured console).
+
+Done as: `upload-page.ts` sends each accepted file through `uploadDocument` and holds it only on a 201/200, with
+the api's id as both `id` and `documentId`; a 401 on either call ends the session. Withdraw deletes at the api first
+and a file with no `documentId` is only forgotten. The "hint" of decision 4 is each page's `formats` line, now "You can
+upload PDF, JPG, PNG, TIFF or Word (.docx) files."; the field hint ("Please upload a single file…") is unchanged. No
+conformance parity check changes: `parity/pages.test.js` compares reachability and headings and `parity/fields.test.js`
+field types, none of which this touches. Integrity I-3 (a bounded `accept` list) still holds with five types. What
+differs from the captured service, and is not measured, is the format line and that `.doc`, spreadsheets, ODF, RTF,
+CSV and plain text are now refused. The Welsh table for the new and changed strings is Task 4's (decision 10); each
+carries `// TODO(welsh)`. The "you will need to choose your files again" line stays until Task 3 makes it untrue.
 
 ### Task 3: Opening a draft, the dashboard limit and the gate
 - [ ] Rebuild `uploads` from the api's list on continue, on sign-in resume and before check your answers (decision 3).

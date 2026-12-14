@@ -1,10 +1,15 @@
-import type { UploadRejection } from "@hmcts/deed-poll-journey";
+import { deleteDocument, uploadDocument } from "@hmcts/deed-poll-api-client";
+import { getJourney, setApplicationId, type UploadRejection } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "./ajuploadsupporting.js";
 
 const FIELD = "ajuploadsupporting_multiupload_1";
-const PDF = { fieldname: `answers[${FIELD}]`, originalname: "birth-certificate.pdf", mimetype: "application/pdf", size: 2048 };
+const PDF = { fieldname: `answers[${FIELD}]`, originalname: "birth-certificate.pdf", mimetype: "application/pdf", size: 2048, buffer: Buffer.alloc(2048) };
+
+vi.mock("@hmcts/deed-poll-api-client");
+
+const DRAFT_ID = "0b9f6d1e-2c3a-4b5d-8e7f-901234567890";
 
 /**
  * The parsed body arrives on the request: `security/parse-multipart.ts` runs before any page, because the
@@ -14,6 +19,16 @@ const PDF = { fieldname: `answers[${FIELD}]`, originalname: "birth-certificate.p
  */
 
 describe("ajuploadsupporting page", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // The api stores whatever it is sent, and names it by the file, so ten uploads are ten documents.
+    vi.mocked(uploadDocument).mockImplementation(async (_id, upload) => ({
+      ok: true,
+      data: { id: `doc-${upload.name}`, field: upload.field, name: upload.name, mimeType: upload.mimeType, sizeBytes: upload.bytes.length }
+    }));
+    vi.mocked(deleteDocument).mockResolvedValue({ ok: true, data: undefined });
+  });
+
   it("should state the file-count and size limits, as the integrity suite requires", async () => {
     const { req, res, render } = context();
 
@@ -40,8 +55,56 @@ describe("ajuploadsupporting page", () => {
     await GET(req, res, vi.fn());
 
     const accept = model(render).fields[0].accept ?? "";
-    expect(accept).toContain("application/pdf");
-    expect(accept).not.toContain("*");
+    expect(accept.split(",")).toEqual([
+      "application/pdf",
+      "image/jpeg",
+      "image/png",
+      "image/tiff",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ]);
+  });
+
+  it("should name the five accepted types in its format line", async () => {
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).formats).toBe("You can upload PDF, JPG, PNG, TIFF or Word (.docx) files.");
+  });
+
+  it("should render the api's storage limit in this page's copy, never the api's text", async () => {
+    vi.mocked(uploadDocument).mockResolvedValue({
+      ok: false,
+      error: { kind: "conflict", status: 409, message: "draft over 140MB", code: "DOCUMENT_LIMIT_DRAFT" }
+    });
+    const { req, res, render, redirect } = context();
+    withFile(req, PDF);
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(model(render).errors).toEqual([
+      {
+        text: "You have uploaded as much as you can for your applications. Remove a file you do not need, or delete an application you are not using.",
+        href: `#${FIELD}`
+      }
+    ]);
+    expect(uploads(req)).toBeUndefined();
+  });
+
+  it("should keep a file listed, with an error, when the api could not delete it", async () => {
+    vi.mocked(deleteDocument).mockResolvedValue({ ok: false, error: { kind: "unavailable", status: 503, message: "m" } });
+    const { req, res, render } = context();
+    withFile(req, PDF);
+    await POST(req, res, vi.fn());
+    const held = uploads(req) ?? [];
+    req.files = [];
+    req.body = { remove: held[0].id };
+
+    await POST(req, res, vi.fn());
+
+    expect(model(render).errors).toEqual([{ text: "We could not remove the file. Try again.", href: `#${FIELD}` }]);
+    expect(uploads(req)).toHaveLength(1);
   });
 
   it("should tell the template the form must be multipart, derived from the field", async () => {
@@ -81,7 +144,7 @@ describe("ajuploadsupporting page", () => {
     await POST(req, res, vi.fn());
 
     expect(redirect).not.toHaveBeenCalled();
-    expect(model(render).errors).toEqual([{ text: "The file must be a PDF, JPG, PNG or Word document", href: `#${FIELD}` }]);
+    expect(model(render).errors).toEqual([{ text: "The file must be a PDF, JPG, PNG, TIFF or Word (.docx) file", href: `#${FIELD}` }]);
     expect(uploads(req)).toBeUndefined();
   });
 
@@ -195,7 +258,8 @@ describe("ajuploadsupporting page", () => {
 function context(locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
-  const req = { session: {}, body: {}, query: {}, files: [] } as unknown as TestRequest;
+  const req = { session: { citizenSignIn: { citizen: { accessToken: "citizen-token" } } }, body: {}, query: {}, files: [] } as unknown as TestRequest;
+  setApplicationId(getJourney(req.session), DRAFT_ID);
   const res = { render, redirect, locals } as unknown as Response;
   return { req, res, render, redirect };
 }
@@ -226,12 +290,14 @@ interface OfferedPart {
   originalname: string;
   mimetype: string;
   size: number;
+  buffer: Buffer;
 }
 
 type TestRequest = Request & { files: OfferedPart[]; uploadRejection?: UploadRejection };
 
 interface ViewModel {
   title: string;
+  formats: string;
   hasUpload: boolean;
   remainingText: string;
   files: { id: string; name: string; sizeMb: string }[];

@@ -4,7 +4,7 @@
  * Written once so the two pages cannot drift apart in how they attach, withdraw and refuse a file. Lives
  * outside `pages/` deliberately: `simple-router` mounts every `.ts` file under `pages/` as a route.
  */
-import { randomUUID } from "node:crypto";
+import { type ApiError, deleteDocument, uploadDocument } from "@hmcts/deed-poll-api-client";
 import {
   addUpload,
   checkUpload,
@@ -17,6 +17,9 @@ import {
   type UploadRejection
 } from "@hmcts/deed-poll-journey";
 import type { Request } from "express";
+import { apiConfig } from "../api/deed-poll-api.js";
+import { signedInCitizen } from "../auth/citizen-session.js";
+import { respondToDraftFailure } from "./draft-failure.js";
 import { type JourneyPageOptions, renderJourneyPage, uploadView } from "./journey-page.js";
 
 /**
@@ -30,7 +33,7 @@ export function uploadPage<C extends UploadPageCopy>(field: string): JourneyPage
   return {
     view: ({ state, copy }) => bodyCopy(copy, state, field),
 
-    post: ({ req, res, page, copy }) => {
+    post: async ({ req, res, page, copy }) => {
       // Re-render with an error summary anchored to the file input. A refused file is a 200, never a redirect:
       // the conformance harness reads a 3xx from this page as "the file was accepted", and so would the applicant.
       const reject = (text: string): void =>
@@ -56,14 +59,32 @@ export function uploadPage<C extends UploadPageCopy>(field: string): JourneyPage
           return true;
         }
 
-        // Metadata only, and the bytes are DISCARDED here rather than forwarded — nothing calls the
-        // adapter's `uploadDocument` yet. This app has no store, and a session holding ten 7MB buffers is
-        // not one. See `HeldFile` in the lib, and the outstanding item in plan 01.
+        // The bytes go to the api as the file is attached and are not kept here. Only the api's id makes a held file
+        // evidence, so nothing is held until the api has stored it (plan 5b decisions 1 and 7).
+        const draft = openDraftFor(req);
+        if (!draft) {
+          await respondToDraftFailure("session-over", req, res);
+          return true;
+        }
+
+        const stored = await uploadDocument(
+          draft.id,
+          { field, name: offered.file.originalname, mimeType: offered.file.mimetype, bytes: offered.file.buffer },
+          draft.accessToken,
+          apiConfig()
+        );
+        if (!stored.ok) {
+          if (stored.error.kind === "unauthorized") await respondToDraftFailure("session-over", req, res);
+          else reject(copy.rejections[uploadRefusal(stored.error)]);
+          return true;
+        }
+
         addUpload(state, field, {
-          id: randomUUID(),
-          name: offered.file.originalname,
-          mimeType: offered.file.mimetype,
-          size: offered.file.size
+          id: stored.data.id,
+          documentId: stored.data.id,
+          name: stored.data.name,
+          mimeType: stored.data.mimeType,
+          size: stored.data.sizeBytes
         });
         res.redirect(303, backToThisPage(page, state));
         return true;
@@ -71,6 +92,16 @@ export function uploadPage<C extends UploadPageCopy>(field: string): JourneyPage
 
       const remove = req.body?.remove;
       if (typeof remove === "string" && remove !== "") {
+        const removed = await withdraw(req, field, remove);
+        if (removed === "session-over") {
+          await respondToDraftFailure("session-over", req, res);
+          return true;
+        }
+        if (removed === "failed") {
+          reject(copy.removeFailed);
+          return true;
+        }
+
         removeUpload(state, field, remove);
         res.redirect(303, backToThisPage(page, state));
         return true;
@@ -125,6 +156,66 @@ function offeredFile(req: Request, field: string): { file?: Express.Multer.File;
   return { file: files.find((file) => file.fieldname.includes(field)) };
 }
 
+/** The open draft and the citizen's bearer, or nothing when either is missing: the session is over. */
+function openDraftFor(req: Request): { id: string; accessToken: string } | undefined {
+  const id = getJourney(req.session).applicationId;
+  const accessToken = signedInCitizen(req.session)?.accessToken;
+  return id && accessToken ? { id, accessToken } : undefined;
+}
+
+/**
+ * The page's word for an api refusal (plan 5b decision 5). The api's own text is never shown. What is not one of the
+ * documented refusals is logged by its kind and code only, which name no file, no applicant and no id.
+ */
+function uploadRefusal(error: ApiError): UploadRejection {
+  if (error.kind === "validation") {
+    switch (error.code) {
+      case "DOCUMENT_TYPE":
+        return "disallowed-type";
+      case "DOCUMENT_TOO_LARGE":
+        return "too-large";
+      case "DOCUMENT_EMPTY":
+        return "empty";
+      case "DOCUMENT_CONTENT":
+        return "unreadable-content";
+    }
+  }
+
+  if (error.kind === "conflict") {
+    switch (error.code) {
+      case "DOCUMENT_LIMIT_FIELD":
+        return "too-many-files";
+      case "DOCUMENT_LIMIT_DRAFT":
+      case "DOCUMENT_LIMIT_CITIZEN":
+        return "storage-limit";
+      case "DOCUMENT_CAPACITY":
+        return "upload-unavailable";
+    }
+  }
+
+  if (error.kind !== "unavailable" && error.kind !== "timeout") {
+    console.error(`upload refused: ${error.kind}${error.code ? ` ${error.code}` : ""}`);
+  }
+  return "upload-unavailable";
+}
+
+/**
+ * Delete a held file at the api before it is forgotten here (plan 5b decision 2). A 404 is a file the api no longer
+ * holds, which is what was asked. An id this page does not hold is a duplicate removal, and one with no `documentId`
+ * never reached the api: both are only forgotten.
+ */
+async function withdraw(req: Request, field: string, id: string): Promise<"removed" | "failed" | "session-over"> {
+  const file = getJourney(req.session).uploads?.[field]?.find((held) => held.id === id);
+  if (!file?.documentId) return "removed";
+
+  const draft = openDraftFor(req);
+  if (!draft) return "session-over";
+
+  const deleted = await deleteDocument(draft.id, file.documentId, draft.accessToken, apiConfig());
+  if (deleted.ok || deleted.error.kind === "not-found") return "removed";
+  return deleted.error.kind === "unauthorized" ? "session-over" : "failed";
+}
+
 /**
  * Where an attach or a remove redirects back to — this page, keeping any pending change marker.
  *
@@ -144,4 +235,6 @@ export interface UploadPageCopy extends PageCopy {
   body: Record<string, string>;
   remaining: (count: number) => string;
   rejections: Record<UploadRejection, string>;
+  /** Shown when the api could not delete a file, which stays listed. */
+  removeFailed: string;
 }
