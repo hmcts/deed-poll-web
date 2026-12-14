@@ -275,8 +275,14 @@ servers; they are run by hand at Task 8 and Task 9, not as validation commands.
 ## Implementation Steps
 
 ### Task 0: Baseline
-- [ ] On a fresh worktree of `origin/master`, run every validation command and record that each is green and the
+- [x] On a fresh worktree of `origin/master`, run every validation command and record that each is green and the
   `yarn test` counts. If any is red, stop and report it: a plan must not start from red.
+
+Done as: run on this worktree (`plan/citizen-minor-journey-web`, `origin/master` 7f942d5 plus the plan commit only, so
+the code is `origin/master`'s). All six validation commands green: `yarn install --immutable`, `yarn lint`, `yarn build`,
+`yarn test`, `yarn test:conformance:spec` (13/13), `git diff --check`. Baseline `yarn test` counts: web 1174 (91 files),
+deed-poll-journey 352 (32), deed-poll-api-client 249 (3), express-govuk-starter 145 (13), cloud-native-platform 143 (12),
+simple-router 43 (4), express-session-postgres 40 (2), express-session-redis 7 (1) — 2153 in all.
 
 ### Task 1: Minor helpers, the under-18 rule, and the derivation's date of birth
 - [ ] `libs/deed-poll-journey/src/journey/minor-journey.ts` (decision 5): `MINOR_JOURNEY` (`"Minor"`),
