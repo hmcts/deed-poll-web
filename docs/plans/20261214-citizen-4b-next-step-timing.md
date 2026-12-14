@@ -69,14 +69,16 @@ git diff --check
 - [x] Tests: each of the three cases, N = 1, and that no line appears on a draft card.
 
 ### Task 3: e2e and docs
-- [ ] Extend phase 3b's `e2e-tests/tests/deed-poll/dashboard.spec.ts` to see both sentences; run
+- [x] Extend phase 3b's `e2e-tests/tests/deed-poll/dashboard.spec.ts` to see both sentences; run
   `yarn test:e2e --workers=1` by hand and record the result. Port 3200 may be held by another worktree's older mock: if so,
   run this worktree's mock on 3201 (`DEED_POLL_API_MOCK_PORT=3201 yarn mock:api`), start the app with
   `DEED_POLL_API_URL=http://127.0.0.1:3201 REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false` and
   `AZURE_CONFIG_DIR` set to an empty directory (`docs/PIPELINES.md`), run the suite with
   `DEED_POLL_API_MOCK_URL=http://127.0.0.1:3201`, and stop every server you started afterwards. Check port 3000 is free
   first; never stop a server you did not start.
-- [ ] The Welsh list and the dashboard's doc note.
+  Result (2026-12-14): 26 passed, 0 failed, against this worktree's mock on 3201; 3200 was held by the
+  save-and-return worktree's older mock, which was left running.
+- [x] The Welsh list and the dashboard's doc note.
 
 ## Success criteria
 
