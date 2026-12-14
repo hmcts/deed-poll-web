@@ -312,30 +312,43 @@ added (no copy in this task). Test counts: deed-poll-journey 352 → 370 (new `m
 `page-validation.test.ts`, one net in `citizenship-derivation.test.ts`); every other package unchanged, 2153 → 2171.
 
 ### Task 2: The parent and minor details pages
-- [ ] `pages/parentsdetails.ts`: fields in rendered order `parentsdetails_text_5` (required), `_text_6` (optional),
+- [x] `pages/parentsdetails.ts`: fields in rendered order `parentsdetails_text_5` (required), `_text_6` (optional),
   `_text_4` (required), `_text_2` (required), `parentsdetails_address_1` (`address`, required: the shared
   `ADDRESS_PARTS`), `parentsdetails_radios_1` (radios `Yes`/`No`, required); `backLink: "/journeytype"`; `next`: Yes →
   `/additionalparentdetails`, else `/minorsnewname`. Comment the non-sequential ids (spec says preserve them).
-- [ ] `pages/additionalparentdetails.ts`: `_text_1` (required), `_text_2` (optional), `_text_3` (required), `_text_4`
+- [x] `pages/additionalparentdetails.ts`: `_text_1` (required), `_text_2` (optional), `_text_3` (required), `_text_4`
   (required); `backLink: "/parentsdetails"`; `next: () => "/minorsnewname"`.
-- [ ] `pages/minorsnewname.ts` (`backLink: "/parentsdetails"`, the trail gives `/additionalparentdetails` when taken;
+- [x] `pages/minorsnewname.ts` (`backLink: "/parentsdetails"`, the trail gives `/additionalparentdetails` when taken;
   no `autocomplete`, as `ajnewname.ts` explains) and `pages/minorsoldname.ts` (`backLink: "/minorsnewname"`), each three
   text fields, 1 and 3 required.
-- [ ] Register all four after `ajcurrentstatus` in spec order (decision: `parentsdetails`, `additionalparentdetails`,
+- [x] Register all four after `ajcurrentstatus` in spec order (decision: `parentsdetails`, `additionalparentdetails`,
   `minorsnewname`, `minorsoldname`, then Task 3's and Task 4's pages); `page-registry.test.ts` asserts the order.
-- [ ] Route files `src/pages/(journey)/{parentsdetails,additionalparentdetails,minorsnewname,minorsoldname}.ts` with copy
+- [x] Route files `src/pages/(journey)/{parentsdetails,additionalparentdetails,minorsnewname,minorsoldname}.ts` with copy
   transcribed from §5.1 and the captures (title as h1 plus the intro "Enter the name of the person submitting the
   application." on `/parentsdetails`, passed through `view` as `legalrepresentative.ts` does; field labels and hints as
   §5.1; specific `errorMessage`s, e.g. "Enter your forenames", "Enter your relationship to the minor", "Select whether
   there is more than one person with parental responsibility", "Enter the minor's new forenames"; `errors.tooLong` on
   every text field; the address copy and its Welsh from `legalrepresentative.ts`). `.njk` templates: `page_heading` with
   the h1 (and the intro on `/parentsdetails`), as `ajnewname.njk` and `legalrepresentative.njk`.
-- [ ] Tests (definition and route, per page): renders the copy; refuses each required field empty and an over-long
+- [x] Tests (definition and route, per page): renders the copy; refuses each required field empty and an over-long
   text; `/parentsdetails` refuses an address missing a part or with a bad UK postcode, and continues to
   `/additionalparentdetails` on Yes and `/minorsnewname` on No; `/minorsnewname`'s back link is `/parentsdetails` or
   `/additionalparentdetails` by route; an optional middle name left blank is stored as absent. Add the four templates to
   `src/journey/journey-templates.test.ts`. `journeytype.test.ts`'s redirect to `/parentsdetails` now lands on a page
   (add a GET of it to the route test).
+
+Done as: as planned, with these choices. `/parentsdetails`'s three name fields carry the names pattern's `autocomplete`
+tokens (`given-name`, `additional-name`, `family-name`), as `/ajoldname`'s do, because the name is the submitter's own;
+the minor's name pages carry none. The captured intro paragraphs on `/additionalparentdetails` (the court-order line),
+`/minorsnewname` and `/minorsoldname` are not rendered, as `/ajnewname` omits its own; only `/parentsdetails` has an intro.
+`/minorsoldname` continues to `/minorsmaritalstatus`, which 404s until Task 3. The middle-names-absent test is in the lib
+tests (`submitPage` over a fake session), since that is where answers are stored. `// TODO(welsh)` placeholders added:
+`/parentsdetails` title, intro, every text field's label, hint, errorMessage and tooLong, the address legend and
+errorMessage, the radios legend and errorMessage (the address parts and errors carry `/legalrepresentative`'s Welsh,
+Yes/No `/naturalisation`'s "Oes"/"Nac oes"); every string on `/additionalparentdetails` and `/minorsoldname`; every
+string on `/minorsnewname` except the titles hint (`/ajnewname`'s Welsh). Test counts: deed-poll-journey 370 → 408
+(four page tests, one registry test), web 1174 → 1223 (four route tests, one journeytype test, template coverage);
+2171 → 2269.
 
 ### Task 3: Marital status and the married-minor exit
 - [ ] `journey-paths.ts`: `APPLY_AS_ADULT_PATH = "/apply-as-an-adult"`, exported.

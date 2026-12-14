@@ -25,4 +25,18 @@ describe("pageForId", () => {
 
     expect(ids.slice(0, 5)).toEqual(["journeytype", "ajyourself", "consentlettertolodgeonbehalfofanadult", "legalrepresentative", "ajnewname"]);
   });
+
+  it("should hold the minor's parent and name pages after /ajcurrentstatus, in spec order", () => {
+    const ids = PAGES.map((page) => page.id);
+    const start = ids.indexOf("ajcurrentstatus");
+
+    expect(ids.slice(start, start + 6)).toEqual([
+      "ajcurrentstatus",
+      "parentsdetails",
+      "additionalparentdetails",
+      "minorsnewname",
+      "minorsoldname",
+      "ajnationality"
+    ]);
+  });
 });

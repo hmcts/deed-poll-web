@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { GET, POST } from "./journeytype.js";
+import { GET as getParentsDetails } from "./parentsdetails.js";
 
 const QUESTION = "Are you changing the name of an adult or a minor?";
 
@@ -60,6 +61,16 @@ describe("journeytype page", () => {
     await POST(req, res, vi.fn());
 
     expect(redirect).toHaveBeenCalledWith("/parentsdetails");
+  });
+
+  it("should land a minor application on a page that exists, back-linked to this one", async () => {
+    const { req, res, render } = context();
+    req.body = { answers: { journeytype_radios_1: "Minor" } };
+    await POST(req, res, vi.fn());
+
+    await getParentsDetails(req, res, vi.fn());
+
+    expect(render).toHaveBeenLastCalledWith("parentsdetails", expect.objectContaining({ backLink: "/journeytype" }));
   });
 
   it("should show an error summary linking to the radios when nothing is selected", async () => {

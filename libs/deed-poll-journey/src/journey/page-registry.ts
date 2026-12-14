@@ -18,6 +18,7 @@
  * improvements suite owns what replaced it. See `docs/conformance.md`.
  */
 import { type PageDefinition, withDerivedFields } from "./page-definition.js";
+import { additionalparentdetails } from "./pages/additionalparentdetails.js";
 import { ajconsent } from "./pages/ajconsent.js";
 import { ajcurrentstatus } from "./pages/ajcurrentstatus.js";
 import { ajnationality } from "./pages/ajnationality.js";
@@ -36,7 +37,10 @@ import { contacttelephonenumber } from "./pages/contacttelephonenumber.js";
 import { dateofbirth } from "./pages/dateofbirth.js";
 import { journeytype } from "./pages/journeytype.js";
 import { legalrepresentative } from "./pages/legalrepresentative.js";
+import { minorsnewname } from "./pages/minorsnewname.js";
+import { minorsoldname } from "./pages/minorsoldname.js";
 import { naturalisation } from "./pages/naturalisation.js";
+import { parentsdetails } from "./pages/parentsdetails.js";
 import { parentstatusatbirth } from "./pages/parentstatusatbirth.js";
 import { placeofbirth } from "./pages/placeofbirth.js";
 import { submittersemailaddress } from "./pages/submittersemailaddress.js";
@@ -50,6 +54,10 @@ const DEFINITIONS: readonly PageDefinition[] = [
   ajoldname,
   applicantsaddress,
   ajcurrentstatus,
+  parentsdetails,
+  additionalparentdetails,
+  minorsnewname,
+  minorsoldname,
   ajnationality,
   naturalisation,
   placeofbirth,
