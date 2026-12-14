@@ -236,7 +236,7 @@ describe("GET /citizen/applications", () => {
 
     const [application] = await listAs(AS_ADA, "?include=submitted");
 
-    expect(application).toMatchObject({ id, status: "RECEIVED", action: "NONE" });
+    expect(application).toMatchObject({ id, status: "RECEIVED", action: "NONE", next_step: null });
   });
 
   it("should not offer a delete while a payment is unfinished, and should once it ended unpaid", async () => {

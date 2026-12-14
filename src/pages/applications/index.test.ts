@@ -122,7 +122,7 @@ describe("/applications", () => {
     expect(html(render)).not.toMatch(/This step usually takes|longer than usual/);
   });
 
-  it("should show no timing line on a draft card", async () => {
+  it("should show no timing line on a draft card the api gives no figure for", async () => {
     listed([draft()]);
     const { req, res, render } = context();
 

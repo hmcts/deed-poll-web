@@ -25,7 +25,7 @@ measured.
    a held file carries a stored `documentId`, check-answers will not start a payment and the return route will not
    submit (plan `docs/plans/20261213-upload-evidence-gate.md`); there is no switch to turn that off.
 2. **`deed-poll-api` serves the citizen draft operations** (`/citizen/applications`: create, list, read, save, delete; the list with `include=submitted` also
-   returns submitted applications, each with an api-computed status, action, deletable and paid flag that "Your
+   returns submitted applications, each with an api-computed status, action, deletable and paid flag, and a `next_step` (null, or the usual length in days and whether it is taking longer than usual) that "Your
    applications" renders and never decides, and a delete may be refused 409 `HOLDS_PAYMENT`),
    each call carrying the S2S token and the citizen's own IDAM bearer. The contract is restated here in
    `libs/deed-poll-api-client/openapi.yaml` (the published spec omits some error responses) and consumed through **one** adapter,

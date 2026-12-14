@@ -147,7 +147,7 @@ deletes the open draft, except from "Your applications", which keeps it and clea
 refuses to delete because it holds a payment (409 `HOLDS_PAYMENT`) is kept, and the citizen is shown why on
 `/applications`. At sign-in a citizen who was starting lands on "Your applications" when they have any application, and
 otherwise on the first question; a citizen heading for a specific page goes there with their newest draft open, except a
-payment return (plan [`plans/20261214-citizen-3b-dashboard.md`](plans/20261214-citizen-3b-dashboard.md), decision 4). The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
+payment return (plan [`plans/completed/20261214-citizen-3b-dashboard.md`](plans/completed/20261214-citizen-3b-dashboard.md), decision 4). The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
 `SESSION_SECRET`, ending after 24 idle minutes, 8 hours or the access token's expiry (see "Security posture" below). Consequences worth stating:
 
 - **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks.
