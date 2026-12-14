@@ -152,8 +152,8 @@ describe("the married-minor exit", () => {
 });
 
 describe("the minor's consent letter", () => {
-  // The declaration page is not registered yet (Task 6), so a minor route still ends incomplete there and
-  // `submissionBlocker` answers "incomplete". The gate's own walk, `unstoredEvidencePage`, is what decides here.
+  // These journeys stop at the citizenship answers, so `submissionBlocker` answers "incomplete". The gate's
+  // own walk, `unstoredEvidencePage`, is what decides here.
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
@@ -549,12 +549,13 @@ describe("the legal-representative and on-behalf branches", () => {
   });
 });
 
-/** The pages from `/ajnationality` on, by following each page's `next` until a page the registry does not hold yet. */
+/** The citizenship chain: the pages from `/ajnationality` to the minor's declaration, by following each page's `next`. */
 function chainFrom(state: JourneyState): string[] {
   const paths: string[] = [];
   let path: string | undefined = "/ajnationality";
   while (path) {
     paths.push(path);
+    if (path === "/onbehalfofminordeclaration") break;
     path = pageForPath(path)?.next(state.answers);
   }
   return paths;

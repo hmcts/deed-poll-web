@@ -1,0 +1,32 @@
+{#
+  What to gather for a minor before the shared upload page. A content page: the spec records no fields on
+  it, so the form is only Continue.
+#}
+{% extends "journey-question.njk" %}
+
+{% block page_heading %}
+  <h1 class="govuk-heading-l">{{ title }}</h1>
+
+  <p class="govuk-body">{{ intro }}</p>
+
+  <h2 class="govuk-heading-m">{{ documentsHeading }}</h2>
+  <p class="govuk-body">{{ documentsIntro }}</p>
+  <ul class="govuk-list govuk-list--bullet">
+    {% for document in documents %}
+      <li>{{ document }}</li>
+    {% endfor %}
+  </ul>
+
+  <h2 class="govuk-heading-m">{{ statusHeading }}</h2>
+  <p class="govuk-body">{{ statusIntro }}</p>
+  <ul class="govuk-list govuk-list--bullet">
+    {% for document in statusDocuments %}
+      <li>{{ document }}</li>
+    {% endfor %}
+  </ul>
+
+  <h2 class="govuk-heading-m">{{ translationsHeading }}</h2>
+  <p class="govuk-body">{{ translations }}</p>
+
+  <p class="govuk-body">{{ privacy }}</p>
+{% endblock %}

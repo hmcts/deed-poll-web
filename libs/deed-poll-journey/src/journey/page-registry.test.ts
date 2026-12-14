@@ -42,4 +42,17 @@ describe("pageForId", () => {
       "ajnationality"
     ]);
   });
+
+  it("should hold the minor's declaration after /cannot-use-this-service and the minor's supporting documents after /ajuploadsupportinginfo", () => {
+    const ids = PAGES.map((page) => page.id);
+    const start = ids.indexOf("cannot-use-this-service");
+
+    expect(ids.slice(start, start + 5)).toEqual([
+      "cannot-use-this-service",
+      "onbehalfofminordeclaration",
+      "ajuploadsupportinginfo",
+      "supporting-documents-if-applying-to-change-the-name-of-a-minor",
+      "ajuploadsupporting"
+    ]);
+  });
 });

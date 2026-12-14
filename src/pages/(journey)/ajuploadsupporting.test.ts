@@ -255,12 +255,54 @@ describe("ajuploadsupporting page", () => {
   });
 });
 
+describe("ajuploadsupporting Back link", () => {
+  // Both content pages are on each trail, the wrong one visited last, so only the route walk gives the right answer.
+  const MINOR_INFO = "/supporting-documents-if-applying-to-change-the-name-of-a-minor";
+  const ADULT_INFO = "/ajuploadsupportinginfo";
+
+  it("should go back to the minor's supporting documents page on a minor journey", async () => {
+    const { req, res, render } = trailContext({ journeytype_radios_1: "Minor", minorsmaritalstatus_radios_1: "No" }, [MINOR_INFO, ADULT_INFO]);
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).backLink).toBe(MINOR_INFO);
+  });
+
+  it("should go back to the adult supporting documents page on an adult journey", async () => {
+    const { req, res, render } = trailContext({ journeytype_radios_1: "Adult", ajyourself_radios_1: "Yes, I am changing my own name" }, [
+      ADULT_INFO,
+      MINOR_INFO
+    ]);
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).backLink).toBe(ADULT_INFO);
+  });
+});
+
 function context(locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
   const req = { session: { citizenSignIn: { citizen: { accessToken: "citizen-token" } } }, body: {}, query: {}, files: [] } as unknown as TestRequest;
   setApplicationId(getJourney(req.session), DRAFT_ID);
   const res = { render, redirect, locals } as unknown as Response;
+  return { req, res, render, redirect };
+}
+
+/** A journey with no draft at the api yet, holding `answers` and the `visited` trail. */
+function trailContext(answers: Record<string, unknown>, visited: string[]) {
+  const render = vi.fn();
+  const redirect = vi.fn();
+  const req = {
+    session: {
+      citizenSignIn: { citizen: { accessToken: "citizen-token" } },
+      deedPollJourney: { answers: { ...answers, ajnationality_radios_1: "British citizen", naturalisation_radios_1: "Yes" }, visited }
+    },
+    body: {},
+    query: {},
+    files: []
+  } as unknown as TestRequest;
+  const res = { render, redirect, locals: {} } as unknown as Response;
   return { req, res, render, redirect };
 }
 
@@ -297,6 +339,7 @@ type TestRequest = Request & { files: OfferedPart[]; uploadRejection?: UploadRej
 
 interface ViewModel {
   title: string;
+  backLink: string | null;
   formats: string;
   hasUpload: boolean;
   remainingText: string;

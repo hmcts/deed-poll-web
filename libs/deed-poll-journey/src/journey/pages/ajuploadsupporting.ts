@@ -15,8 +15,9 @@ import type { PageDefinition } from "../page-definition.js";
 export const ajuploadsupporting: PageDefinition = {
   id: "ajuploadsupporting",
   path: "/ajuploadsupporting",
-  // Adult branches arrive from `/ajuploadsupportinginfo` and the minor branch from its own content
-  // page; the visited trail resolves which.
+  // Adult branches arrive from `/ajuploadsupportinginfo` and the minor journey from
+  // `/supporting-documents-if-applying-to-change-the-name-of-a-minor`. The route walk
+  // (`routePredecessor` in `../engine.ts`) resolves which; this is the fallback for a deep link.
   backLink: "/ajuploadsupportinginfo",
   fields: [{ name: "ajuploadsupporting_multiupload_1", type: "multiupload", required: true }],
   next: () => "/ajconsent"

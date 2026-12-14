@@ -43,10 +43,12 @@ import { minorsmaritalstatus } from "./pages/minorsmaritalstatus.js";
 import { minorsnewname } from "./pages/minorsnewname.js";
 import { minorsoldname } from "./pages/minorsoldname.js";
 import { naturalisation } from "./pages/naturalisation.js";
+import { onbehalfofminordeclaration } from "./pages/onbehalfofminordeclaration.js";
 import { parentsdetails } from "./pages/parentsdetails.js";
 import { parentstatusatbirth } from "./pages/parentstatusatbirth.js";
 import { placeofbirth } from "./pages/placeofbirth.js";
 import { submittersemailaddress } from "./pages/submittersemailaddress.js";
+import { supportingDocumentsForMinor } from "./pages/supporting-documents-if-applying-to-change-the-name-of-a-minor.js";
 
 const DEFINITIONS: readonly PageDefinition[] = [
   journeytype,
@@ -72,7 +74,9 @@ const DEFINITIONS: readonly PageDefinition[] = [
   britishcitizen,
   citizenshipsection,
   cannotusethisservice,
+  onbehalfofminordeclaration,
   ajuploadsupportinginfo,
+  supportingDocumentsForMinor,
   ajuploadsupporting,
   ajconsent,
   submittersemailaddress,

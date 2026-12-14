@@ -480,17 +480,33 @@ errorMessage), `/parentstatusatbirth` (title, legend, errorMessage), `/cannot-us
 `page-copy.test.ts` 9, nine in `journey-page.test.ts`, 19 across the six route tests); 2331 → 2377.
 
 ### Task 6: The minor's declaration and supporting documents
-- [ ] `pages/onbehalfofminordeclaration.ts` (decision 11), exported `ONBEHALFOFMINOR_DECLARATION` from the lib index;
+- [x] `pages/onbehalfofminordeclaration.ts` (decision 11), exported `ONBEHALFOFMINOR_DECLARATION` from the lib index;
   register after `cannot-use-this-service`. Route copy: title "Make a declaration on behalf of the minor", the four
   statements (verbatim, `view`), legend "Declaration", option text the sentence, error "You must tick the box to make the
   declaration on behalf of the minor". Template: h1, the statements as a list, then the fields.
-- [ ] `pages/supporting-documents-if-applying-to-change-the-name-of-a-minor.ts` (decision 12); register after
+- [x] `pages/supporting-documents-if-applying-to-change-the-name-of-a-minor.ts` (decision 12); register after
   `ajuploadsupportinginfo`. Route and template modelled on `ajuploadsupportinginfo.{ts,njk}` with the two h2 sections.
-- [ ] `ajuploadsupporting.ts` comment (decision 9).
-- [ ] Tests: the declaration refuses Continue unticked, stores a list, continues to the supporting-documents page, Back
+- [x] `ajuploadsupporting.ts` comment (decision 9).
+- [x] Tests: the declaration refuses Continue unticked, stores a list, continues to the supporting-documents page, Back
   is `/citizenshipsection`; the content page renders both sections, the citizenship evidence line and no "applicant",
   continues to `/ajuploadsupporting`; `/ajuploadsupporting`'s Back link is the minor page on a minor trail and
   `/ajuploadsupportinginfo` on an adult one. Templates in `journey-templates.test.ts`.
+
+Done as: as planned, with these choices. The declaration's legend is not the page heading (the title is the h1, above
+the statements), so the template overrides `page_heading` like `/ajuploadsupportinginfo` and both new pages are in
+`OWN_HEADING`. The statements render as a bullet list; the capture shows the first as a paragraph and numbers the other
+three, and the wording is kept verbatim with straight apostrophes. The citizenship evidence item sits second in the
+Supporting documents list, after the birth certificate it refers to ("which you are asked for above"); the captured
+double space after "responsibility" is dropped. The lib's `chainFrom` test helper now stops at
+`/onbehalfofminordeclaration`, since the route no longer ends unregistered there, and the consent-letter describe's
+comment is updated to match. `/ajuploadsupporting`'s Back tests put both content pages on the trail with the wrong one
+visited last, so only the route walk passes them. `// TODO(welsh)` placeholders added (all English):
+`/onbehalfofminordeclaration` title, the four statements, errorMessage and option text; the minor supporting-documents
+page title, intro, documentsHeading, the five documents, statusHeading, statusIntro and the four status documents.
+Reused Welsh: "Datganiad", the documents intro line, the Translations heading and copy, and the privacy line from
+`/ajuploadsupportinginfo`. Test counts: deed-poll-journey 445 → 457 (seven in the declaration test, four in the
+supporting-documents test, one registry order test), web 1304 → 1330 (seven and nine in the two new route tests, two
+Back tests in `ajuploadsupporting.test.ts`, eight template tests); 2377 → 2415.
 
 ### Task 7: Check your answers and payment start
 - [ ] `src/pages/(journey)/check-answers.ts`: the new row labels and sections in `en` and `cy` (decision 13), the minor
