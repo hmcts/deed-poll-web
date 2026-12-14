@@ -383,6 +383,7 @@ function draft(overrides: Partial<ApplicationSummary> = {}): ApplicationSummary 
     reference: null,
     isDeletable: true,
     isPaid: false,
+    nextStep: null,
     ...overrides
   };
 }

@@ -268,6 +268,7 @@ function summary(id: string, status: ApplicationSummary["status"]): ApplicationS
     submittedAt: isDraft ? null : "2026-12-03T09:00:00Z",
     reference: isDraft ? null : "KBDP2026-000123",
     isDeletable: isDraft,
-    isPaid: false
+    isPaid: false,
+    nextStep: null
   };
 }

@@ -60,9 +60,9 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: Contract, adapter and mock
-- [ ] `openapi.yaml` from the contract file, `next_step` in the wire schema and domain type (camelCase above the adapter),
+- [x] `openapi.yaml` from the contract file, `next_step` in the wire schema and domain type (camelCase above the adapter),
   mock fixtures with a usual figure, a longer-than-usual one and none.
-- [ ] Tests: the client parses all three and an absent property.
+- [x] Tests: the client parses all three and an absent property.
 
 ### Task 2: The line
 - [ ] Decision 1 on the dashboard cards, `en` and `cy` (decision 3).

@@ -591,6 +591,32 @@ components:
         paid:
           type: boolean
           description: Whether the draft's latest stored payment status is success. A display hint, never evidence of payment.
+        next_step:
+          # The api's generator writes this as `{type: "null", $ref: CitizenNextStep}`, as it does every nullable
+          # reference, which read literally admits only null. Restated as the nullable object it means, in the form
+          # this file uses for `citizenship`. Not required: an api without phase 4a omits it, which reads as null.
+          allOf:
+            - $ref: "#/components/schemas/CitizenNextStep"
+          nullable: true
+          description: |
+            How long the step this application is waiting at the court for usually takes; null for a draft, for a
+            step with no usual length, and whenever the figure is not known. Restated from the phase 4a contract
+            (docs/plans/20261214-citizen-4b-api-contract.json).
+
+    CitizenNextStep:
+      type: object
+      description: How long the step being waited for usually takes. This app renders it and computes nothing.
+      required: [usual_days, longer_than_usual]
+      properties:
+        usual_days:
+          type: integer
+          minimum: 1
+          description: The usual length of this step, in whole calendar days, rounded up; at least 1.
+        longer_than_usual:
+          type: boolean
+          description: |
+            True when more calendar days than usual_days have passed since this step started; this app then says
+            "This is taking longer than usual." with no number.
 
     CreateDraftRequest:
       type: object
