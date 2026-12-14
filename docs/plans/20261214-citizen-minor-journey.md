@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: not started. **Do not merge until deed-poll-api's minor-journey plan (written in parallel, see
+Status: built (Tasks 0–9); waiting on the api plan's deploy to AAT and demo before merge. **Do not merge until deed-poll-api's minor-journey plan (written in parallel, see
 "Dependencies") is deployed to AAT and demo.**
 
 `/journeytype` → **Minor** already routes to `/parentsdetails`, which does not exist, so the minor journey ends on page
@@ -578,10 +578,10 @@ VITE_MIDDLEWARE=false`), both stopped afterwards: **34 passed**, including the t
 existing journey specs. Test counts: deed-poll-api-client 250 → 251 (the minor title case); 2435 → 2436.
 
 ### Task 9: Conformance notes and docs
-- [ ] Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 8 app, serially
+- [x] Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 8 app, serially
   (`node --test --test-concurrency=1 …`, mock reset first), and record per-suite numbers and which rows changed. Never
   quote a blended score.
-- [ ] `docs/conformance.md`: a "Minor journey" section with the table, and under "Deliberate divergences":
+- [x] `docs/conformance.md`: a "Minor journey" section with the table, and under "Deliberate divergences":
   - **The minor's age is the date of birth only** (decision 2): the fixed defect, with its sources. `F-` rows for
     `minorsdateofbirthandstatus_number_1` and `_radios_1` stay red, and so do edges `E10`/`E11` (they drive a radio
     the page no longer has); `I-4` passes only because its post carries no date, while the real rule (under 18 from the
@@ -593,10 +593,25 @@ existing journey specs. Test counts: deed-poll-api-client 250 → 251 (the minor
     page tests measure them. `MIN-5` is the new evidence line. `/ajnationalityact` stays unserved on the minor path, so
     `J-minor` stays red.
   - **`/minorsconsentletter` takes the api's five types**, not the extra `text/rtf`.
-- [ ] `docs/external-dependencies.md`: a "Minor journey" row in the deed-poll-api table (blocking merge: the api plan,
+- [x] `docs/external-dependencies.md`: a "Minor journey" row in the deed-poll-api table (blocking merge: the api plan,
   AAT) and the "Welsh strings awaiting translation (minor journey)" table (decision 15).
-- [ ] `.claude/rules/frontend.md` ("The 25 pages of the applicant journey") and the `page-registry.ts` header comment if
+- [x] `.claude/rules/frontend.md` ("The 25 pages of the applicant journey") and the `page-registry.ts` header comment if
   their page counts or "not built" notes are now wrong.
+
+Done as: as planned, with these findings. Run serially against this worktree's mock (reset first) and the app
+restarted before each suite (Redis and `deed-poll-idam` already running, ports free; both servers stopped afterwards).
+Parity went from 76/136 to **130/136**, improvements from 20/29 (18/29 expected) to **21/29**, and integrity stayed at
+**31/31**. Two of the plan's expectations were wrong, and the docs record what was measured. First, `J-minor` is
+**green**: the harness now skips the documented non-port `/ajnationalityact` (`P-17`, `F-38` and `F-39` report as
+skipped), so the ordering walks its 14 ported pages. Second, `E10` is **green by coincidence**: `fillOtherFields`
+fills the date with the year 2010, which makes the minor 16 today, so it routes to `/minorsconsentletter`. The same
+date sends `E11`'s "No" there too, so `E11` is red, and `E10` will go red when a 2010 birth turns 18. The six red parity
+rows are `C-25`, `E8`, `E11`, `F-32`, `F-34` and `O-/minorsdateofbirthandstatus`. Newly green improvements: `D2`, `D4`
+and `MIN-5`. Still red: `D6`, `MIN-1` and `MIN-8` (a fresh session reads adult copy), `D9` and `D10` (guards), and
+`D8`, `MIN-6` and `NAT-4` (out of scope). The `page-registry.ts` header said "Six pages" but listed seven, and still
+called the registry incomplete. Both are fixed, and it now records the 31 pages and the `/apply-as-an-adult` stop.
+`frontend.md`'s "25 pages" is now 31. The Welsh table groups the 98 markers by page rather than repeating every error
+string. No `// TODO(welsh)` placeholders added; test counts unchanged (2436).
 
 ## Success criteria
 

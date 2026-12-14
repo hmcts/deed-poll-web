@@ -343,3 +343,70 @@ The rows that turned green: `F-3`..`F-6`, `C-3`, `C-4`, `P-3`, `P-3h`, `P-4`, `P
 The improvements figure was measured while `D9` and `D10` still passed vacuously. Review then tightened both guards
 ("D9 and D10" above), which turns each red until the harness walks the branch it measures; the suite was not re-run
 after that change.
+
+## Minor journey (2026-12-14)
+
+The minor journey is built end to end (plan `docs/plans/20261214-citizen-minor-journey.md`), including a new exit,
+`/apply-as-an-adult`, that is not in the capture. Run serially (`node --test --test-force-exit --test-concurrency=1 …`)
+against this branch's mock, which was reset first, with the app restarted before each suite and no vault secrets:
+
+| Suite | Representative branches | This branch |
+|---|---|---|
+| Parity | 76/136 | 130/136 |
+| Improvements | 20/29 as measured (18/29 expected once the D9 and D10 guards fail) | 21/29 |
+| Integrity | 29/29 and 2/2 | 31/31 (`submission` and `sign-in`) |
+
+**Parity, now green:** every minor page is reachable and headed as captured (`P-9`..`P-15`, `P-18`, `P-20` and their
+`h` rows), with their fields and composition (`F-`/`C-` rows), plus edges `E6`, `E7`, `E9`, `E10` and `J-minor`.
+`P-17`, `F-38` and `F-39` now report as skipped documented non-ports, and `J-minor` walks the 14 ported pages of its
+ordering. **Still red, six rows:** `C-25` (above), `E8`, `E11`, `F-32`, `F-34` and
+`O-/minorsdateofbirthandstatus`. Every one is a deliberate divergence below.
+
+**Improvements, now green:** `D2`, `D4` and `MIN-5`. **Still red:** `D6`, `D8`, `D9`, `D10`, `MIN-1`, `MIN-6`, `MIN-8`
+and `NAT-4`. `D8`, `MIN-6` and `NAT-4` are out of scope for the plan. The others are explained below and under
+"D9 and D10" above.
+
+**Integrity:** unchanged at 31/31. `I-4` ("an age above 17 is rejected on the minor path") passes only because its
+post carries an age of 25 and no date. The page has no age field, so it refuses the post for the missing date of
+birth. The real rule (under 18 on today's
+Europe/London date) is measured by `libs/deed-poll-journey/src/journey/page-validation.test.ts` and the
+`/minorsdateofbirthandstatus` page tests.
+
+### The minor's age is the date of birth only
+
+The captured `/minorsdateofbirthandstatus` asks three overlapping age questions: a date of birth, an age in years
+(`_number_1`, bounded only by `maximum: 17`) and "Is the minor aged 16 or 17?" (`_radios_1`). It then lets the
+self-declared radio decide the consent-letter step, which is a legal step (`journey-map.md` §5.1 and §7 open question
+4; `minor-journey-nationality-redesign.md` §8). This build asks only for the date, which must be a real past date that
+makes the minor under 18 today. Whether the minor is 16 or 17 is worked out from the date and decides whether
+`/minorsconsentletter` is on the route. The consequences:
+
+- **`D2` is green**: the page title and h1 agree.
+- **`F-32`, `F-34` and `O-/minorsdateofbirthandstatus` stay red**: the number and radio fields are not built.
+- **`E10` is green only by coincidence, and `E11` is red.** Both edges drive the radio the page no longer has.
+  `fillOtherFields` fills the date with the year 2010, which makes the minor 16 today, so either answer goes to
+  `/minorsconsentletter`. When a 2010 birth turns 18, `E10` will go red as well (the page will refuse the date). That
+  is the harness's fixed date at work, not a regression.
+
+### A married minor exits to `/apply-as-an-adult`
+
+`/minorsmaritalstatus` = Yes goes to `/apply-as-an-adult`, which explains that the application has to be made as an
+adult application. Its one action, "Start an adult application", deletes the draft and starts again at `/journeytype`.
+The spec's edge to `/ajyourself` is marked as inferred from the option hint (§7 open question 2). Taking it would carry
+a minor's answers into an adult journey. **`E8` stays red.** `/apply-as-an-adult` is not a journey page, so a journey
+that leads there is incomplete and cannot reach payment.
+
+### The nationality pages are shared, with minor copy, not forked
+
+`/ajnationality`, `/naturalisation`, `/placeofbirth`, `/parentstatusatbirth`, `/cannot-use-this-service`,
+`/citizenshipsection` and `/check-answers` show copy that names the minor when the journey type is Minor
+(`/minorsnationality` is not built, and `/dateofbirth` is skipped because the minor's own date of birth is already
+known). A fresh harness session has no Minor answer, so it reads the adult copy, as with D9 and D10. **`D6`, `MIN-1`
+and `MIN-8` stay red** here, and are measured by the page tests of those routes instead. **`MIN-5` is green**: the
+minor supporting-documents page asks for citizenship evidence. `/ajnationalityact` stays unserved on the minor path,
+as on the adult path.
+
+### `/minorsconsentletter` takes the api's five file types
+
+The captured page also accepts `text/rtf`. This build accepts the same five types as the other upload pages (PDF, JPG,
+PNG, TIFF, Word `.docx`; see "Uploaded evidence is stored by the api" above). No suite moves, and `I-3` still holds.

@@ -97,8 +97,9 @@ Components are reusable parts of the user interface.
 
 ## Journey Pages — read this before the Page Controller Pattern below
 
-The 25 pages of the applicant journey do **not** use the hand-written controller pattern below. They are
-data plus copy:
+The 31 pages of the applicant journey (the spec's 25, less `/ajnationalityact`, plus the seven citizenship
+derivation pages; every page in `page-registry.ts`) do **not** use the hand-written controller pattern below.
+They are data plus copy:
 
 1. **Page definition** in `libs/deed-poll-journey/src/journey/pages/<id>.ts` — field names, types,
    `required`, options, and a `next(answers)` returning a URL path. **No citizen-facing copy.**

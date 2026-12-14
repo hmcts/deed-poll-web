@@ -5,12 +5,13 @@
  * stored. An unknown id THROWS by name rather than rendering an empty page — a typo in a page file
  * must fail on the first request, not produce a form with no fields.
  *
- * Pages are transcribed into `./pages/` across plan 01 tasks 3–5, journey by journey. The registry
- * is deliberately allowed to be incomplete while that happens: `PageDefinition.next` returns a URL
- * path, not an id, so a branch may point at a page that does not exist yet and the redirect 404s
- * instead of throwing mid-submission.
+ * Every journey of the spec is registered, the minor journey last
+ * (`docs/plans/20261214-citizen-minor-journey.md`): 31 pages. `PageDefinition.next` returns a URL
+ * path, not an id, so a branch may point at a page that is not a journey page: `/minorsmaritalstatus`
+ * = Yes goes to `/apply-as-an-adult`, a controller page, and `journeyRoute` stops there, so that
+ * journey can never reach payment.
  *
- * Six pages here are NOT in the spec's §3 inventory — `/naturalisation`, `/placeofbirth`,
+ * Seven pages here are NOT in the spec's §3 inventory — `/naturalisation`, `/placeofbirth`,
  * `/dateofbirth`, `/parentstatusatbirth`, `/britishcitizen`, `/citizenshipsection` and
  * `/cannot-use-this-service`. They replace the captured `/ajnationalityact`, which asked the
  * applicant to classify themselves under the British Nationality Act 1981 unaided. NAT-1 forbids
