@@ -6,10 +6,28 @@
 const SHUTDOWN_DEADLINE_MS = 10_000;
 // Only to kill Vite's HMR websocket, which keeps a dev server open.
 const DEV_SHUTDOWN_MS = 1_000;
+// A flush that hangs must not keep a faulted process alive.
+const FAULT_FLUSH_DEADLINE_MS = 2_000;
 
-export function installProcessHandlers(proc: ProcessHooks = process, logger: Pick<Console, "error"> = console): void {
-  proc.on("unhandledRejection", (reason: unknown) => exitOnFault("Unhandled promise rejection", reason, proc, logger));
-  proc.on("uncaughtException", (error: unknown) => exitOnFault("Uncaught exception", error, proc, logger));
+/**
+ * Install after App Insights has started: listeners run in the order they were added, so its own listener records the
+ * fault first, and the `flush` here sends that record before the exit drops it.
+ */
+export function installProcessHandlers(options: FaultOptions, proc: ProcessHooks = process): void {
+  const { flush, logger = console } = options;
+  let isExiting = false;
+
+  const exitOnFault = (what: string) => (fault: unknown) => {
+    if (isExiting) return;
+    isExiting = true;
+
+    logger.error(`${what}; exiting. ${describeFault(fault)}`);
+    const deadline = new Promise<void>((resolve) => setTimeout(resolve, FAULT_FLUSH_DEADLINE_MS));
+    Promise.race([flush().catch(() => undefined), deadline]).finally(() => proc.exit(1));
+  };
+
+  proc.on("unhandledRejection", exitOnFault("Unhandled promise rejection"));
+  proc.on("uncaughtException", exitOnFault("Uncaught exception"));
 }
 
 export function shutdownGracefully(server: ClosableServer, options: ShutdownOptions): () => void {
@@ -35,15 +53,18 @@ export function shutdownGracefully(server: ClosableServer, options: ShutdownOpti
 }
 
 // The name and message only: a stack or a request object could carry an applicant's data into the logs.
-function exitOnFault(what: string, fault: unknown, proc: ProcessHooks, logger: Pick<Console, "error">): void {
-  const detail = fault instanceof Error ? `${fault.name}: ${fault.message}` : `non-error value of type ${typeof fault}`;
-  logger.error(`${what}; exiting. ${detail}`);
-  proc.exit(1);
+function describeFault(fault: unknown): string {
+  return fault instanceof Error ? `${fault.name}: ${fault.message}` : `non-error value of type ${typeof fault}`;
 }
 
 interface ProcessHooks {
   on(event: "unhandledRejection" | "uncaughtException", listener: (fault: unknown) => void): unknown;
   exit(code: number): void;
+}
+
+interface FaultOptions {
+  flush: () => Promise<void>;
+  logger?: Pick<Console, "error">;
 }
 
 interface ClosableServer {

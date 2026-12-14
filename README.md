@@ -80,7 +80,8 @@ deed-poll-web/
 │   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
 │   ├── payment/                # Payment start, hand-over, return, status and destination
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
-│   ├── security/               # CSRF, session, rate limit, multipart parsing
+│   ├── analytics/              # whether GTM is on (enabled and a container id), which the CSP follows
+│   ├── security/               # CSRF, session, rate limit, multipart parsing, Redis client options, security events
 │   ├── submission/             # Submit the paid application, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite
 │   └── pages/                  # Routes (simple-router): (journey)/ (payment)/ (errors)/ (components)/
@@ -355,9 +356,8 @@ workspace by the library) and a Sonar stage configured by `sonar-project.propert
 [`docs/PIPELINES.md`](docs/PIPELINES.md) for what each stage runs and which gaps remain — Sonar in
 particular does not yet get a coverage report it can read.
 
-`.github/osv-scanner.toml` is still there as a suppression list, but nothing invokes it now that
-`.github/workflows/` is gone — and neither does anything call `.github/scripts/setup-sonarcloud-project.sh`,
-whose caller was one of those workflows. The Claude AI security scan went with them too.
+Nothing calls `.github/scripts/setup-sonarcloud-project.sh` now that `.github/workflows/` is gone, since its
+caller was one of those workflows. The Claude AI security scan went with them too.
 
 In the application itself, the checks that matter most are server-side. `yarn test:conformance:integrity`
 is the suite that asks whether a crafted request can get past a required field, an upload limit or a

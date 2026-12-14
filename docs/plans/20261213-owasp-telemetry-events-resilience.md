@@ -220,7 +220,8 @@ Redis still hangs a request. New `src/auth/session-store-outage.test.ts` drives 
 (whose client rejects) and `requireCitizen` through supertest. A request with a valid session cookie gets the 500
 error page: it is not redirected to sign in and does not reach the gated route. No existing test covered this, and the
 guarded store itself is unchanged. `src/server-lifecycle.ts` exports `installProcessHandlers`, which logs a fixed
-message with the error's name and message only, then exits 1, and `shutdownGracefully`, which calls `close` and then
+message with the error's name and message only, flushes telemetry (bounded at 2 s; added in review, because exiting
+at once dropped the fault App Insights had batched) and exits 1, and `shutdownGracefully`, which calls `close` and then
 `closeIdleConnections`, exits 0 once the server has closed, and otherwise exits 1 at 10 s in every environment. The
 1 s non-production exit stays, and a second signal is ignored. `server.ts` now only wires them. The error handler keeps
 an integer `status`/`statusCode` in 400 to 499, uses 500 for anything else (including a string status), passes to

@@ -13,8 +13,8 @@
 
 const UNROUTED = "unrouted";
 
-export function recordSecurityEvent(event: SecurityEvent, route: string | undefined, logger: Pick<Console, "info"> = console): void {
-  logger.info(JSON.stringify({ securityEvent: event.name, reason: event.reason, route: route ?? UNROUTED }));
+export function recordSecurityEvent(event: SecurityEvent, route?: string): void {
+  console.info(JSON.stringify({ securityEvent: event.name, reason: event.reason, route: route ?? UNROUTED }));
 }
 
 export type SecurityEvent =

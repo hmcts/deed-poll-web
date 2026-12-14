@@ -281,7 +281,9 @@ reason and the route pattern, and no uid, email, IP, draft, payment or session i
 On `SIGTERM` the server stops accepting connections, closes idle ones and exits once it has closed, or at a hard
 10 s deadline (`src/server-lifecycle.ts`). That assumes the pod's `terminationGracePeriodSeconds` is above 10. This
 chart's values set none, so it is whatever the HMCTS `nodejs` chart renders, or Kubernetes' default of 30 if that
-sets none either. An unhandled rejection or uncaught exception exits 1.
+sets none either. An unhandled rejection or uncaught exception exits 1, after flushing batched telemetry (bounded at
+2 s) so the fault App Insights records is sent before the process goes. The handlers are installed after
+`createApp()`, so App Insights' own listener records the fault first.
 
 ## References
 

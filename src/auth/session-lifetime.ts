@@ -82,7 +82,7 @@ export function sessionLifetime(): RequestHandler {
       // and 3).
       if (isSlowPayerReturn(req, now)) {
         await endSession(req);
-        recordSecurityEvent({ name: "session-timeout", reason: "slow-payer-return" }, req.route?.path);
+        recordSecurityEvent({ name: "session-timeout", reason: "slow-payer-return" });
         return res.redirect(303, `/login?returnTo=${encodeURIComponent(req.originalUrl)}`);
       }
       return endAndLandOnTimedOut(req, res, limit);

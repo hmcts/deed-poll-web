@@ -3,47 +3,98 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installProcessHandlers, shutdownGracefully } from "./server-lifecycle.js";
 
 describe("installProcessHandlers", () => {
-  it("should exit non-zero on an unhandled rejection", () => {
+  it("should flush telemetry and then exit non-zero on an unhandled rejection", async () => {
     // Arrange
-    const { proc, exit, logger } = fakeProcess();
-    installProcessHandlers(proc, logger);
+    const { proc, exit, logger, flush, order } = fakeProcess();
+    installProcessHandlers({ flush, logger }, proc);
 
     // Act
     proc.emit("unhandledRejection", new TypeError("boom"));
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
 
     // Assert
+    expect(order).toEqual(["flush", "exit"]);
     expect(exit).toHaveBeenCalledWith(1);
     expect(logger.error).toHaveBeenCalledWith("Unhandled promise rejection; exiting. TypeError: boom");
   });
 
-  it("should exit non-zero on an uncaught exception", () => {
+  it("should flush telemetry and then exit non-zero on an uncaught exception", async () => {
     // Arrange
-    const { proc, exit, logger } = fakeProcess();
-    installProcessHandlers(proc, logger);
+    const { proc, exit, logger, flush, order } = fakeProcess();
+    installProcessHandlers({ flush, logger }, proc);
 
     // Act
     proc.emit("uncaughtException", new RangeError("bang"));
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
 
     // Assert
+    expect(order).toEqual(["flush", "exit"]);
     expect(exit).toHaveBeenCalledWith(1);
     expect(logger.error).toHaveBeenCalledWith("Uncaught exception; exiting. RangeError: bang");
   });
 
-  it("should log neither the stack nor the value of a fault", () => {
+  it("should still exit when the flush fails", async () => {
     // Arrange
-    const { proc, logger } = fakeProcess();
-    installProcessHandlers(proc, logger);
-    const error = new Error("failed");
-    error.stack = "Error: failed\n    at citizen@example.com";
+    const { proc, exit, logger } = fakeProcess();
+    installProcessHandlers({ flush: () => Promise.reject(new Error("ingestion down")), logger }, proc);
 
     // Act
-    proc.emit("uncaughtException", error);
-    proc.emit("unhandledRejection", { email: "citizen@example.com" });
+    proc.emit("uncaughtException", new Error("bang"));
 
     // Assert
-    const logged = JSON.stringify(logger.error.mock.calls);
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1));
+  });
+
+  it("should exit by the two second deadline when the flush hangs", async () => {
+    // Arrange
+    vi.useFakeTimers();
+    const { proc, exit, logger } = fakeProcess();
+    installProcessHandlers({ flush: () => new Promise<void>(() => {}), logger }, proc);
+
+    // Act
+    proc.emit("uncaughtException", new Error("bang"));
+    await vi.advanceTimersByTimeAsync(1_999);
+    const exitedEarly = exit.mock.calls.length > 0;
+    await vi.advanceTimersByTimeAsync(1);
+
+    // Assert
+    expect(exitedEarly).toBe(false);
+    expect(exit).toHaveBeenCalledWith(1);
+    vi.useRealTimers();
+  });
+
+  it("should handle only the first fault while it is exiting", async () => {
+    // Arrange
+    const { proc, exit, logger, flush } = fakeProcess();
+    installProcessHandlers({ flush, logger }, proc);
+
+    // Act
+    proc.emit("uncaughtException", new Error("first"));
+    proc.emit("unhandledRejection", new Error("second"));
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
+
+    // Assert
+    expect(flush).toHaveBeenCalledOnce();
+    expect(logger.error).toHaveBeenCalledOnce();
+  });
+
+  it("should log neither the stack nor the value of a fault", () => {
+    // Arrange
+    const error = new Error("failed");
+    error.stack = "Error: failed\n    at citizen@example.com";
+    const first = fakeProcess();
+    const second = fakeProcess();
+    installProcessHandlers({ flush: first.flush, logger: first.logger }, first.proc);
+    installProcessHandlers({ flush: second.flush, logger: second.logger }, second.proc);
+
+    // Act
+    first.proc.emit("uncaughtException", error);
+    second.proc.emit("unhandledRejection", { email: "citizen@example.com" });
+
+    // Assert
+    const logged = JSON.stringify([...first.logger.error.mock.calls, ...second.logger.error.mock.calls]);
     expect(logged).not.toContain("citizen@example.com");
-    expect(logger.error).toHaveBeenLastCalledWith("Unhandled promise rejection; exiting. non-error value of type object");
+    expect(second.logger.error).toHaveBeenCalledWith("Unhandled promise rejection; exiting. non-error value of type object");
   });
 });
 
@@ -127,9 +178,15 @@ describe("shutdownGracefully", () => {
 });
 
 function fakeProcess() {
-  const exit = vi.fn();
+  const order: string[] = [];
+  const exit = vi.fn(() => {
+    order.push("exit");
+  });
+  const flush = vi.fn(async () => {
+    order.push("flush");
+  });
   const proc = Object.assign(new EventEmitter(), { exit });
-  return { proc, exit, logger: { error: vi.fn() } };
+  return { proc, exit, flush, order, logger: { error: vi.fn() } };
 }
 
 function fakeServer() {

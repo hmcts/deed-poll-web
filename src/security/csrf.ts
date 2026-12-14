@@ -77,7 +77,7 @@ export function csrfProtection(): RequestHandler {
       next();
       return;
     }
-    recordSecurityEvent({ name: "csrf-refused", reason: submitted === undefined ? "missing-token" : "wrong-token" }, req.route?.path);
+    recordSecurityEvent({ name: "csrf-refused", reason: submitted === undefined ? "missing-token" : "wrong-token" });
 
     // 403 and a page, not a redirect: a redirect to the start would silently discard whatever the
     // applicant just filled in, and would tell an attacker's page nothing either way. The far more

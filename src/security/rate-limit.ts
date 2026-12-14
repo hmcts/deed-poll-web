@@ -92,7 +92,7 @@ function limiter(limit: number, counted: "posts" | "page-views", skip: (req: Req
      * and it is recorded rather than hidden — a service under real abuse needs the shared store.
      */
     handler: (req: Request, res: Response, _next: NextFunction) => {
-      recordSecurityEvent({ name: "rate-limited", reason: counted }, req.route?.path);
+      recordSecurityEvent({ name: "rate-limited", reason: counted });
       const copy = localeCopy({ en, cy }, res);
       res.status(429).render("too-many-requests", copy);
     }

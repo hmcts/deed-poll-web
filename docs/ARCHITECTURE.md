@@ -53,12 +53,13 @@ One application at the repo root, plus a `libs/` workspace:
 deed-poll-web/
 ├── src/                        # the application
 │   ├── app.ts                  # composition root: middleware order, asset entries, chart path
-│   ├── server.ts               # listen
+│   ├── server.ts               # listen, then fault handlers and graceful shutdown (server-lifecycle.ts)
 │   ├── api/                    # deed-poll-api configuration (base URL, timeout)
 │   ├── journey/                # Express glue for journey pages
 │   ├── payment/                # payment start, hand-over, return, status, destination
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
-│   ├── security/               # CSRF, session, rate limit, multipart parsing
+│   ├── analytics/              # whether GTM is on (enabled and a container id), which the CSP follows
+│   ├── security/               # CSRF, session, rate limit, multipart parsing, Redis client options, security events
 │   ├── submission/             # submit the paid draft, double-submit latch
 │   ├── assets/                 # SCSS and JS bundles
 │   └── pages/                  # routes: (journey)/ (payment)/ (errors)/ (components)/ __conformance/
@@ -143,7 +144,10 @@ days to start). Failures are shown as copy (`src/journey/draft-failure.ts`); onl
 deletes the draft. The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
 `SESSION_SECRET`, ending after 24 idle minutes, 8 hours or the access token's expiry (see "Security posture" below). Consequences worth stating:
 
-- **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks.
+- **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks. During an
+  outage a session command fails at once or after a 5 s timeout rather than queueing (`src/security/redis-client.ts`),
+  so the request reaches the 500 error page; it is never treated as signed in or signed out
+  (`src/auth/session-store-outage.test.ts`).
 - **The session is serialised on every request.** It holds the sign-in and the draft id, not the answers.
 - **Nothing applicant-specific is cached anywhere else**, and nothing is written to disk.
 - Payment is a redirect out and back, and the citizen pays **before** the application is submitted (plan

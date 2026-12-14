@@ -11,12 +11,15 @@ describe("isGoogleTagManagerOn", () => {
 
   it("should be off when GTM is enabled but no container id is set, as in a deployed environment today", () => {
     expect(isGoogleTagManagerOn({ enabled: true, containerId: "" })).toBe(false);
-    expect(isGoogleTagManagerOn({ enabled: true, containerId: "  " })).toBe(false);
     expect(isGoogleTagManagerOn({ enabled: true })).toBe(false);
   });
 
   it("should be on only when GTM is enabled and a container id is set", () => {
     expect(isGoogleTagManagerOn({ enabled: true, containerId: "GTM-ABC123" })).toBe(true);
+  });
+
+  it("should treat any non-empty container id as on, as the snippets do, so the CSP never blocks a loader they inject", () => {
+    expect(isGoogleTagManagerOn({ enabled: true, containerId: "  " })).toBe(true);
   });
 });
 
