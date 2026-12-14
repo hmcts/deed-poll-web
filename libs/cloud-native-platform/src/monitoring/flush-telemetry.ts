@@ -1,4 +1,7 @@
-import * as appInsights from "applicationinsights";
+import appInsights from "applicationinsights";
+
+// The default import, not `import * as`: the package is CommonJS and sets `defaultClient` inside `setup()`, after an ES
+// namespace has already copied its exports, so the namespace copy stays undefined.
 
 /**
  * Sends whatever telemetry is still batched. A process about to exit on a fault calls this first: App Insights batches

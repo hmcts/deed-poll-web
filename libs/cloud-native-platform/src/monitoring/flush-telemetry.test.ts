@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const flush = vi.fn();
 const appInsights: { defaultClient?: { flush: typeof flush } } = {};
 
-vi.mock("applicationinsights", () => appInsights);
+vi.mock("applicationinsights", () => ({ default: appInsights }));
 
 const { flushTelemetry } = await import("./flush-telemetry.js");
 

@@ -1,4 +1,4 @@
-import * as appInsights from "applicationinsights";
+import appInsights from "applicationinsights";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type Logger, MonitoringService } from "./monitoring-service.js";
 import { queryRedactingSpanProcessor } from "./query-redacting-span-processor.js";
@@ -30,8 +30,10 @@ vi.mock("applicationinsights", () => {
   };
 
   return {
-    setup: vi.fn(() => mockSetup),
-    defaultClient: mockClient
+    default: {
+      setup: vi.fn(() => mockSetup),
+      defaultClient: mockClient
+    }
   };
 });
 

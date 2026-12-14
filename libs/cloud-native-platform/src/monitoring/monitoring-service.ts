@@ -1,8 +1,8 @@
-import * as appInsights from "applicationinsights";
+import appInsights, { type TelemetryClient } from "applicationinsights";
 import { queryRedactingSpanProcessor } from "./query-redacting-span-processor.js";
 
 export class MonitoringService {
-  private readonly client?: appInsights.TelemetryClient;
+  private readonly client?: TelemetryClient;
 
   constructor(
     connectionString: string,
