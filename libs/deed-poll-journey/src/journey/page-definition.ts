@@ -221,6 +221,11 @@ export interface FieldDefinition {
    */
   mustBePast?: boolean;
   /**
+   * For `date` fields: the subject must be younger than this many years on today's Europe/London date.
+   * Set on the minor's date of birth (18), which is how the journey decides it is a minor's.
+   */
+  youngerThanYears?: number;
+  /**
    * Makes this field required only when another field holds one of the listed values.
    *
    * Exists for `/ajnationalityact`: the captured service pairs "None of the above apply" with an
@@ -329,6 +334,8 @@ export interface DateErrorCopy {
   invalid: string;
   /** A date that must be in the past but is not. */
   future: string;
+  /** A date of birth making the subject `youngerThanYears` or older today. */
+  tooOld?: string;
 }
 
 export interface AddressErrorCopy {

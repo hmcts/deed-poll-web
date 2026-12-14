@@ -9,6 +9,7 @@
  * the citizenship evidence they upload on the next two pages.
  */
 import type { Answers } from "../answer-store.js";
+import { isMinorJourney } from "../minor-journey.js";
 import type { PageDefinition } from "../page-definition.js";
 
 export const citizenshipsection: PageDefinition = {
@@ -18,5 +19,5 @@ export const citizenshipsection: PageDefinition = {
   // the real back link; this is only the fallback for a deep link.
   backLink: "/dateofbirth",
   fields: [],
-  next: (answers: Answers) => (answers.journeytype_radios_1 === "Minor" ? "/onbehalfofminordeclaration" : "/ajuploadsupportinginfo")
+  next: (answers: Answers) => (isMinorJourney(answers) ? "/onbehalfofminordeclaration" : "/ajuploadsupportinginfo")
 };

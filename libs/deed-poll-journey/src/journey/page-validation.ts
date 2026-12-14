@@ -14,7 +14,8 @@
  */
 import { z } from "zod";
 import { type Answers, type AnswerValue, isParts } from "./answer-store.js";
-import { ADDRESS_PARTS, type FieldDefinition, type PageDefinition } from "./page-definition.js";
+import { ageOn, londonToday } from "./minor-journey.js";
+import { ADDRESS_PARTS, type DateErrorCopy, type FieldDefinition, type PageDefinition } from "./page-definition.js";
 
 /** Permissive by design: GOV.UK guidance is to check for a plausible shape, not RFC 5322. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+$/;
@@ -39,12 +40,13 @@ const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
  * service that collects a date, because a date input has no `label` — its question is the fieldset
  * legend, and a legend on a GOV.UK question page is a question.
  */
-const DERIVED_DATE_MESSAGES: Record<DateProblem, string> = {
+const DERIVED_DATE_MESSAGES: Required<DateErrorCopy> = {
   day: "The date must include a real day",
   month: "The date must include a real month",
   year: "The date must include a real year",
   invalid: "The date must be a real date",
-  future: "The date must be in the past"
+  future: "The date must be in the past",
+  tooOld: "The date makes the person too old"
 };
 
 const UK_COUNTRIES = new Set([
@@ -303,9 +305,9 @@ function addressSchema(field: FieldDefinition): z.ZodType {
  * A date composite. The spec records these fields as "required, date"; accepting day=99 is not
  * fidelity, it is a missing rule.
  *
- * Deliberately does NOT cross-check against a separate age field. The captured service asks for
- * both an age in years and a date of birth and never reconciles them — a genuine spec gap, carried
- * forward here rather than silently improved.
+ * There is no separate age field to cross-check: the captured service asks for an age in years and a
+ * date of birth and never reconciles them, so the minor's age is derived from the date alone
+ * (`youngerThanYears`) and the age field is not built.
  */
 function dateSchema(field: FieldDefinition): z.ZodType {
   return z.record(z.string(), z.string(), { error: missingMessage(field) }).check((ctx) => {
@@ -315,15 +317,21 @@ function dateSchema(field: FieldDefinition): z.ZodType {
       return;
     }
 
-    const problem = dateProblem(parts, field.mustBePast ?? true);
+    const problem = dateProblem(parts, field.mustBePast ?? true, field.youngerThanYears);
     if (problem) {
-      ctx.issues.push({ code: "custom", input: parts, message: field.errors?.date?.[problem] ?? DERIVED_DATE_MESSAGES[problem] });
+      ctx.issues.push({ code: "custom", input: parts, message: dateMessage(field, problem) });
     }
   });
 }
 
+/** `too-old` is optional in the copy, so a page without it falls back rather than rendering nothing. */
+function dateMessage(field: FieldDefinition, problem: DateProblem): string {
+  const key = problem === "too-old" ? "tooOld" : problem;
+  return field.errors?.date?.[key] ?? DERIVED_DATE_MESSAGES[key];
+}
+
 /** Which of a date's rules was broken, or null when it is usable. */
-function dateProblem(parts: Record<string, string>, mustBePast: boolean): DateProblem | null {
+function dateProblem(parts: Record<string, string>, mustBePast: boolean, youngerThanYears: number | undefined): DateProblem | null {
   const raw = { day: parts.day ?? "", month: parts.month ?? "", year: parts.year ?? "" };
 
   if (!/^\d{1,2}$/.test(raw.day)) return "day";
@@ -345,6 +353,7 @@ function dateProblem(parts: Record<string, string>, mustBePast: boolean): DatePr
   }
 
   if (mustBePast && date.getTime() > Date.now()) return "future";
+  if (youngerThanYears !== undefined && ageOn(date, londonToday()) >= youngerThanYears) return "too-old";
 
   return null;
 }
@@ -403,7 +412,7 @@ function hasEmailShape(value: string): boolean {
 }
 
 /** Which of a date's rules was broken. Keys the per-problem copy in `DateErrorCopy`. */
-type DateProblem = "day" | "month" | "year" | "invalid" | "future";
+type DateProblem = "day" | "month" | "year" | "invalid" | "future" | "too-old";
 
 /** One entry in the GOV.UK error summary. `href` anchors to the offending field. */
 export interface ErrorEntry {

@@ -30,6 +30,7 @@
  */
 import type { Answers, JourneyState } from "./answer-store.js";
 import { type CountryCategory, categoriseCountry } from "./countries.js";
+import { isMinorJourney } from "./minor-journey.js";
 
 /** "I don't know" — the answer that must never block an applicant (NAT-6, NAT-8). */
 export const DONT_KNOW = "I don't know";
@@ -48,7 +49,7 @@ const PRE_ACT_CUTOFF = new Date(1982, 11, 31);
  *
  * Reads the whole answer set rather than a narrowed argument object so a page's `next()` can call it
  * without knowing which fields feed it — the minor journey supplies the date of birth from a
- * different field, and that becomes a change here rather than at every call site.
+ * different field, which `subjectDateOfBirth` chooses.
  */
 export function deriveCitizenshipSection(answers: Answers): DerivedSection {
   const place = single(answers, "placeofbirth_select_1");
@@ -59,7 +60,7 @@ export function deriveCitizenshipSection(answers: Answers): DerivedSection {
     return { section: "Section 6 (1)", provenance: "derived", category, basis: [{ code: "naturalisation" }] };
   }
 
-  const dateOfBirth = parseDateParts(answers.minorsdateofbirthandstatus_date_1 ?? answers.dateofbirth_date_1);
+  const dateOfBirth = subjectDateOfBirth(answers);
   if (!dateOfBirth) {
     return { section: null, provenance: "awaiting-caseworker", category, basis: [{ code: "no-date-of-birth" }] };
   }
@@ -139,7 +140,7 @@ export function refreshCitizenshipRecord(state: JourneyState): void {
  * asked at all.
  */
 export function isSectionOneCandidate(answers: Answers): boolean {
-  const date = parseDateParts(answers.minorsdateofbirthandstatus_date_1 ?? answers.dateofbirth_date_1);
+  const date = subjectDateOfBirth(answers);
   if (!date) return false;
   const category = categoriseCountry(single(answers, "placeofbirth_select_1"));
 
@@ -148,10 +149,40 @@ export function isSectionOneCandidate(answers: Answers): boolean {
 
 /** Would this place and date make the applicant a section 11(1) candidate? */
 export function isSectionElevenCandidate(answers: Answers): boolean {
-  const date = parseDateParts(answers.minorsdateofbirthandstatus_date_1 ?? answers.dateofbirth_date_1);
+  const date = subjectDateOfBirth(answers);
   if (!date) return false;
 
   return date <= PRE_ACT_CUTOFF && categoriseCountry(single(answers, "placeofbirth_select_1")) !== "elsewhere";
+}
+
+/**
+ * Where the citizenship chain goes once the place and date of birth are known.
+ *
+ * Ask only the question that can change the outcome. The parental-status and British-citizen
+ * questions each decide a single limb, so asking both of everybody would put an unanswerable
+ * question in front of most applicants (MIN-8). An applicant born outside every recognised category
+ * reaches an explicit eligibility outcome rather than being carried on to a derivation that cannot
+ * produce anything (MIN-9). Exported because the adult route reaches it from `/dateofbirth` and the
+ * minor route, which already has the date, from `/placeofbirth`.
+ */
+export function afterBirthDetails(answers: Answers): string {
+  if (isSectionOneCandidate(answers)) return "/parentstatusatbirth";
+  if (isSectionElevenCandidate(answers)) return "/britishcitizen";
+  if (categoriseCountry(single(answers, "placeofbirth_select_1")) === "elsewhere") return "/cannot-use-this-service";
+
+  return "/citizenshipsection";
+}
+
+/**
+ * The date of birth of the person whose name changes: the minor's on a Minor journey, otherwise the
+ * applicant's.
+ *
+ * Chosen by journey type rather than by which field is present, because answers are kept when a
+ * branch is abandoned: an applicant who started a minor application and switched to Adult would
+ * otherwise have the minor's date derive the adult's section.
+ */
+export function subjectDateOfBirth(answers: Answers): Date | null {
+  return parseDateParts(isMinorJourney(answers) ? answers.minorsdateofbirthandstatus_date_1 : answers.dateofbirth_date_1);
 }
 
 /**

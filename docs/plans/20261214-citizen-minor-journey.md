@@ -285,23 +285,31 @@ deed-poll-journey 352 (32), deed-poll-api-client 249 (3), express-govuk-starter 
 simple-router 43 (4), express-session-postgres 40 (2), express-session-redis 7 (1) — 2153 in all.
 
 ### Task 1: Minor helpers, the under-18 rule, and the derivation's date of birth
-- [ ] `libs/deed-poll-journey/src/journey/minor-journey.ts` (decision 5): `MINOR_JOURNEY` (`"Minor"`),
+- [x] `libs/deed-poll-journey/src/journey/minor-journey.ts` (decision 5): `MINOR_JOURNEY` (`"Minor"`),
   `isMinorJourney`, `minorDateOfBirth`, `ageOn`, `londonToday`, `isSixteenOrSeventeen`. Export from `src/index.ts`.
   `journeytype.ts` and `citizenshipsection.ts` use `isMinorJourney` instead of their literal comparison.
-- [ ] `page-definition.ts`: `FieldDefinition.youngerThanYears?: number`; `DateErrorCopy.tooOld?: string`.
-- [ ] `page-validation.ts`: `dateProblem` returns `"too-old"` when `youngerThanYears` is set and `ageOn(date,
+- [x] `page-definition.ts`: `FieldDefinition.youngerThanYears?: number`; `DateErrorCopy.tooOld?: string`.
+- [x] `page-validation.ts`: `dateProblem` returns `"too-old"` when `youngerThanYears` is set and `ageOn(date,
   londonToday()) >= youngerThanYears`; `DateProblem` gains it; `DERIVED_DATE_MESSAGES.tooOld` is the English fallback;
   `dateSchema` passes the field. Rewrite the "Deliberately does NOT cross-check against a separate age field" comment:
   there is no age field now (decision 2).
-- [ ] `citizenship-derivation.ts` (decision 6): `subjectDateOfBirth(answers)` replaces the three
+- [x] `citizenship-derivation.ts` (decision 6): `subjectDateOfBirth(answers)` replaces the three
   `minorsdateofbirthandstatus_date_1 ?? dateofbirth_date_1` reads; `afterBirthDetails(answers)` (moved from
   `dateofbirth.ts`'s `nextFrom`, exported); `dateofbirth.ts` uses it.
-- [ ] Tests: `minor-journey.test.ts` (age the day before, on and after a birthday; 29 February in a non-leap year;
+- [x] Tests: `minor-journey.test.ts` (age the day before, on and after a birthday; 29 February in a non-leap year;
   16 and 17 true, 15 and 18 false; London date vs UTC across midnight in summer); `page-validation.test.ts` (a date
   making the subject 18 today is refused with the copy's `tooOld`, 17 years 364 days is accepted, a field without
   `youngerThanYears` is unaffected); `citizenship-derivation.test.ts`: replace "should read the minor's date of birth
   field in preference to the adult one" with "uses the minor's date on a Minor journey" and "uses `dateofbirth_date_1`
   on an Adult journey even when a minor's date is left over"; `dateofbirth.test.ts` unchanged and green.
+
+Done as: as planned, with three small choices. `DateProblem` gains `"too-old"` and a `dateMessage` helper maps it to the
+copy's `tooOld` key (the other problems keep their names); `DERIVED_DATE_MESSAGES` is now typed `Required<DateErrorCopy>`.
+`minor-journey.ts` imports `parseDateParts` from `citizenship-derivation.ts`, which imports `isMinorJourney` back: a
+cycle of call-time function references only, safe under ESM. `journeytype.ts` also uses `MINOR_JOURNEY` for its option
+value. `afterBirthDetails` keeps `nextFrom`'s comment; `subjectDateOfBirth` is exported beside it. No `// TODO(welsh)`
+added (no copy in this task). Test counts: deed-poll-journey 352 → 370 (new `minor-journey.test.ts` 15, four in
+`page-validation.test.ts`, one net in `citizenship-derivation.test.ts`); every other package unchanged, 2153 → 2171.
 
 ### Task 2: The parent and minor details pages
 - [ ] `pages/parentsdetails.ts`: fields in rendered order `parentsdetails_text_5` (required), `_text_6` (optional),

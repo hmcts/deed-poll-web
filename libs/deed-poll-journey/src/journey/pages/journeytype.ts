@@ -6,6 +6,7 @@
  * posts them verbatim to assert edges E1 and E2, and `validatePage` rejects anything outside the
  * offered set, so renaming a value silently breaks the branch.
  */
+import { isMinorJourney, MINOR_JOURNEY } from "../minor-journey.js";
 import type { PageDefinition } from "../page-definition.js";
 
 const FIELD = "journeytype_radios_1";
@@ -27,8 +28,8 @@ export const journeytype: PageDefinition = {
       name: FIELD,
       type: "radios",
       required: true,
-      options: [{ value: "Adult" }, { value: "Minor" }]
+      options: [{ value: "Adult" }, { value: MINOR_JOURNEY }]
     }
   ],
-  next: (answers) => (answers[FIELD] === "Minor" ? "/parentsdetails" : "/ajyourself")
+  next: (answers) => (isMinorJourney(answers) ? "/parentsdetails" : "/ajyourself")
 };
