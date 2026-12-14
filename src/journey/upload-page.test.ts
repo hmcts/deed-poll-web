@@ -138,6 +138,72 @@ describe("uploadPage", () => {
       expect(held(req, FIELD)).toBeUndefined();
     });
 
+    it("should read the api's list after a timeout, and show a file the api stored anyway as attached", async () => {
+      vi.mocked(uploadDocument).mockResolvedValue({ ok: false, error: { kind: "timeout", message: "m" } });
+      vi.mocked(openDraftUploads).mockImplementationOnce(async ({ session }) => {
+        getJourney(session).uploads = {
+          [FIELD]: [{ id: DOCUMENT_ID, documentId: DOCUMENT_ID, name: PDF.originalname, mimeType: "application/pdf", size: 2048 }]
+        };
+        return { ok: true };
+      });
+      const { req, res, render, redirect } = context();
+      req.files = [PDF];
+
+      await post(req, res);
+
+      expect(openDraftUploads).toHaveBeenCalledWith(req);
+      expect(redirect).toHaveBeenCalledWith(303, "/secondupload");
+      expect(render).not.toHaveBeenCalled();
+      expect(held(req, FIELD)).toEqual([expect.objectContaining({ id: DOCUMENT_ID })]);
+    });
+
+    it("should refuse with the list as the api holds it when the re-read finds no new file for this field", async () => {
+      vi.mocked(uploadDocument).mockResolvedValue({ ok: false, error: { kind: "timeout", message: "m" } });
+      const kept = { id: "doc-0", documentId: "doc-0", name: "earlier.pdf", mimeType: "application/pdf", size: 1024 };
+      vi.mocked(openDraftUploads).mockImplementationOnce(async ({ session }) => {
+        getJourney(session).uploads = { [FIELD]: [kept], [OTHER_FIELD]: [{ ...kept, id: "doc-9", documentId: "doc-9" }] };
+        return { ok: true };
+      });
+      const { req, res, render, redirect } = context();
+      getJourney(req.session).uploads = { [FIELD]: [kept] };
+      req.files = [PDF];
+
+      await post(req, res);
+
+      expect(redirect).not.toHaveBeenCalled();
+      expect(model(render).errors).toEqual([{ text: "not taking files", href: `#${FIELD}` }]);
+      expect(model(render).files.map((file) => file.id)).toEqual(["doc-0"]);
+    });
+
+    it("should leave the files unknown and show the draft failure when that list cannot be read either", async () => {
+      vi.mocked(uploadDocument).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "ECONNRESET" } });
+      vi.mocked(openDraftUploads).mockResolvedValueOnce({ ok: false, failure: "unavailable" });
+      const { req, res, render } = context();
+      getJourney(req.session).uploads = { [FIELD]: [] };
+      req.files = [PDF];
+
+      await post(req, res);
+
+      expect(respondToDraftFailure).toHaveBeenCalledWith("unavailable", req, res);
+      expect(render).not.toHaveBeenCalled();
+      expect(getJourney(req.session).uploads).toBeUndefined();
+    });
+
+    it.each<[string, ApiError]>([
+      ["a coded refusal", { kind: "validation", status: 400, message: "m", code: "DOCUMENT_TYPE" }],
+      ["a storage limit", { kind: "conflict", status: 409, message: "m", code: "DOCUMENT_LIMIT_DRAFT" }],
+      ["a 413", { kind: "too-large", status: 413, message: "m" }],
+      ["uploads switched off", { kind: "unavailable", status: 503, message: "m", code: "DOCUMENT_UPLOAD_UNAVAILABLE" }]
+    ])("should not read the list again after %s, which says nothing was stored", async (_case, error) => {
+      vi.mocked(uploadDocument).mockResolvedValue({ ok: false, error });
+      const { req, res } = context();
+      req.files = [PDF];
+
+      await post(req, res);
+
+      expect(openDraftUploads).not.toHaveBeenCalled();
+    });
+
     it("should log an undocumented refusal by kind and code only, never the file name or an id", async () => {
       const logged = captureConsole();
       vi.mocked(uploadDocument).mockResolvedValue({

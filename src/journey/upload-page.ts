@@ -88,6 +88,22 @@ export function uploadPage<C extends UploadPageCopy>(field: string): JourneyPage
             // Expired or deleted, as on every other draft call: the id names nothing, so it is forgotten.
             setApplicationId(state, undefined);
             await respondToDraftFailure("gone", req, res);
+          } else if (isUnsettled(stored.error)) {
+            // The api may have stored the file and only the answer was lost, and every attempt sends a new
+            // Idempotency-Key, so a retry cannot claim it. Its list is the truth: read it, so a file it holds is shown
+            // and can be removed rather than filed unseen. A failed read leaves the files unknown, which the next
+            // load reads again and the submit path refuses. A store that finishes after this read is still missed
+            // here; it is listed when check your answers or the next opening of the draft reads the list.
+            const before = new Set((state.uploads?.[field] ?? []).map((file) => file.id));
+            const listed = await openDraftUploads(req);
+            if (!listed.ok) {
+              delete getJourney(req.session).uploads;
+              await respondToDraftFailure(listed.failure, req, res);
+            } else if ((getJourney(req.session).uploads?.[field] ?? []).some((file) => !before.has(file.id))) {
+              // A file this field did not hold is now listed: most likely this one, so it is shown as attached rather
+              // than under "cannot accept files". If it is another window's, the citizen sees it in the list either way.
+              res.redirect(303, backToThisPage(page, state));
+            } else reject(copy.rejections[uploadRefusal(stored.error)]);
           } else reject(copy.rejections[uploadRefusal(stored.error)]);
           return true;
         }
@@ -174,6 +190,16 @@ function openDraftFor(req: Request): { id: string; accessToken: string } | undef
   const id = getJourney(req.session).applicationId;
   const accessToken = signedInCitizen(req.session)?.accessToken;
   return id && accessToken ? { id, accessToken } : undefined;
+}
+
+/**
+ * Whether a failed upload leaves it unknown if the api stored the file: no answer, a lost one, or one this app could not
+ * read. A refusal with its own code, a 413, an `auth` failure (no S2S token, so nothing was sent) and uploads switched
+ * off each say nothing was stored. `unauthorized` and `not-found` are answered before this is asked.
+ */
+function isUnsettled(error: ApiError): boolean {
+  if (error.kind === "unavailable") return error.code !== "DOCUMENT_UPLOAD_UNAVAILABLE";
+  return error.kind === "timeout" || error.kind === "invalid-response" || error.kind === "unknown";
 }
 
 /**
