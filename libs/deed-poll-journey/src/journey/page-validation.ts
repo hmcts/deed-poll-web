@@ -352,8 +352,10 @@ function dateProblem(parts: Record<string, string>, mustBePast: boolean, younger
     return "invalid";
   }
 
-  if (mustBePast && date.getTime() > Date.now()) return "future";
-  if (youngerThanYears !== undefined && ageOn(date, londonToday()) >= youngerThanYears) return "too-old";
+  // Today is not in the past, and "today" is the Europe/London calendar date the age rule also uses.
+  const today = londonToday();
+  if (mustBePast && date.getTime() >= today.getTime()) return "future";
+  if (youngerThanYears !== undefined && ageOn(date, today) >= youngerThanYears) return "too-old";
 
   return null;
 }

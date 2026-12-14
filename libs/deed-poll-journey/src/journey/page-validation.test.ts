@@ -419,6 +419,18 @@ describe("a date the subject must be younger than", () => {
     expect(result.errors).toEqual([{ text: "The minor must be under 18", href: anchor }]);
   });
 
+  it("should refuse a date of birth of today as not in the past", () => {
+    const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "14", month: "12", year: "2026" } });
+
+    expect(result.errors).toEqual([{ text: "Future", href: anchor }]);
+  });
+
+  it("should accept a date of birth of yesterday", () => {
+    const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "13", month: "12", year: "2026" } });
+
+    expect(result.valid).toBe(true);
+  });
+
   it("should accept a subject who is 17 years and 364 days old", () => {
     const result = validatePage(minorPage, { minorsdateofbirthandstatus_date_1: { day: "15", month: "12", year: "2008" } });
 
