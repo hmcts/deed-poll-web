@@ -88,6 +88,16 @@ export function uploadPage<C extends UploadPageCopy>(field: string): JourneyPage
             // Expired or deleted, as on every other draft call: the id names nothing, so it is forgotten.
             setApplicationId(state, undefined);
             await respondToDraftFailure("gone", req, res);
+          } else if (isUnsettled(stored.error)) {
+            // The api may have stored the file and only the answer was lost, and every attempt sends a new
+            // Idempotency-Key, so a retry cannot claim it. Its list is the truth: read it, so a file it holds is shown
+            // and can be removed rather than filed unseen. A failed read leaves the files unknown, which the next
+            // load reads again and the submit path refuses.
+            const listed = await openDraftUploads(req);
+            if (!listed.ok) {
+              delete getJourney(req.session).uploads;
+              await respondToDraftFailure(listed.failure, req, res);
+            } else reject(copy.rejections[uploadRefusal(stored.error)]);
           } else reject(copy.rejections[uploadRefusal(stored.error)]);
           return true;
         }
@@ -174,6 +184,16 @@ function openDraftFor(req: Request): { id: string; accessToken: string } | undef
   const id = getJourney(req.session).applicationId;
   const accessToken = signedInCitizen(req.session)?.accessToken;
   return id && accessToken ? { id, accessToken } : undefined;
+}
+
+/**
+ * Whether a failed upload leaves it unknown if the api stored the file: no answer, a lost one, or one this app could not
+ * read. A refusal with its own code, a 413, a bad S2S token (nothing was sent) and uploads switched off each say nothing
+ * was stored.
+ */
+function isUnsettled(error: ApiError): boolean {
+  if (error.kind === "unavailable") return error.code !== "DOCUMENT_UPLOAD_UNAVAILABLE";
+  return error.kind === "timeout" || error.kind === "invalid-response" || error.kind === "unknown";
 }
 
 /**
