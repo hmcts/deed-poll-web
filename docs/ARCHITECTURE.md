@@ -234,7 +234,8 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   silently refuses the hand-over from check your answers' `POST` (and `POST /pay`). AAT and preview set
   `PAYMENT_REDIRECT_ORIGINS` to `https://card.payments.service.gov.uk`; production sets nothing, so it refuses
   every hand-over. The strict policy applies in `dev:nowatch` too, so the
-  e2e suite runs under it.
+  e2e suite runs under it. Google's origins are allowed only when `gtm.enabled` is set *and* a container id is
+  given (`src/analytics/google-tag-manager.ts`), which no deployed environment does today.
 - **Rate limiting**: `src/security/rate-limit.ts`.
 - **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return. Until a held file carries a stored `documentId`, which only a future citizen upload route will set, check your answers will not start a payment and the return route will not submit; no setting switches this off. Every branch reaches the required `/ajuploadsupporting`, so today no online application can be sent (plan `docs/plans/20261213-upload-evidence-gate.md`).
 - **Applicant data never leaves the API call and the draft it is saved in.** It is not logged, and

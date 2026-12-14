@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: not started.
+Status: done (2026-12-14), pending Steve's pre-merge secret-length check.
 
 These are the remaining code findings from the OWASP Top 10:2025 assessment of deed-poll-web (2026-12-13, revised after
 a Copilot review). D1 (the upload gate, #132) and D2 (start-again session, #131) are separate.
@@ -230,11 +230,33 @@ unchanged.
 
 ### Task 4: Low items, docs and the final gate
 
-- [ ] Session secret length; CSP GTM flag; delete the OSV ignore.
-- [ ] Update any `CLAUDE.md` or docs line these change (for example a description of what telemetry records, or of
+- [x] Session secret length; CSP GTM flag; delete the OSV ignore.
+- [x] Update any `CLAUDE.md` or docs line these change (for example a description of what telemetry records, or of
   start-up checks).
-- [ ] Final gate: run the full validation commands. Write a "Done as" note per task: test counts before and after, and
+- [x] Final gate: run the full validation commands. Write a "Done as" note per task: test counts before and after, and
   any deviation. List for Steve:
   - the secret-length check to do before merge (decision 4);
   - whether events went through `trackEvent` or console;
   - which Kubernetes `terminationGracePeriodSeconds` the 10 s deadline assumes.
+
+Done as: `assertUsableSecret` in `src/security/session.ts` also refuses a production secret shorter than 32 characters,
+with a message naming the rule and not the value; the existing tests' secret is already 32 characters. New
+`src/analytics/google-tag-manager.ts` exports `isGoogleTagManagerOn`, the same `enabled and containerId` test the GTM
+snippets make, and `app.ts` passes it as `enableGoogleTagManager`. Its test drives `configureHelmet` through supertest
+and checks the CSP has no Google origin when GTM is disabled or has no container id, and has them as before when both
+are set. `.github/osv-scanner.toml` is deleted: its one entry was stale (the lockfile resolves undici 7.30.1), so the
+file was left empty. Docs: the session-secret lines in `DEPLOYMENT.md`, `external-dependencies.md` and the
+infrastructure-engineer agent; the CSP bullet in `ARCHITECTURE.md`; a telemetry, events and shutdown paragraph under
+`DEPLOYMENT.md`'s Monitoring; and the `osv-scanner.toml` mentions in `PIPELINES.md` and `.github/scripts/README.md`.
+`CLAUDE.md` needed no change. Final gate: `yarn install --immutable`, `yarn lint`, `yarn build`, `yarn test` and
+`git diff --check` all pass. Test counts: web 919 → 928; express-govuk-starter 145, cloud-native-platform 141,
+deed-poll-journey 319, deed-poll-api-client 163, simple-router 43, express-session-postgres 40,
+express-session-redis 7, all unchanged. Across the plan: web 865 → 928, cloud-native-platform 128 → 141,
+express-govuk-starter 134 → 145.
+
+For Steve:
+- Before merge, check that `web-session-secret` is at least 32 characters in every deployed vault (AAT, preview, and
+  production when it exists). A shorter one now stops the pod at boot (decision 4).
+- Events go through a structured `console.info` line, not `trackEvent` (see Task 2's note).
+- The 10 s shutdown deadline assumes `terminationGracePeriodSeconds` is above 10. This chart's values set none, so it is
+  whatever the HMCTS `nodejs` chart renders, or Kubernetes' default of 30. I could not check the rendered chart here.
