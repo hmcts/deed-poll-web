@@ -151,27 +151,26 @@ rows the captured summary has, in order. `C-25` stays red.
 Every other parity row for the shared tail is green: `P-22`…`P-25` and `C-22`…`C-24` cover
 `/ajconsent`, `/submittersemailaddress`, `/contacttelephonenumber` and `/check-answers` itself.
 
-### A journey with uploaded evidence stops at check-answers
+### Uploaded evidence is stored by the api, and the gate holds until it is
 
 The captured service accepts a supporting document on `/ajuploadsupporting` and lets the applicant send
-the application from `/check-answers`. This build does not yet store uploaded files: `deed-poll-api` has no
-citizen upload route, so the file is checked and then discarded. Sending an application whose evidence
-was never kept, and taking the fee for it, would be worse than not sending it at all.
+the application from `/check-answers`. This build sends each accepted file to `deed-poll-api` as it is attached
+and holds it only with the `documentId` the api returns (`docs/plans/20261214-citizen-5b-web-evidence-uploads.md`).
+Sending an application whose evidence was never kept, and taking the fee for it, would be worse than not sending it
+at all, so `submissionBlocker` (`libs/deed-poll-journey/src/journey/check-answers.ts`) still returns
+`unstored-evidence` for any route that holds a file without a stored document, and the payment-return route refuses
+to submit for the same reason (`/application-not-sent`). There is no setting that switches this off
+(`docs/plans/completed/20261213-upload-evidence-gate.md`). Against an api without the citizen upload routes every
+upload is refused as "not available", so nothing is held and a required upload page cannot be passed.
 
-So `submissionBlocker` (`libs/deed-poll-journey/src/journey/check-answers.ts`) returns `unstored-evidence`
-for any route that holds a file without a stored document (`HeldFile.documentId`). Check-answers shows that as
-an error, with the service's contact details and no Submit button, and the payment-return route refuses to
-submit for the same reason (`/application-not-sent`). There is no setting that switches this off. Only a
-stored document gets past it. `/ajuploadsupporting` is reached by every branch and requires a file, so today **no online
-application can be sent**. See `docs/plans/completed/20261213-upload-evidence-gate.md`.
+The accepted types narrow to the api's five (PDF, JPG, PNG, TIFF, Word `.docx`). The captured service also took
+legacy Word, spreadsheets, ODF, RTF, CSV and plain text, and its format line listed them. **No suite moves**:
+`parity/pages.test.js` compares reachability and headings and `parity/fields.test.js` field types, and integrity I-3
+(a bounded `accept` list) still holds with five types. The divergence is recorded here so that a later suite that
+measures the format line or the accepted types is not read as a regression.
 
-The consequence to expect in the scorecard: **none of the suites moves.** None of them walks past
-`/check-answers` or looks for its Submit button, and the upload pages keep their fields, limits and
-validation exactly as captured. The divergence is in what happens after the summary, and the suites do not
-measure that. It is recorded here so that a later suite that does measure it is not read as a regression.
-`adult-own-name.spec.ts`, `adult-legal-rep.spec.ts` and `adult-on-behalf.spec.ts` in
-`e2e-tests/tests/deed-poll/` assert the stop. The on-behalf branch holds a second gated upload, the consent
-letter.
+`adult-own-name.spec.ts`, `adult-legal-rep.spec.ts` and `adult-on-behalf.spec.ts` in `e2e-tests/tests/deed-poll/`
+walk past check your answers with stored evidence; the own-name and on-behalf specs pay and reach the confirmation.
 
 ### The session times out at 24 minutes, but says nothing before it does
 

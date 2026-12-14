@@ -154,16 +154,35 @@ now untrue; removed rather than reworded, so it adds no Welsh string. The one ne
 in `cy` with `// TODO(welsh)`, for Task 4's table.
 
 ### Task 4: e2e and docs
-- [ ] Extend `e2e-tests/tests/deed-poll/adult-own-name.spec.ts` (and the on-behalf spec) to upload a PDF, see it listed,
+- [x] Extend `e2e-tests/tests/deed-poll/adult-own-name.spec.ts` (and the on-behalf spec) to upload a PDF, see it listed,
   remove one, and reach payment; add a refusal case through the mock seed. Run `yarn test:e2e --workers=1` by hand and
   record the result. Port 3200 may be held by another worktree's older mock: if so, run this worktree's mock on 3201
   (`DEED_POLL_API_MOCK_PORT=3201 yarn mock:api`), start the app with `DEED_POLL_API_URL=http://127.0.0.1:3201
   REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false` and `AZURE_CONFIG_DIR` set to an empty directory
   (`docs/PIPELINES.md`), run the suite with `DEED_POLL_API_MOCK_URL=http://127.0.0.1:3201`, and stop every server you
   started afterwards. Check port 3000 is free first; never stop a server you did not start.
-- [ ] Docs: `CLAUDE.md` decision 1 ("Uploaded files are still discarded…" becomes what is true now) and the upload
+- [x] Docs: `CLAUDE.md` decision 1 ("Uploaded files are still discarded…" becomes what is true now) and the upload
   comments in `uploads.ts` and `upload-page.ts`; `docs/external-dependencies.md` (the Documents row: built, depends on
   5a and on staging being switched on per environment, which demo cannot do); the Welsh table (decision 10).
+
+Done as: the shared walk (`walk-journey.ts`) attaches a file by mistake on `/ajuploadsupporting`, sees it listed,
+removes it, attaches the real one, and `expectReadyToSubmit` replaces `expectStoppedAtCheckAnswers`: no blocker heading,
+and Submit is offered. The own-name spec gets its four payment walks back from git history (success, pending, failure
+and retry, payments unavailable). The success walk also seeds `DOCUMENT_CONTENT` through `/__mock/refuse-upload`, sees
+the error anchored to the input with the refused file not listed, and still pays. The on-behalf spec pays to the
+confirmation with its stored consent letter. The legal-rep spec asserts only that it is ready to submit.
+`/application-not-sent` and `/payment-problem` are still visited directly.
+
+E2E result, 2026-12-14: `yarn test:e2e --workers=1` against this worktree's mock on 3201 (3200 was held by another
+worktree's mock) passed 31/31. A first run failed the two payment hand-overs: the app had been started with
+`DEED_POLL_API_URL=http://127.0.0.1:3201`, the mock names its card page `localhost:3201`, and `approvePaymentRedirect`
+refused the origin. Start the app with `http://localhost:3201`, the name the mock uses, not the `127.0.0.1` this task
+says.
+
+Docs: `CLAUDE.md` decision 1, `README.md`, `docs/ARCHITECTURE.md` (uploads), `docs/conformance.md` (the uploads
+section, now recording the narrowed types and that no suite moves), the Documents row in
+`docs/external-dependencies.md` (5a first, `DOCUMENT_STAGING_ENABLED` per environment, demo cannot) and its new "Welsh
+strings awaiting translation (5b)" table.
 
 ## Success criteria
 

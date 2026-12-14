@@ -20,9 +20,14 @@ const CONTINUE = "Continue";
 
 export const CHECK_ANSWERS_PATH = "/check-answers";
 
-/** The check-answers blocker for a journey holding uploaded evidence the api has not stored. */
-const UNSTORED_EVIDENCE_ERROR =
-  "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply.";
+/** A `KBDP{year}-{serial}` reference, allocated by the API and never built in this repo. */
+export const REFERENCE_PATTERN = /^KBDP\d{4}-\d+$/;
+
+/** The return route GOV.UK Pay sends the citizen back to, with the draft's id. */
+const PAYMENT_RETURN_PATTERN = /^\/payment-return\/[^/]+$/;
+
+/** The heading check your answers shows while any held file has not been stored by the api. */
+const UNSTORED_EVIDENCE_HEADING = "You cannot send this application online yet";
 
 const NEW_FORENAMES = "Alex";
 const NEW_SURNAME = "Rivers";
@@ -56,12 +61,7 @@ const BRANCHES: Readonly<Record<AdultBranch, readonly JourneyStep[]>> = {
     },
     {
       path: "/consentlettertolodgeonbehalfofanadult",
-      fill: (page) =>
-        page.getByLabel("Upload a file", { exact: true }).setInputFiles({
-          name: "consent-letter.pdf",
-          mimeType: "application/pdf",
-          buffer: Buffer.from("%PDF-1.4 mock consent letter")
-        }),
+      fill: (page) => attach(page, "consent-letter.pdf"),
       button: "Upload file",
       expectBackLink: "/ajyourself"
     },
@@ -125,21 +125,19 @@ const SHARED_STEPS: readonly JourneyStep[] = [
   // Derived from the answers above and shown for information, so there is nothing to answer.
   { path: "/citizenshipsection" },
   { path: "/ajuploadsupportinginfo" },
+  // Attaching a file is its own round-trip, which is what makes the affordance work without JavaScript, and each one
+  // is sent to the api as it is attached. The first file is attached by mistake and removed, which deletes it at the
+  // api too; the page then lists only what the api still holds.
+  { path: "/ajuploadsupporting", fill: (page) => attach(page, "wrong-document.pdf"), button: "Upload file" },
+  { path: "/ajuploadsupporting", expectVisible: "wrong-document.pdf", button: "Remove" },
   {
     path: "/ajuploadsupporting",
-    // Attaching a file is its own round-trip, which is what makes the affordance work without
-    // JavaScript. The bytes are held in memory rather than read from a fixture on disk: nothing about
-    // this test needs a real PDF, only a file the server's MIME allowlist accepts.
-    fill: (page) =>
-      page.getByLabel("Upload a file", { exact: true }).setInputFiles({
-        name: "proof-of-citizenship.pdf",
-        mimeType: "application/pdf",
-        buffer: Buffer.from("%PDF-1.4 mock supporting document")
-      }),
+    expectAbsent: "wrong-document.pdf",
+    fill: (page) => attach(page, "proof-of-citizenship.pdf"),
     button: "Upload file"
   },
-  // The same page again, now listing the attached file — a second rendering, so a second accessibility
-  // assertion — and this time Continue moves the journey on.
+  // The same page again, now listing the stored file — a further rendering, so a further accessibility assertion —
+  // and this time Continue moves the journey on.
   { path: "/ajuploadsupporting", expectVisible: "proof-of-citizenship.pdf" },
   { path: "/ajconsent", fill: (page) => page.getByRole("checkbox", { name: DECLARATION }).check() },
   { path: "/submittersemailaddress", fill: (page) => fill(page, "Email address", CORRESPONDENCE_EMAIL) },
@@ -167,6 +165,7 @@ export async function walkToCheckAnswers(page: Page, branch: AdultBranch = "own-
   for (const step of steps) {
     await expect(page).toHaveURL(step.path);
     if (step.expectVisible) await expect(page.getByText(step.expectVisible)).toBeVisible();
+    if (step.expectAbsent) await expect(page.getByText(step.expectAbsent)).toHaveCount(0);
     if (step.expectBackLink) await expect(page.getByRole("link", { name: "Back", exact: true })).toHaveAttribute("href", step.expectBackLink);
     await expectNoAccessibilityViolations(page, step.path);
 
@@ -178,27 +177,56 @@ export async function walkToCheckAnswers(page: Page, branch: AdultBranch = "own-
 }
 
 /**
- * Check the summary shows the answers given, and that it offers no way to pay.
+ * Check the summary shows the answers given, and that its evidence is stored, so it offers Submit.
  *
  * Asserting the names rather than every row: the row set, its order and its labels are covered over HTTP
  * by the journey lib's own check-answers tests, and repeating that here would be a slower copy of them.
  * What only a browser can show is that the answers typed 18 pages ago survived the walk.
  *
- * The walk attaches a file, and nothing stores uploaded evidence yet, so the journey stops here: no Submit, and so no
- * payment (`docs/plans/20261213-upload-evidence-gate.md`). When real uploads exist, the payment walks this replaced
- * come back from git history.
+ * Every file the walk attached was stored by the api, so the upload gate
+ * (`docs/plans/completed/20261213-upload-evidence-gate.md`) has nothing to stop. Leaving the page is `payAndReturn`'s,
+ * because Submit starts a payment.
  */
-export async function expectStoppedAtCheckAnswers(page: Page): Promise<void> {
+export async function expectReadyToSubmit(page: Page): Promise<void> {
   await expect(page).toHaveURL(CHECK_ANSWERS_PATH);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Check your answers");
   await expect(page.getByText(NEW_FORENAMES, { exact: true })).toBeVisible();
   await expect(page.getByText(NEW_SURNAME, { exact: true })).toBeVisible();
   await expect(page.getByText(OLD_SURNAME, { exact: true })).toBeVisible();
 
-  await expect(page.getByRole("heading", { level: 2, name: "You cannot send this application online yet" })).toBeVisible();
-  await expect(page.locator(".govuk-error-summary").getByText(UNSTORED_EVIDENCE_ERROR)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Submit", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: UNSTORED_EVIDENCE_HEADING })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeVisible();
   await expectNoAccessibilityViolations(page, CHECK_ANSWERS_PATH);
+}
+
+/**
+ * Start a payment, go to the card page and come back.
+ *
+ * `button` is what starts it: Submit on check your answers, or Try again on the failed page. There is no fee page:
+ * GOV.UK Pay shows the amount. The mock's stand-in card page is not a page at all — it sends the browser straight
+ * back to `/payment-return/{draftId}`, as GOV.UK Pay does when the citizen finishes — so whether the payment
+ * succeeded is decided by the mock's scenario and read back from the api, never from the page the browser was on.
+ *
+ * Where this lands is the caller's assertion, because that is the thing under test: a successful payment is
+ * submitted and reaches the confirmation, a failed one the retry page and an unfinished one the holding page.
+ */
+export async function payAndReturn(page: Page, button = "Submit"): Promise<void> {
+  const returned = page.waitForResponse((response) => PAYMENT_RETURN_PATTERN.test(new URL(response.url()).pathname));
+
+  await page.getByRole("button", { name: button, exact: true }).click();
+  await returned;
+}
+
+/**
+ * Choose a file on the page's one upload input. The bytes are held in memory rather than read from a fixture on disk:
+ * nothing here needs a real PDF, only a file the server's MIME allowlist accepts.
+ */
+export function attach(page: Page, name: string): Promise<void> {
+  return page.getByLabel("Upload a file", { exact: true }).setInputFiles({
+    name,
+    mimeType: "application/pdf",
+    buffer: Buffer.from(`%PDF-1.4 mock ${name}`)
+  });
 }
 
 async function fillRepresentativeDetails(page: Page): Promise<void> {
@@ -228,6 +256,8 @@ interface JourneyStep {
   button?: string;
   /** Text this rendering of the page must show before anything is done to it. */
   expectVisible?: string;
+  /** Text this rendering of the page must not show: a file that was removed. */
+  expectAbsent?: string;
   /** Where this rendering's Back link must point. */
   expectBackLink?: string;
 }

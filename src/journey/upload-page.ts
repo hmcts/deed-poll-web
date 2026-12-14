@@ -1,8 +1,10 @@
 /**
  * The POST and view of a journey page that holds files: `/ajuploadsupporting` and the consent letter page.
  *
- * Written once so the two pages cannot drift apart in how they attach, withdraw and refuse a file. Lives
- * outside `pages/` deliberately: `simple-router` mounts every `.ts` file under `pages/` as a route.
+ * Written once so the two pages cannot drift apart in how they attach, withdraw and refuse a file. Attaching sends the
+ * bytes to deed-poll-api and holds only the metadata and the api's id; withdrawing deletes the file there first
+ * (`docs/plans/20261214-citizen-5b-web-evidence-uploads.md`). Lives outside `pages/` deliberately: `simple-router`
+ * mounts every `.ts` file under `pages/` as a route.
  */
 import { type ApiError, deleteDocument, uploadDocument } from "@hmcts/deed-poll-api-client";
 import {

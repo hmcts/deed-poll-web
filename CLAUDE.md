@@ -21,9 +21,12 @@ measured.
    into the journey engine's state and each valid page is saved back. The session, in Redis, keeps only the sign-in and
    the id of the open draft. All persistence, fee resolution and payment state belong to `deed-poll-api`. There is no ORM
    schema, no database connection string and no database secret in the chart — do not add one, and do not add a
-   persistence layer here. Uploaded files are still discarded after the check: the api built no draft documents. Until
-   a held file carries a stored `documentId`, check-answers will not start a payment and the return route will not
-   submit (plan `docs/plans/completed/20261213-upload-evidence-gate.md`); there is no switch to turn that off.
+   persistence layer here. Uploaded files go to the api as each is attached (`POST /citizen/applications/{id}/documents`)
+   and their bytes are not kept here; a file is held only with the `documentId` the api returns, removing it deletes it
+   there, and opening a draft rebuilds the held files from the api's list (plan
+   `docs/plans/20261214-citizen-5b-web-evidence-uploads.md`). Until every held file carries a stored `documentId`,
+   check-answers will not start a payment and the return route will not submit (plan
+   `docs/plans/completed/20261213-upload-evidence-gate.md`); there is no switch to turn that off.
 2. **`deed-poll-api` serves the citizen draft operations** (`/citizen/applications`: create, list, read, save, delete; the list with `include=submitted` also
    returns submitted applications, each with an api-computed status, action, deletable and paid flag, and a `next_step` (null, or the usual length in days and whether it is taking longer than usual) that "Your
    applications" renders and never decides, and a delete may be refused 409 `HOLDS_PAYMENT`),

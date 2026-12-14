@@ -95,7 +95,7 @@ export function hasUnstoredUpload(state: JourneyState): boolean {
 }
 
 /**
- * Forget a held file by its id.
+ * Forget a held file by its id. Only the session's record: the upload page deletes the file at deed-poll-api first.
  *
  * The applicant must be able to withdraw a document they attached by mistake, and an upload cannot
  * be corrected by re-uploading — the list only grows. Silently ignores an unknown id: a duplicate
