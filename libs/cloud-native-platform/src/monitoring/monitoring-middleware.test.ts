@@ -105,7 +105,7 @@ describe("monitoringMiddleware", () => {
 
     expect(mockTrackRequest).toHaveBeenCalledWith({
       name: "GET /test",
-      url: "/test?query=value",
+      url: "/test",
       duration: expect.any(Number),
       resultCode: 200,
       success: true,
@@ -115,6 +115,28 @@ describe("monitoringMiddleware", () => {
         userAgent: "Mozilla/5.0"
       }
     });
+  });
+
+  it("should track the OAuth callback without its query string", () => {
+    const mockTrackRequest = vi.fn();
+    vi.mocked(MonitoringService).mockImplementation(function (this: any) {
+      return { trackRequest: mockTrackRequest, trackException: vi.fn(), trackEvent: vi.fn(), trackMetric: vi.fn(), flush: vi.fn() };
+    } as any);
+    const callback = { ...req, path: "/oauth2/callback", url: "/oauth2/callback?code=x&state=y", route: { path: "/oauth2/callback" } };
+    let finishCallback: () => void;
+    res.on = vi.fn((event: string, callback: () => void) => {
+      if (event === "finish") {
+        finishCallback = callback;
+      }
+    }) as any;
+
+    monitoringMiddleware(config)(callback as Request, res as Response, next);
+    finishCallback!();
+
+    const tracked = JSON.stringify(mockTrackRequest.mock.calls[0][0]);
+    expect(tracked).toContain('"url":"/oauth2/callback"');
+    expect(tracked).not.toContain("code=");
+    expect(tracked).not.toContain("state=");
   });
 
   it("should track exception on error event", () => {
@@ -178,7 +200,7 @@ describe("monitoringMiddleware", () => {
 
     expect(mockTrackRequest).toHaveBeenCalledWith({
       name: "GET /test",
-      url: "/test?query=value",
+      url: "/test",
       duration: expect.any(Number),
       resultCode: 200,
       success: true,
@@ -219,7 +241,7 @@ describe("monitoringMiddleware", () => {
 
     expect(mockTrackRequest).toHaveBeenCalledWith({
       name: "GET /test",
-      url: "/test?query=value",
+      url: "/test",
       duration: expect.any(Number),
       resultCode: 500,
       success: false,

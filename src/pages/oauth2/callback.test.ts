@@ -245,6 +245,89 @@ describe("GET /oauth2/callback", () => {
   });
 });
 
+describe("GET /oauth2/callback security events", () => {
+  // Every value a sign-in carries that could identify the citizen or their session.
+  const PERSONAL = ["uid-1", "citizen@example.com", "203.0.113.9", "draft-paid", "sess-1", "access-token-1", "id-token-1", "code-1", "expected"];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(completeLogin).mockResolvedValue({ ...CITIZEN, accessToken: "access-token-1", idToken: "id-token-1" });
+    vi.mocked(signIn).mockResolvedValue();
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [] });
+  });
+
+  it.each([
+    ["a citizen signs in", { code: "code-1", state: "expected" }, CITIZEN.roles, { securityEvent: "sign-in", reason: "citizen" }],
+    ["a user without the citizen role signs in", { code: "code-1", state: "expected" }, [], { securityEvent: "sign-in", reason: "no-citizen-role" }],
+    [
+      "IDAM reports the sign-in cancelled",
+      { error: "access_denied", state: "expected" },
+      CITIZEN.roles,
+      { securityEvent: "sign-in-refused", reason: "cancelled" }
+    ],
+    ["IDAM reports another error", { error: "server_error", state: "expected" }, CITIZEN.roles, { securityEvent: "sign-in-refused", reason: "idam-error" }],
+    ["the state belongs to another flow", { code: "code-1", state: "other" }, CITIZEN.roles, { securityEvent: "sign-in-refused", reason: "state-mismatch" }]
+  ])("should log one line naming the route, and nothing personal, when %s", async (_case, query, roles, expected) => {
+    vi.mocked(completeLogin).mockResolvedValue({ ...CITIZEN, roles, accessToken: "access-token-1", idToken: "id-token-1" });
+    const { req, res } = eventContext(query);
+
+    await GET(req, res);
+
+    expect(securityEvents()).toEqual([{ ...expected, route: "/oauth2/callback" }]);
+    expectNothingPersonal(PERSONAL);
+  });
+
+  it("should log a refused sign-in when the code exchange fails", async () => {
+    vi.mocked(completeLogin).mockRejectedValue(new Error("bad code"));
+    const { req, res } = eventContext({ code: "code-1", state: "expected" });
+
+    await GET(req, res);
+
+    expect(securityEvents()).toEqual([{ securityEvent: "sign-in-refused", reason: "code-exchange-failed", route: "/oauth2/callback" }]);
+    expectNothingPersonal(PERSONAL);
+  });
+
+  it("should log a refused sign-in when there is no flow in progress", async () => {
+    const { req, res } = eventContext({ code: "code-1", state: "expected" }, null);
+
+    await GET(req, res);
+
+    expect(securityEvents()).toEqual([{ securityEvent: "sign-in-refused", reason: "no-flow", route: "/oauth2/callback" }]);
+  });
+
+  it("should log a refused sign-in when a restarted sign-in comes back with no flow either", async () => {
+    const { req, res } = eventContext({ code: "code-1", state: "random.1" }, null);
+
+    await GET(req, res);
+
+    expect(securityEvents()).toEqual([{ securityEvent: "sign-in-refused", reason: "cookies-not-kept", route: "/oauth2/callback" }]);
+  });
+
+  function eventContext(query: Record<string, unknown>, flow: typeof FLOW | null = FLOW) {
+    const built = context(query, flow);
+    Object.assign(built.req, {
+      route: { path: "/oauth2/callback" },
+      ip: "203.0.113.9",
+      sessionID: "sess-1",
+      user: { email: "citizen@example.com" }
+    });
+    built.session.draftId = "draft-paid";
+    return built;
+  }
+});
+
+function securityEvents(): unknown[] {
+  return vi.mocked(console.info).mock.calls.map(([line]) => JSON.parse(String(line)));
+}
+
+function expectNothingPersonal(values: string[]): void {
+  const logged = JSON.stringify(vi.mocked(console.info).mock.calls);
+  for (const value of values) expect(logged).not.toContain(value);
+}
+
 function context(query: Record<string, unknown>, flow: typeof FLOW | null = FLOW) {
   const save = vi.fn((callback: (error?: Error) => void) => callback());
   const session = { ...(flow ? { citizenSignIn: { flow } } : {}), save } as Record<string, unknown> & { save: typeof save };

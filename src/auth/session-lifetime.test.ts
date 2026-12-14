@@ -3,7 +3,7 @@ import type { SessionData } from "express-session";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { endSession } from "./citizen-session.js";
 import { endSessionUrl } from "./idam.js";
-import { ABSOLUTE_SECONDS, IDLE_SECONDS, sessionLifetime, sessionStoreTtl } from "./session-lifetime.js";
+import { ABSOLUTE_SECONDS, endAndLandOnTimedOut, IDLE_SECONDS, sessionLifetime, sessionStoreTtl } from "./session-lifetime.js";
 
 vi.mock("./idam.js", () => ({ endSessionUrl: vi.fn() }));
 vi.mock("./citizen-session.js", async (importOriginal) => ({
@@ -198,6 +198,79 @@ describe("sessionLifetime", () => {
 
     expect(next).toHaveBeenCalled();
   });
+});
+
+describe("session-timeout events", () => {
+  const PERSONAL = ["uid-77", "access-token-77", "id-token-77", "draft-77", "sess-77", "203.0.113.9"];
+
+  beforeEach(() => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+  });
+
+  it.each([
+    ["idle-limit", { lastSeenAt: NOW - IDLE_SECONDS }],
+    ["absolute-limit", { lastSeenAt: NOW - 30, authenticatedAt: NOW - ABSOLUTE_SECONDS }],
+    // The token's expiry is the absolute limit too: the session can last no longer than the token.
+    ["absolute-limit", { lastSeenAt: NOW - 30, expiresAt: NOW }]
+  ])("should log one %s timeout from the middleware, before any route matched, and nothing personal", async (reason, times) => {
+    const { req, res, next } = identifiable(context(identifiableCitizen(times)));
+
+    await sessionLifetime()(req, res, next);
+
+    expect(securityEvents()).toEqual([{ securityEvent: "session-timeout", reason, route: "unrouted" }]);
+    expectNothingPersonal(PERSONAL);
+  });
+
+  it("should log a slow payer's return as its own timeout reason", async () => {
+    const session = {
+      ...identifiableCitizen({ lastSeenAt: NOW - IDLE_SECONDS }),
+      deedPollJourney: { answers: {}, visited: [], applicationId: "draft-77", paymentHandedOver: { applicationId: "draft-77", at: NOW - IDLE_SECONDS } }
+    };
+    const { req, res, next } = identifiable(context(session, "/payment-return/draft-77"));
+    (req as unknown as { originalUrl: string }).originalUrl = "/payment-return/draft-77";
+
+    await sessionLifetime()(req, res, next);
+
+    expect(securityEvents()).toEqual([{ securityEvent: "session-timeout", reason: "slow-payer-return", route: "unrouted" }]);
+    expectNothingPersonal(PERSONAL);
+  });
+
+  it("should log the caller's reason and route when a page ends a session IDAM refused", async () => {
+    const { req, res } = identifiable(context(identifiableCitizen({ lastSeenAt: NOW - 30 })));
+    (req as unknown as { route: { path: string } }).route = { path: "/check-answers" };
+
+    await endAndLandOnTimedOut(req, res, "token-refused");
+
+    expect(securityEvents()).toEqual([{ securityEvent: "session-timeout", reason: "token-refused", route: "/check-answers" }]);
+    expectNothingPersonal(PERSONAL);
+  });
+
+  it("should log nothing for a session still inside its limits", async () => {
+    const { req, res, next } = context(identifiableCitizen({ lastSeenAt: NOW - 30 }));
+
+    await sessionLifetime()(req, res, next);
+
+    expect(console.info).not.toHaveBeenCalled();
+  });
+
+  function identifiableCitizen(times: { authenticatedAt?: number; lastSeenAt: number; expiresAt?: number }): Record<string, unknown> {
+    const signedIn = citizen(times) as { citizenSignIn: { citizen: Record<string, unknown> } };
+    return { citizenSignIn: { citizen: { ...signedIn.citizenSignIn.citizen, uid: "uid-77", accessToken: "access-token-77", idToken: "id-token-77" } } };
+  }
+
+  function identifiable<T extends { req: Request }>(built: T): T {
+    Object.assign(built.req, { ip: "203.0.113.9", sessionID: "sess-77" });
+    return built;
+  }
+
+  function securityEvents(): unknown[] {
+    return vi.mocked(console.info).mock.calls.map(([line]) => JSON.parse(String(line)));
+  }
+
+  function expectNothingPersonal(values: string[]): void {
+    const logged = JSON.stringify(vi.mocked(console.info).mock.calls);
+    for (const value of values) expect(logged).not.toContain(value);
+  }
 });
 
 describe("sessionStoreTtl", () => {

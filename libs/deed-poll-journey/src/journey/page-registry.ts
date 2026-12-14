@@ -31,9 +31,11 @@ import { britishcitizen } from "./pages/britishcitizen.js";
 import { cannotusethisservice } from "./pages/cannot-use-this-service.js";
 import { checkAnswers } from "./pages/check-answers.js";
 import { citizenshipsection } from "./pages/citizenshipsection.js";
+import { consentlettertolodgeonbehalfofanadult } from "./pages/consentlettertolodgeonbehalfofanadult.js";
 import { contacttelephonenumber } from "./pages/contacttelephonenumber.js";
 import { dateofbirth } from "./pages/dateofbirth.js";
 import { journeytype } from "./pages/journeytype.js";
+import { legalrepresentative } from "./pages/legalrepresentative.js";
 import { naturalisation } from "./pages/naturalisation.js";
 import { parentstatusatbirth } from "./pages/parentstatusatbirth.js";
 import { placeofbirth } from "./pages/placeofbirth.js";
@@ -42,6 +44,8 @@ import { submittersemailaddress } from "./pages/submittersemailaddress.js";
 const DEFINITIONS: readonly PageDefinition[] = [
   journeytype,
   ajyourself,
+  consentlettertolodgeonbehalfofanadult,
+  legalrepresentative,
   ajnewname,
   ajoldname,
   applicantsaddress,

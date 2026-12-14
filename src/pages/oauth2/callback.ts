@@ -6,7 +6,7 @@
  * its staff access check: a citizen needs no role (plan decision 2).
  */
 import { listApplications } from "@hmcts/deed-poll-api-client";
-import { getJourney, JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
+import { getJourney, JOURNEY_START_PATH, setApplicationId } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { apiConfig } from "../../api/deed-poll-api.js";
 import { peekFlow, signIn, takeFlow } from "../../auth/citizen-session.js";
@@ -17,6 +17,7 @@ import { APPLICATIONS_PATH } from "../../dashboard/dashboard-paths.js";
 import { saveSession } from "../../dashboard/save-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
 import { PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
+import { recordSecurityEvent } from "../../security/security-event.js";
 
 const CITIZEN_ROLE = "citizen";
 
@@ -39,9 +40,11 @@ export const GET = async (req: Request, res: Response) => {
   // loop until the browser gave up (Birch's review, finding 5).
   if (!flow) {
     if (typeof req.query.state === "string" && req.query.state.endsWith(RESTART_STATE_SUFFIX)) {
+      recordSecurityEvent({ name: "sign-in-refused", reason: "cookies-not-kept" }, req.route?.path);
       const copy = localeCopy({ en, cy }, res);
       return res.status(400).render("sign-in-failed", { ...copy, reason: copy.cookies, loginPath: "/login" });
     }
+    recordSecurityEvent({ name: "sign-in-refused", reason: "no-flow" }, req.route?.path);
     return res.redirect("/login?retry=1");
   }
 
@@ -49,6 +52,7 @@ export const GET = async (req: Request, res: Response) => {
   // `/oauth2/callback?error=x` made by someone else must not be able to spend a sign-in in progress (Birch, P1-4).
   // A mismatch is also a second tab or the back button, so it starts again, to where the citizen was going.
   if (req.query.state !== flow.state) {
+    recordSecurityEvent({ name: "sign-in-refused", reason: "state-mismatch" }, req.route?.path);
     return res.redirect(`/login?returnTo=${encodeURIComponent(flow.returnTo)}`);
   }
   takeFlow(req.session);
@@ -59,7 +63,9 @@ export const GET = async (req: Request, res: Response) => {
   // the query's own text is whatever the link that started the flow put there.
   if (typeof req.query.error === "string") {
     console.warn("IDAM sign-in returned an error");
-    const reason = req.query.error === "access_denied" ? copy.cancelled : copy.failed;
+    const isCancelled = req.query.error === "access_denied";
+    recordSecurityEvent({ name: "sign-in-refused", reason: isCancelled ? "cancelled" : "idam-error" }, req.route?.path);
+    const reason = isCancelled ? copy.cancelled : copy.failed;
     return res.status(403).render("sign-in-failed", { ...copy, reason, loginPath: loginPath(flow.returnTo) });
   }
 
@@ -70,14 +76,17 @@ export const GET = async (req: Request, res: Response) => {
   } catch (error) {
     // Logged, because only the log tells a forged state from an outage or a wrong client secret.
     console.error("IDAM authorization code exchange failed:", describeIdamError(error));
+    recordSecurityEvent({ name: "sign-in-refused", reason: "code-exchange-failed" }, req.route?.path);
     return res.status(403).render("sign-in-failed", { ...copy, reason: copy.failed, loginPath: loginPath(flow.returnTo) });
   }
 
   // Logged, not refused (decision 2): the api's ownership check is what protects an application. Fixed text, so
   // nothing identifies the user.
-  if (!citizen.roles.includes(CITIZEN_ROLE)) console.warn("A user without the citizen role signed in");
+  const hasCitizenRole = citizen.roles.includes(CITIZEN_ROLE);
+  if (!hasCitizenRole) console.warn("A user without the citizen role signed in");
 
   await signIn(req, citizen);
+  recordSecurityEvent({ name: "sign-in", reason: hasCitizenRole ? "citizen" : "no-citizen-role" }, req.route?.path);
 
   // Checked again although `/login` checked it before storing it: this sink should not depend on every writer of
   // the flow remembering to.
@@ -112,10 +121,10 @@ async function landingPath(req: Request, returnTo: string, accessToken: string):
   // Without `include` the api lists drafts only, newest first.
   const newest = listed.data[0];
   if (!newest) return returnTo;
-  getJourney(req.session).applicationId = newest.id;
+  setApplicationId(getJourney(req.session), newest.id);
   if (!(await saveSession(req))) {
     // The draft is not open if the session could not say so.
-    delete getJourney(req.session).applicationId;
+    setApplicationId(getJourney(req.session), undefined);
     console.error("Could not save the session while opening the newest draft at sign-in");
   }
   return returnTo;

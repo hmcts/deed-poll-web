@@ -8,7 +8,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const JOURNEY_PAGES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "../pages/(journey)");
+const PAGES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "../pages");
+const JOURNEY_PAGES_DIR = path.join(PAGES_DIR, "(journey)");
 
 const REVISION_INPUT = /<input[^>]*name="_revision"[^>]*value="\{\{ draftRevision \}\}"/;
 const DRAFT_INPUT = /<input[^>]*name="_draft"[^>]*value="\{\{ draftId \}\}"/;
@@ -20,8 +21,9 @@ describe("journey forms that post against a draft", () => {
     expect(template).toMatch(REVISION_INPUT);
   });
 
-  it.each(["journey-question.njk", "check-answers.njk", "ajuploadsupporting.njk"])("should carry the draft id in %s", (file) => {
-    const template = readFileSync(path.join(JOURNEY_PAGES_DIR, file), "utf8");
+  // An upload page's remove forms are the shared file list's, so that is where the field is checked.
+  it.each(["(journey)/journey-question.njk", "(journey)/check-answers.njk", "(components)/upload-file-list.njk"])("should carry the draft id in %s", (file) => {
+    const template = readFileSync(path.join(PAGES_DIR, file), "utf8");
 
     expect(template).toMatch(DRAFT_INPUT);
   });

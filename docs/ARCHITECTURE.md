@@ -54,12 +54,13 @@ One application at the repo root, plus a `libs/` workspace:
 deed-poll-web/
 ├── src/                        # the application
 │   ├── app.ts                  # composition root: middleware order, asset entries, chart path
-│   ├── server.ts               # listen
+│   ├── server.ts               # listen, then fault handlers and graceful shutdown (server-lifecycle.ts)
 │   ├── api/                    # deed-poll-api configuration (base URL, timeout)
 │   ├── journey/                # Express glue for journey pages
 │   ├── payment/                # payment start, hand-over, return, status, destination
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
-│   ├── security/               # CSRF, session, rate limit, multipart parsing
+│   ├── analytics/              # whether GTM is on (enabled and a container id), which the CSP follows
+│   ├── security/               # CSRF, session, rate limit, multipart parsing, Redis client options, security events
 │   ├── submission/             # submit the paid draft, double-submit latch
 │   ├── dashboard/              # "Your applications": its paths, the keep-draft field, session save
 │   ├── assets/                 # SCSS and JS bundles
@@ -143,14 +144,19 @@ sent with the S2S token and the citizen's own bearer. Authenticating this app **
 Answers live in the citizen's draft at `deed-poll-api` (`src/journey/draft-session.ts`): the first valid page creates it,
 each later page merges into it with the revision it read, and a draft is kept for the period a Delivery Manager sets (30
 days to start). Failures are shown as copy (`src/journey/draft-failure.ts`); only a 401 ends the session. Start again
-deletes the open draft, except from "Your applications", which keeps it and clears only the journey; a draft the api
+deletes the open draft, except from "Your applications", which keeps it; either way a signed-in citizen moves to a new
+session id carrying only the sign-in, so a delayed write cannot put the abandoned draft back (plan
+[`plans/20261213-start-again-stale-session.md`](plans/completed/20261213-start-again-stale-session.md)). A draft the api
 refuses to delete because it holds a payment (409 `HOLDS_PAYMENT`) is kept, and the citizen is shown why on
 `/applications`. At sign-in a citizen who was starting lands on "Your applications" when they have any application, and
 otherwise on the first question; a citizen heading for a specific page goes there with their newest draft open, except a
-payment return (plan [`plans/20261214-citizen-3b-dashboard.md`](plans/20261214-citizen-3b-dashboard.md), decision 4). The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
+payment return (plan [`plans/20261214-citizen-3b-dashboard.md`](plans/completed/20261214-citizen-3b-dashboard.md), decision 4). The session is an Express session backed by Redis (the guarded store in `src/auth/`), signed with
 `SESSION_SECRET`, ending after 24 idle minutes, 8 hours or the access token's expiry (see "Security posture" below). Consequences worth stating:
 
-- **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks.
+- **Redis is the only runtime dependency of a healthy pod**, and it is what the readiness probe checks. During an
+  outage a session command fails at once or after a 5 s timeout rather than queueing (`src/security/redis-client.ts`),
+  so the request reaches the 500 error page; it is never treated as signed in or signed out
+  (`src/auth/session-store-outage.test.ts`).
 - **The session is serialised on every request.** It holds the sign-in and the draft id, not the answers.
 - **Nothing applicant-specific is cached anywhere else**, and nothing is written to disk.
 - Payment is a redirect out and back, and the citizen pays **before** the application is submitted (plan
@@ -186,7 +192,7 @@ a fee, a key or a card.
    `/payment-problem`. Before the latch, `submitPaidApplication` refuses a session holding an unstored file
    (`hasUnstoredUpload`, route-blind because the return path never loads the answers) or holding no record of its
    files at all, as a session restored after signing in again does. Either goes to `/application-not-sent`, and
-   the submit is never called (plan `docs/plans/20261213-upload-evidence-gate.md`).
+   the submit is never called (plan `docs/plans/completed/20261213-upload-evidence-gate.md`).
 
 **The id in the return path is only a lookup key.** If the session holds a draft id, it wins over the path's. If
 it holds none (the session expired and the citizen signed in again — `src/auth/session-lifetime.ts` sends an
@@ -232,7 +238,9 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   `src/auth/`); every journey and payment page is behind an allowlist gate (`src/auth/require-citizen.ts`).
   The session ends after 24 idle minutes, 8 hours or the token's expiry, decided from its own timestamps
   (`src/auth/session-lifetime.ts`), and ending it here ends it at IDAM (ADR-0012). The store is
-  deed-poll-admin's guarded one, so a request in flight cannot write a session back after it ended. The
+  deed-poll-admin's guarded one, so a request in flight cannot write a session back after it ended. The one
+  exception to ending at IDAM, a citizen returning late from GOV.UK Pay, applies only to the draft that was handed
+  over: every change of the draft id goes through `setApplicationId`, which drops the hand-over marker. The
   deployed cookie is `__Host-connect.sid`. Drafts are owned by the IDAM `uid`, which the api takes from the
   bearer and this repo never sends. Application ids from the API must
   be unguessable — the contract says so — because `GET /citizen/applications/{id}` returns personal data.
@@ -241,9 +249,10 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   silently refuses the hand-over from check your answers' `POST` (and `POST /pay`). AAT and preview set
   `PAYMENT_REDIRECT_ORIGINS` to `https://card.payments.service.gov.uk`; production sets nothing, so it refuses
   every hand-over. The strict policy applies in `dev:nowatch` too, so the
-  e2e suite runs under it.
+  e2e suite runs under it. Google's origins are allowed only when `gtm.enabled` is set *and* a container id is
+  given (`src/analytics/google-tag-manager.ts`), which no deployed environment does today.
 - **Rate limiting**: `src/security/rate-limit.ts`.
-- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return. Until a held file carries a stored `documentId`, which only a future citizen upload route will set, check your answers will not start a payment and the return route will not submit; no setting switches this off. Every branch reaches the required `/ajuploadsupporting`, so today no online application can be sent (plan `docs/plans/20261213-upload-evidence-gate.md`).
+- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return. Until a held file carries a stored `documentId`, which only a future citizen upload route will set, check your answers will not start a payment and the return route will not submit; no setting switches this off. Every branch reaches the required `/ajuploadsupporting`, so today no online application can be sent (plan `docs/plans/completed/20261213-upload-evidence-gate.md`).
 - **Applicant data never leaves the API call and the draft it is saved in.** It is not logged, and
   `__conformance/` returns no `state.answers` and 404s under `NODE_ENV=production`.
 

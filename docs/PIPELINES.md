@@ -3,7 +3,7 @@
 This repo builds and deploys through **Jenkins CNP** and nothing else. The GitHub Actions pipeline this
 document used to describe — 24 reusable workflows under `.github/workflows/`, with their own build,
 Terraform, deploy, smoke and e2e stages — was deleted in `docs/plans/jenkins-pipeline-cutover.md` task 5,
-along with `infrastructure/`. Nothing under `.github/` runs CI now; `renovate.json`, `osv-scanner.toml`,
+along with `infrastructure/`. Nothing under `.github/` runs CI now; `renovate.json`,
 `copilot-instructions.md` and `scripts/` are all that remain there.
 
 ## The Jenkinsfile

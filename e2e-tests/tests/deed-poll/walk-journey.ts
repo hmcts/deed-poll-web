@@ -1,8 +1,9 @@
 /**
- * Walking the adult own-name journey, as one applicant's answers.
+ * Walking the adult journey, as one applicant's answers, on any of its three branches.
  *
- * Both journey specs need the same 18 pages answered before they reach the part they are actually about,
- * so the walk is here rather than copied into each. Every step is asserted on the way through — the URL
+ * Every journey spec needs the same pages answered before it reaches the part it is actually about, so the
+ * walk is here rather than copied into each. The branches differ only in what `/ajyourself` is answered and
+ * the one or two pages it routes to before `/ajnewname`; the rest of the walk is shared. Every step is asserted on the way through — the URL
  * it landed on and its accessibility — so a spec that fails partway names the page that broke rather
  * than reporting that the confirmation never appeared.
  *
@@ -29,6 +30,8 @@ const OLD_FORENAMES = "Alexander";
 const OLD_MIDDLE_NAMES = "John";
 const OLD_SURNAME = "Smith";
 const CORRESPONDENCE_EMAIL = "alex.rivers@example.com";
+const REPRESENTATIVE_NAME = "Jordan Lee";
+const REPRESENTATIVE_EMAIL = "jordan.lee@example.com";
 
 /**
  * The declaration on `/ajconsent`, verbatim.
@@ -39,17 +42,44 @@ const CORRESPONDENCE_EMAIL = "alex.rivers@example.com";
  */
 const DECLARATION = "By ticking this box, I declare that all the information provided is true and documents provided are genuine";
 
+/** What `/ajyourself` is answered, and the pages that answer routes through before `/ajnewname`, per branch. */
+const BRANCHES: Readonly<Record<AdultBranch, readonly JourneyStep[]>> = {
+  "own-name": [{ path: "/ajyourself", fill: (page) => checkRadio(page, "Yes, I am changing my own name") }],
+  "legal-rep": [
+    { path: "/ajyourself", fill: (page) => checkRadio(page, "No, I am a legal representative changing a client's name") },
+    { path: "/legalrepresentative", fill: fillRepresentativeDetails, expectBackLink: "/ajyourself" }
+  ],
+  "on-behalf": [
+    {
+      path: "/ajyourself",
+      fill: (page) => checkRadio(page, "No, I am completing this form on behalf of someone else, who is unable to complete the form")
+    },
+    {
+      path: "/consentlettertolodgeonbehalfofanadult",
+      fill: (page) =>
+        page.getByLabel("Upload a file", { exact: true }).setInputFiles({
+          name: "consent-letter.pdf",
+          mimeType: "application/pdf",
+          buffer: Buffer.from("%PDF-1.4 mock consent letter")
+        }),
+      button: "Upload file",
+      expectBackLink: "/ajyourself"
+    },
+    { path: "/consentlettertolodgeonbehalfofanadult", expectVisible: "consent-letter.pdf" },
+    // The fallback back link is `/ajyourself`; on this branch the visited trail has to win over it.
+    { path: "/legalrepresentative", fill: fillRepresentativeDetails, expectBackLink: "/consentlettertolodgeonbehalfofanadult" }
+  ]
+};
+
 /**
- * The adult own-name path, page by page, in the order the journey serves them.
+ * The adult path after the branch, page by page, in the order the journey serves them.
  *
  * `/britishcitizen` is absent because it is the other limb of the branch this date of birth takes:
  * someone born in the UK in 1990 is asked about their parents' status instead. Both limbs are covered by
  * the journey lib's own tests; a second walk here would be a second journey, which
  * `.claude/rules/testing.md` says not to write.
  */
-const STEPS: readonly JourneyStep[] = [
-  { path: "/journeytype", fill: (page) => checkRadio(page, "Adult") },
-  { path: "/ajyourself", fill: (page) => checkRadio(page, "Yes, I am changing my own name") },
+const SHARED_STEPS: readonly JourneyStep[] = [
   {
     path: "/ajnewname",
     fill: async (page) => {
@@ -117,18 +147,27 @@ const STEPS: readonly JourneyStep[] = [
 ];
 
 /**
- * Answer every question of the adult own-name journey, leaving the browser on the summary.
+ * Answer every question of the adult journey on one branch, leaving the browser on the summary.
  *
  * Starts with its own navigation rather than assuming where the caller left the browser, so a spec that
  * checked something on the entry page first does not have to put the URL back.
  */
-export async function walkToCheckAnswers(page: Page): Promise<void> {
+export async function walkToCheckAnswers(page: Page, branch: AdultBranch = "own-name"): Promise<void> {
   // Every journey page needs a signed-in citizen, and signing in lands on the first question.
   await signIn(page);
 
-  for (const step of STEPS) {
+  const steps: readonly JourneyStep[] = [
+    { path: "/journeytype", fill: (page) => checkRadio(page, "Adult") },
+    ...BRANCHES[branch],
+    // `/ajnewname` goes back to whichever page the branch ended on, not to its `/ajyourself` fallback.
+    { ...SHARED_STEPS[0], expectBackLink: BRANCHES[branch].at(-1)?.path },
+    ...SHARED_STEPS.slice(1)
+  ];
+
+  for (const step of steps) {
     await expect(page).toHaveURL(step.path);
     if (step.expectVisible) await expect(page.getByText(step.expectVisible)).toBeVisible();
+    if (step.expectBackLink) await expect(page.getByRole("link", { name: "Back", exact: true })).toHaveAttribute("href", step.expectBackLink);
     await expectNoAccessibilityViolations(page, step.path);
 
     await step.fill?.(page);
@@ -162,6 +201,15 @@ export async function expectStoppedAtCheckAnswers(page: Page): Promise<void> {
   await expectNoAccessibilityViolations(page, CHECK_ANSWERS_PATH);
 }
 
+async function fillRepresentativeDetails(page: Page): Promise<void> {
+  await fill(page, "Full name", REPRESENTATIVE_NAME);
+  await fill(page, "Email address", REPRESENTATIVE_EMAIL);
+  await fill(page, "Address line 1", "2 Chancery Lane");
+  await fill(page, "Town or city", "London");
+  await fill(page, "Postcode", "WC2A 1AA");
+  await fill(page, "Country", "United Kingdom");
+}
+
 function checkRadio(page: Page, name: string): Promise<void> {
   return page.getByRole("radio", { name, exact: true }).check();
 }
@@ -169,6 +217,8 @@ function checkRadio(page: Page, name: string): Promise<void> {
 function fill(page: Page, label: string, value: string): Promise<void> {
   return page.getByLabel(label, { exact: true }).fill(value);
 }
+
+export type AdultBranch = "own-name" | "legal-rep" | "on-behalf";
 
 interface JourneyStep {
   path: string;
@@ -178,4 +228,6 @@ interface JourneyStep {
   button?: string;
   /** Text this rendering of the page must show before anything is done to it. */
   expectVisible?: string;
+  /** Where this rendering's Back link must point. */
+  expectBackLink?: string;
 }

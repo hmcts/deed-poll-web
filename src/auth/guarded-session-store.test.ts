@@ -74,6 +74,30 @@ describe.skipIf(!redisReachable)("the guarded session store", () => {
     expect(await get(store, sid)).toMatchObject({ owner: "after" });
   });
 
+  it("should keep a reincarnated session, and refuse a write from a request that read it before", async () => {
+    const sid = randomUUID();
+    await set(store, sid, session({ draft: "abandoned" }));
+    const stale = (await get(store, sid)) as SessionData;
+    const clearing = (await get(store, sid)) as SessionData;
+
+    await reincarnate(store, sid, Object.assign(clearing, { draft: undefined }));
+
+    await expect(set(store, sid, Object.assign(stale, { draft: "abandoned", n: 1 }))).rejects.toMatchObject({ reason: "conflict" });
+    expect(await get(store, sid)).not.toHaveProperty("draft");
+    await set(store, sid, Object.assign(clearing, { n: 2 }));
+    expect(await get(store, sid)).toMatchObject({ n: 2 });
+  });
+
+  it("should not reincarnate a session that was destroyed since it was read", async () => {
+    const sid = randomUUID();
+    await set(store, sid, session({ n: 0 }));
+    const held = (await get(store, sid)) as SessionData;
+    await destroy(store, sid);
+
+    await expect(reincarnate(store, sid, held)).rejects.toMatchObject({ reason: "missing" });
+    expect(await get(store, sid)).toBeNull();
+  });
+
   it("should not create a session for an id that already exists", async () => {
     const sid = randomUUID();
     await set(store, sid, session({ owner: "first" }));
@@ -106,6 +130,10 @@ function get(store: GuardedSessionStore, sid: string): Promise<SessionData | nul
 
 function destroy(store: GuardedSessionStore, sid: string): Promise<void> {
   return new Promise((resolve, reject) => store.destroy(sid, (error) => (error ? reject(error) : resolve())));
+}
+
+function reincarnate(store: GuardedSessionStore, sid: string, sess: SessionData): Promise<void> {
+  return new Promise((resolve, reject) => store.reincarnate(sid, sess, (error) => (error ? reject(error) : resolve())));
 }
 
 async function reachable(): Promise<boolean> {

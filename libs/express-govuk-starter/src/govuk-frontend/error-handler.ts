@@ -24,23 +24,37 @@ export function notFoundHandler() {
 /**
  * General error handler
  * Must be added as the last middleware
+ *
+ * A client error keeps its own status (a body-parser 400 or 413, for example) rather than being reported as a fault of
+ * ours. Once headers have gone, nothing can be rendered, so Express's default handler is left to end the response.
  */
 export function errorHandler(logger: Logger = console): ErrorRequestHandler {
-  return (err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    // Log the error for debugging
+  return (err: Error, _req: Request, res: Response, next: NextFunction) => {
     logger.error("Error:", err.stack || err);
+
+    if (res.headersSent) {
+      return next(err);
+    }
+
+    const status = clientErrorStatus(err) ?? 500;
 
     // Don't leak error details in production
     if (process.env.NODE_ENV === "production") {
-      res.status(500).render("errors/500");
+      res.status(status).render("errors/500");
     } else {
-      // In development, show more detailed error
-      res.status(500).render("errors/500", {
+      res.status(status).render("errors/500", {
         error: err.message,
         stack: err.stack
       });
     }
   };
+}
+
+function clientErrorStatus(err: unknown): number | undefined {
+  if (typeof err !== "object" || err === null) return undefined;
+  const { status, statusCode } = err as { status?: unknown; statusCode?: unknown };
+  const candidate = typeof status === "number" ? status : statusCode;
+  return typeof candidate === "number" && Number.isInteger(candidate) && candidate >= 400 && candidate <= 499 ? candidate : undefined;
 }
 
 type Logger = Pick<Console, "error" | "log" | "warn">;

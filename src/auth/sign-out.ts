@@ -5,6 +5,7 @@
  * response: a GET that signed people out could be fired by an `<img>` on another site.
  */
 import type { Request, Response } from "express";
+import { recordSecurityEvent } from "../security/security-event.js";
 import { endSession } from "./citizen-session.js";
 import { endSessionUrl } from "./idam.js";
 import { readIdamSettings } from "./idam-settings.js";
@@ -13,6 +14,7 @@ const SIGNED_OUT_PATH = "/signed-out";
 
 export async function signOut(req: Request, res: Response): Promise<void> {
   const idToken = await endSession(req);
+  recordSecurityEvent({ name: "sign-out", reason: "requested" }, req.route?.path);
   // The browser's cache only: the cookie manager owns the cookies, and a cookie choice outlives a sign-out.
   res.set("Clear-Site-Data", '"cache"');
   const address = await endSessionUrl(readIdamSettings(), idToken, SIGNED_OUT_PATH);

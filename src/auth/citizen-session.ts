@@ -4,9 +4,11 @@
  * Under one key, as the journey keeps `deedPollJourney`, so nothing else in the session can be mistaken for a
  * sign-in. Tokens stay server-side here and never reach a cookie (plan decision 5).
  */
+import { clearJourney } from "@hmcts/deed-poll-journey";
 import type { Request } from "express";
 import type { Session } from "express-session";
-import { eligibilityNationality, recordEligibility } from "../eligibility/eligibility.js";
+import { clearEligibility, eligibilityNationality, recordEligibility } from "../eligibility/eligibility.js";
+import { GuardedSessionStore } from "./guarded-session-store.js";
 import type { AuthFlowState, SignedInCitizen } from "./idam.js";
 
 const SESSION_KEY = "citizenSignIn";
@@ -67,6 +69,45 @@ export function signIn(req: Request, citizen: SignedInCitizen): Promise<void> {
   });
 }
 
+/**
+ * Give a signed-in citizen who is starting again a new session that holds only their sign-in.
+ *
+ * Clearing the journey on the same session was not enough: the store lets the last write win, so a slower request that
+ * had read the session before start-again could write the abandoned draft id and its payment hand-over marker back,
+ * and with them the slow-payer exception that skips IDAM's end-session (plan
+ * `docs/plans/20261213-start-again-stale-session.md`). Regenerating destroys the old record, and the guarded store
+ * refuses to recreate a record that is gone. Nothing else is carried, not even the eligibility answer, as before.
+ *
+ * Never rejects: the citizen asked to start again and an error page is not starting again. express-session's
+ * `regenerate` generates the new session even when destroying the old record fails, so on that error the old record is
+ * still in the store with the abandoned draft. Only a destroy revokes it: a cleared copy saved under the old id keeps
+ * its incarnation, so a delayed request could still write the draft back over it. The destroy is tried once more, and
+ * only if that fails too is the old record emptied, sign-in included, and written under a new incarnation, which refuses
+ * every request still holding the old one as the destroy would have. The old id then reads as signed out, as it would
+ * after a destroy (plan decision 2): only the new id carries the sign-in.
+ */
+export function startAfresh(req: Request, logger: Pick<Console, "error"> = console): Promise<void> {
+  const citizen = signedInCitizen(req.session);
+  const previous = req.session;
+  const previousId = req.sessionID;
+
+  return new Promise((resolve) => {
+    req.session.regenerate(async (error) => {
+      if (error) {
+        logger.error("Could not regenerate the session on starting again");
+        if (!(await destroyRecord(req, previousId))) {
+          logger.error("Could not destroy the old session on starting again");
+          leaveOnlySignIn(previous, undefined);
+          await revokeInPlace(req, previous, logger);
+        }
+      }
+      leaveOnlySignIn(req.session, citizen);
+      await saveSession(req.session, logger);
+      resolve();
+    });
+  });
+}
+
 /** Record activity. Only the timestamp changes, so the idle limit runs from the last page the citizen asked for. */
 export function touchLastSeen(session: Session, now: number): void {
   const store = session as CitizenSession;
@@ -83,6 +124,40 @@ export function endSession(req: Request): Promise<string | undefined> {
 
   return new Promise((resolve, reject) => {
     req.session.destroy((error) => (error ? reject(error) : resolve(idToken)));
+  });
+}
+
+function destroyRecord(req: Request, sid: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    req.sessionStore.destroy(sid, (error) => resolve(!error));
+  });
+}
+
+function leaveOnlySignIn(session: Session, citizen: SessionCitizen | undefined): void {
+  clearJourney(session);
+  clearEligibility(session);
+  if (citizen) (session as CitizenSession)[SESSION_KEY] = { citizen };
+  else delete (session as CitizenSession)[SESSION_KEY];
+}
+
+/** Only the guarded store has incarnations; any other store keeps last-write-wins and is simply saved. */
+function revokeInPlace(req: Request, previous: Session, logger: Pick<Console, "error">): Promise<void> {
+  const store = req.sessionStore;
+  if (!(store instanceof GuardedSessionStore)) return saveSession(previous, logger);
+  return new Promise((resolve) => {
+    store.reincarnate(previous.id, previous, (error) => {
+      if (error) logger.error("Could not save the session on starting again");
+      resolve();
+    });
+  });
+}
+
+function saveSession(session: Session, logger: Pick<Console, "error">): Promise<void> {
+  return new Promise((resolve) => {
+    session.save((error) => {
+      if (error) logger.error("Could not save the session on starting again");
+      resolve();
+    });
   });
 }
 

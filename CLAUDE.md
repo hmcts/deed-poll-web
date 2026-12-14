@@ -23,7 +23,7 @@ measured.
    schema, no database connection string and no database secret in the chart — do not add one, and do not add a
    persistence layer here. Uploaded files are still discarded after the check: the api built no draft documents. Until
    a held file carries a stored `documentId`, check-answers will not start a payment and the return route will not
-   submit (plan `docs/plans/20261213-upload-evidence-gate.md`); there is no switch to turn that off.
+   submit (plan `docs/plans/completed/20261213-upload-evidence-gate.md`); there is no switch to turn that off.
 2. **`deed-poll-api` serves the citizen draft operations** (`/citizen/applications`: create, list, read, save, delete; the list with `include=submitted` also
    returns submitted applications, each with an api-computed status, action, deletable and paid flag that "Your
    applications" renders and never decides, and a delete may be refused 409 `HOLDS_PAYMENT`),
@@ -110,7 +110,8 @@ deed-poll-web/
 │   ├── journey/                # Express glue for journey pages — createJourneyPage, page copy
 │   ├── payment/                # Payment start, hand-over, return, status and destination
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
-│   ├── security/               # CSRF, session, rate limit, multipart parsing
+│   ├── analytics/              # whether GTM is on (enabled and a container id), which the CSP follows
+│   ├── security/               # CSRF, session, rate limit, multipart parsing, Redis client options, security events
 │   ├── submission/             # Submit the paid application, double-submit latch
 │   ├── dashboard/              # "Your applications": its paths, the keep-draft field, session save
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite

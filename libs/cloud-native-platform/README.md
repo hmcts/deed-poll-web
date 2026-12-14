@@ -62,6 +62,15 @@ app.use(
 
 If `enabled` is false (e.g. local dev) the middleware is a no-op.
 
+Tracked requests carry the path only. A query-redacting span processor, passed to Application Insights before it
+starts, strips query strings from every server and client span, automatic ones included; `addTelemetryProcessor`
+does nothing in applicationinsights 3.x.
+
+### `flushTelemetry`
+
+Sends whatever telemetry is still batched, and resolves at once when Application Insights is not initialised. Call it
+before `process.exit` on a fault: the exit drops the batch otherwise.
+
 ### `trackException`
 
 For route handlers that don't have a `MonitoringService` instance to hand:

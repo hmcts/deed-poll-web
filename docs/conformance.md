@@ -163,13 +163,15 @@ for any route that holds a file without a stored document (`HeldFile.documentId`
 an error, with the service's contact details and no Submit button, and the payment-return route refuses to
 submit for the same reason (`/application-not-sent`). There is no setting that switches this off. Only a
 stored document gets past it. `/ajuploadsupporting` is reached by every branch and requires a file, so today **no online
-application can be sent**. See `docs/plans/20261213-upload-evidence-gate.md`.
+application can be sent**. See `docs/plans/completed/20261213-upload-evidence-gate.md`.
 
 The consequence to expect in the scorecard: **none of the suites moves.** None of them walks past
 `/check-answers` or looks for its Submit button, and the upload pages keep their fields, limits and
 validation exactly as captured. The divergence is in what happens after the summary, and the suites do not
 measure that. It is recorded here so that a later suite that does measure it is not read as a regression.
-`e2e-tests/tests/deed-poll/adult-own-name.spec.ts` asserts the stop.
+`adult-own-name.spec.ts`, `adult-legal-rep.spec.ts` and `adult-on-behalf.spec.ts` in
+`e2e-tests/tests/deed-poll/` assert the stop. The on-behalf branch holds a second gated upload, the consent
+letter.
 
 ### The session times out at 24 minutes, but says nothing before it does
 
@@ -191,20 +193,26 @@ spec inventories:
   a session has a decent case for it — but the captured service chose to warn instead, and so should this
   one. The warning is the accessible answer; the timeout without it is the smaller half of the change.
 
-### D9 and D10 — one half of each pair is still unbuilt
+### D9 and D10 — both red, because the harness cannot yet reach the summaries they measure
 
-Both defects are about two rows on the summary being indistinguishable, and each pair straddles a
-journey plan 02 has not built yet:
+Both defects are about two rows on the summary being indistinguishable. Both tests used to pass
+**vacuously**, and now each has a guard that fails instead, so a green can only mean the rows were compared:
 
 - **`D1` is now green.** `/contacttelephonenumber` renders `type="tel"` with `autocomplete="tel"` and
   no numeric rule.
-- **`D10` passes, but not yet on the evidence that matters.** The test returns early when
-  `/legalrepresentative` is not served, so nothing is being compared. The fix is in place — the two
-  email rows carry distinct labels in `src/pages/(journey)/check-answers.ts` — and the
-  assertion becomes real when plan 02 builds that branch.
-- **`D9` stays red.** It asserts against the **minor** check-answers page, which needs the minor
-  journey. The label for the minor's declaration is already written, next to the one it has to be
-  distinguishable from.
+- **`D10` is red on its guard.** `/legalrepresentative` is served (plan
+  `20261213-representative-branches.md`), so the test no longer returns early. But it then asks for
+  `/check-answers?journey=change_name_legal_rep`, a query this app ignores: the page renders the harness
+  session's own draft, which holds only the `/journeytype` answer. The test now requires at least two email
+  rows before it compares labels, so it fails there. The fix is in place: the two email rows carry distinct
+  labels in `src/pages/(journey)/check-answers.ts`, and `src/pages/(journey)/check-answers.test.ts` asserts
+  that over a walked legal-rep and on-behalf draft. The harness assertion becomes real when it walks the
+  branch rather than naming it in a query.
+- **`D9` is red on its guard.** It asserts against the **minor** check-answers page, which needs the
+  minor journey, and the same ignored query returns the one-row draft instead. Its guard used to be "some
+  key matches `/minor/i`", which the `/journeytype` question ("Are you changing the name of an adult or a
+  minor?") satisfied on every summary; it now needs a "Minor's …" row. The label for the minor's
+  declaration is already written, next to the one it has to be distinguishable from.
 
 ## Changing the spec
 
@@ -318,3 +326,21 @@ sign-in with an application lands on "Your applications" (plan `20261214-citizen
 before it, a sign-in resumed the draft) rather than on `/journeytype`, so the suite's sign-in waits for a
 page that never comes and every test times out at 30 s. An earlier run on this branch recorded 1 passed and 24 failed
 for that reason; with a fresh mock the figure is the phase 1 one.
+## Representative branches (2026-12-13)
+
+`/legalrepresentative` and `/consentlettertolodgeonbehalfofanadult` are served (plan
+`docs/plans/20261213-representative-branches.md`). Run serially (`--test-concurrency=1`) against this branch's mock:
+the package scripts run files concurrently as the one seeded citizen, and about 33 parity rows then fail at sign-in
+(`/oauth2/callback 403`) rather than on the page.
+
+| Suite | Saved applications | This branch |
+|---|---|---|
+| Parity | 64/136 | 76/136 |
+| Improvements | 20/29 | 20/29 as measured; 18/29 expected once the D9 and D10 guards fail (see below) |
+
+The rows that turned green: `F-3`..`F-6`, `C-3`, `C-4`, `P-3`, `P-3h`, `P-4`, `P-4h`, `E4`, `E5`,
+`J-adult-legal-rep` and `J-adult-on-behalf`. Every remaining parity failure is the minor journey (phase 2), plus `C-25`.
+
+The improvements figure was measured while `D9` and `D10` still passed vacuously. Review then tightened both guards
+("D9 and D10" above), which turns each red until the harness walks the branch it measures; the suite was not re-run
+after that change.

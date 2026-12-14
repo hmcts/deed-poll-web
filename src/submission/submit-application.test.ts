@@ -71,6 +71,35 @@ describe("submitPaidApplication", () => {
     expect(submitApplication).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
   });
 
+  it("should submit an on-behalf draft once its consent letter and supporting documents are both stored", async () => {
+    const session = sessionWith({
+      ...paidDraft(),
+      uploads: {
+        consentlettertolodgeonbehalfofanadult_multiupload_1: [{ ...HELD_FILE, id: "2", documentId: "doc-2" }],
+        ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "doc-1" }]
+      }
+    });
+
+    const outcome = await submitPaidApplication(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "submitted", reference: REFERENCE });
+  });
+
+  it("should refuse an on-behalf draft whose consent letter the api has not stored", async () => {
+    const session = sessionWith({
+      ...paidDraft(),
+      uploads: {
+        consentlettertolodgeonbehalfofanadult_multiupload_1: [{ ...HELD_FILE, id: "2", documentId: "" }],
+        ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "doc-1" }]
+      }
+    });
+
+    const outcome = await submitPaidApplication(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "unstored-evidence" });
+    expect(submitApplication).not.toHaveBeenCalled();
+  });
+
   it("should submit once for two concurrent return pages, and give both the same reference", async () => {
     // Two requests, each with its own deserialised copy of one stored journey, as express-session hands them.
     const stored = paidDraft();
@@ -173,6 +202,78 @@ describe("submitPaidApplication", () => {
     expect(await submitPaidApplication(session, CONFIG)).toEqual({ status: "signed-out" });
     expect(submitApplication).not.toHaveBeenCalled();
   });
+});
+
+describe("submitPaidApplication events", () => {
+  const ROUTE = "/payment-return/:draftId";
+  const PERSONAL = ["app-1", TOKEN, REFERENCE, "certificate.pdf"];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.mocked(submitApplication).mockResolvedValue({ ok: true, data: { reference: REFERENCE } });
+    vi.mocked(paymentStatus).mockResolvedValue({ ok: true, data: { state: "failed", nextUrl: null, amountPence: 4200 } });
+  });
+
+  it("should log one submission naming the return route, and neither the draft, the token nor the reference", async () => {
+    await submitPaidApplication(sessionWith(paidDraft()), CONFIG);
+
+    expect(securityEvents()).toEqual([{ securityEvent: "submitted", reason: "api-accepted", route: ROUTE }]);
+    expectNothingPersonal();
+  });
+
+  it("should log nothing again for a session that already holds its reference", async () => {
+    await submitPaidApplication(sessionWith({ ...paidDraft(), reference: REFERENCE }), CONFIG);
+
+    expect(console.info).not.toHaveBeenCalled();
+  });
+
+  it("should log the unstored-evidence refusal without the file's name", async () => {
+    const session = sessionWith({ ...paidDraft(), uploads: { ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "" }] } });
+
+    await submitPaidApplication(session, CONFIG);
+
+    expect(securityEvents()).toEqual([{ securityEvent: "submission-refused", reason: "unstored-evidence", route: ROUTE }]);
+    expectNothingPersonal();
+  });
+
+  it("should log a refusal for a session with no signed-in citizen", async () => {
+    await submitPaidApplication({ deedPollJourney: paidDraft() } as unknown as Session, CONFIG);
+
+    expect(securityEvents()).toEqual([{ securityEvent: "submission-refused", reason: "signed-out", route: ROUTE }]);
+  });
+
+  it.each([
+    ["payment-required", { kind: "payment-required", message: "unpaid" }],
+    ["api-refused", { kind: "conflict", message: "PAYMENT_ALREADY_USED", code: "PAYMENT_ALREADY_USED" }],
+    ["api-refused", { kind: "validation", message: "bad" }],
+    ["api-unavailable", { kind: "unavailable", message: "down" }],
+    ["signed-out", { kind: "unauthorized", message: "expired" }]
+  ] as [string, ApiError][])("should log one %s refusal when the api answers %j", async (reason, error) => {
+    givenSubmitFails(error);
+
+    await submitPaidApplication(sessionWith(paidDraft()), CONFIG);
+
+    expect(securityEvents()).toEqual([{ securityEvent: "submission-refused", reason, route: ROUTE }]);
+    expectNothingPersonal();
+  });
+
+  it("should log nothing when the api's answer leaves the outcome unknown", async () => {
+    givenSubmitFails({ kind: "timeout", message: "slow" });
+
+    await submitPaidApplication(sessionWith(paidDraft()), CONFIG);
+
+    expect(console.info).not.toHaveBeenCalled();
+  });
+
+  function securityEvents(): unknown[] {
+    return vi.mocked(console.info).mock.calls.map(([line]) => JSON.parse(String(line)));
+  }
+
+  function expectNothingPersonal(): void {
+    const logged = JSON.stringify(vi.mocked(console.info).mock.calls);
+    for (const value of PERSONAL) expect(logged).not.toContain(value);
+  }
 });
 
 function givenSubmitFails(error: ApiError): void {

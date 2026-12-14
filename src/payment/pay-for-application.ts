@@ -16,6 +16,7 @@ import {
   onRouteAnswers,
   onRouteUploads,
   type SubmissionBlocker,
+  setApplicationId,
   submissionBlocker
 } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
@@ -51,12 +52,13 @@ export async function payForJourney(session: Session, config: ApiConfig = apiCon
 
   // The draft the citizen's page saves created is reused. Only a journey with no saved page has no id, so creating
   // here is the fallback rather than the path.
-  if (!state.applicationId) {
+  let applicationId = state.applicationId;
+  if (!applicationId) {
     const created = await createDraft({ answers: onRoute, citizenship: state.citizenship ?? null }, accessToken, config);
     if (!created.ok) return failure(created.error);
-    state.applicationId = created.data.id;
+    applicationId = created.data.id;
+    setApplicationId(state, applicationId);
   }
-  const applicationId = state.applicationId;
 
   const trimmed = await dropOffRouteAnswers(applicationId, state, onRoute, accessToken, config);
   // A conflict here is the citizen's own concurrent edit, not a payment, so it must not read as anything else.
