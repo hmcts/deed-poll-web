@@ -1,15 +1,31 @@
+import { deleteDocument, uploadDocument } from "@hmcts/deed-poll-api-client";
+import { getJourney, setApplicationId } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "./consentlettertolodgeonbehalfofanadult.js";
 
 const FIELD = "consentlettertolodgeonbehalfofanadult_multiupload_1";
 const PATH = "/consentlettertolodgeonbehalfofanadult";
-const LETTER = { fieldname: `answers[${FIELD}]`, originalname: "consent-letter.pdf", mimetype: "application/pdf", size: 2048 };
+const LETTER = { fieldname: `answers[${FIELD}]`, originalname: "consent-letter.pdf", mimetype: "application/pdf", size: 2048, buffer: Buffer.alloc(2048) };
+
+vi.mock("@hmcts/deed-poll-api-client");
+
+const DRAFT_ID = "0b9f6d1e-2c3a-4b5d-8e7f-901234567890";
 
 // As in `ajuploadsupporting.test.ts`, the parsed multipart body is put on the request, which is what
 // `security/parse-multipart.ts` leaves behind before any page runs.
 
 describe("consentlettertolodgeonbehalfofanadult page", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // The api stores whatever it is sent, and names it by the file, so ten uploads are ten documents.
+    vi.mocked(uploadDocument).mockImplementation(async (_id, upload) => ({
+      ok: true,
+      data: { id: `doc-${upload.name}`, field: upload.field, name: upload.name, mimeType: upload.mimeType, sizeBytes: upload.bytes.length }
+    }));
+    vi.mocked(deleteDocument).mockResolvedValue({ ok: true, data: undefined });
+  });
+
   it("should render the consent letter copy and the remaining-count line", async () => {
     const { req, res, render } = context();
 
@@ -45,14 +61,25 @@ describe("consentlettertolodgeonbehalfofanadult page", () => {
     expect(model(render).remainingText).toBe("You can add 9 more files (maximum 7MB per file)");
   });
 
-  it("should accept a letter sent as text/rtf, as the spec requires of this page", async () => {
+  it("should accept a letter scanned as a TIFF, one of the five types the api stores", async () => {
     const { req, res, redirect } = context();
-    withFile(req, { ...LETTER, originalname: "consent-letter.rtf", mimetype: "text/rtf" });
+    withFile(req, { ...LETTER, originalname: "consent-letter.tiff", mimetype: "image/tiff" });
 
     await POST(req, res, vi.fn());
 
     expect(redirect).toHaveBeenCalledWith(303, PATH);
     expect(uploads(req)).toHaveLength(1);
+  });
+
+  it("should refuse a letter sent as RTF before it reaches the api, which does not store it", async () => {
+    const { req, res, render, redirect } = context();
+    withFile(req, { ...LETTER, originalname: "consent-letter.rtf", mimetype: "text/rtf" });
+
+    await POST(req, res, vi.fn());
+
+    expect(uploadDocument).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+    expect(model(render).errors).toEqual([{ text: "The file must be a PDF, JPG, PNG, TIFF or Word (.docx) file", href: `#${FIELD}` }]);
   });
 
   it("should remove a held consent letter", async () => {
@@ -103,7 +130,8 @@ describe("consentlettertolodgeonbehalfofanadult page", () => {
 function context(locals: Record<string, unknown> = {}) {
   const render = vi.fn();
   const redirect = vi.fn();
-  const req = { session: {}, body: {}, query: {}, files: [] } as unknown as TestRequest;
+  const req = { session: { citizenSignIn: { citizen: { accessToken: "citizen-token" } } }, body: {}, query: {}, files: [] } as unknown as TestRequest;
+  setApplicationId(getJourney(req.session), DRAFT_ID);
   const res = { render, redirect, locals } as unknown as Response;
   return { req, res, render, redirect };
 }
@@ -127,6 +155,7 @@ interface OfferedPart {
   originalname: string;
   mimetype: string;
   size: number;
+  buffer: Buffer;
 }
 
 type TestRequest = Request & { files: OfferedPart[] };

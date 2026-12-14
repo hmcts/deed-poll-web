@@ -70,7 +70,6 @@ const EXTRAS: Record<string, Record<string, unknown>> = {
     wholeLetter: "Whole letter",
     quality: "Quality",
     naming: "Naming",
-    returning: "Returning",
     formatsHeading: "Document formats",
     formats: "Formats",
     filesHeading: "Files you have added",

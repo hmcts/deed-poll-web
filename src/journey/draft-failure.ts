@@ -8,6 +8,7 @@
 import { START_AGAIN_PATH } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { endAndLandOnTimedOut } from "../auth/session-lifetime.js";
+import { TOO_MANY_DRAFTS_PATH } from "../dashboard/dashboard-paths.js";
 import type { DraftFailure } from "./draft-session.js";
 import { assertMirroredCopy, localeCopy } from "./page-copy.js";
 
@@ -16,10 +17,6 @@ const en = {
     title: "Your saved application is no longer available",
     body: "It was deleted, or it was kept for the time we keep applications and has now expired. Your answers have not been kept.",
     action: "Start a new application"
-  },
-  tooMany: {
-    title: "You have 10 saved applications",
-    body: "You cannot start another until you finish or delete one of them."
   },
   unavailable: {
     title: "Sorry, there is a problem with the service",
@@ -52,7 +49,8 @@ export async function respondToDraftFailure(failure: DraftFailure, req: Request,
       res.render("draft-notice", { title: copy.gone.title, body: copy.gone.body, actionText: copy.gone.action, startAgainPath: START_AGAIN_PATH });
       return;
     case "too-many":
-      res.render("draft-notice", { title: copy.tooMany.title, body: copy.tooMany.body });
+      // "Your applications" lists the drafts, so it is where the citizen can finish or delete one (plan 5b decision 6).
+      res.redirect(303, TOO_MANY_DRAFTS_PATH);
       return;
     default: {
       const message = copy.messages[failure];

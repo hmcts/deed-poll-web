@@ -167,6 +167,27 @@ describe("submitPaidApplication", () => {
     expect(submitApplication).toHaveBeenCalledTimes(1);
   });
 
+  it("should report unstored evidence, not a problem, when the api refuses the draft for a missing upload", async () => {
+    givenSubmitFails({
+      kind: "validation",
+      status: 400,
+      message: "bad",
+      fieldErrors: [{ field: "ajuploadsupporting_multiupload_1", message: "Upload at least one file" }]
+    });
+
+    const outcome = await submitPaidApplication(sessionWith(paidDraft()), CONFIG);
+
+    expect(outcome).toEqual({ status: "unstored-evidence" });
+  });
+
+  it("should still report a problem for a validation refusal naming only other fields", async () => {
+    givenSubmitFails({ kind: "validation", status: 400, message: "bad", fieldErrors: [{ field: "ajnewname_text_1", message: "Enter a name" }] });
+
+    const outcome = await submitPaidApplication(sessionWith(paidDraft()), CONFIG);
+
+    expect(outcome).toEqual({ status: "problem" });
+  });
+
   it("should report a 503 as unavailable", async () => {
     givenSubmitFails({ kind: "unavailable", status: 503, message: "down" });
 

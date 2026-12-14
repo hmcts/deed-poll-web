@@ -29,6 +29,23 @@ describe("logApiFailure", () => {
     );
   });
 
+  it("should replace a draft's and a file's id that are not UUIDs, which the contract allows", () => {
+    const error: ApiError = {
+      kind: "invalid-response",
+      status: 200,
+      message: "DELETE /citizen/applications/draft_Xk29Lq/documents/doc_7pQ2zR returned a body that is not JSON"
+    };
+
+    logApiFailure({ method: "DELETE", path: "/citizen/applications/draft_Xk29Lq/documents/doc_7pQ2zR", error });
+
+    const line = String(logged.mock.calls[0]?.[0]);
+    expect(line).not.toContain("draft_Xk29Lq");
+    expect(line).not.toContain("doc_7pQ2zR");
+    expect(line).toBe(
+      "deed-poll-api DELETE /citizen/applications/{id}/documents/{id} failed: invalid-response (200): DELETE /citizen/applications/{id}/documents/{id} returned a body that is not JSON"
+    );
+  });
+
   it("should replace a draft's id in the path and in the message", () => {
     const error: ApiError = {
       kind: "invalid-response",

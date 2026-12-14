@@ -9,7 +9,7 @@ import {
   unstoredEvidencePage
 } from "@hmcts/deed-poll-journey";
 import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
-import { isPostedRevisionStale } from "../../journey/draft-session.js";
+import { isPostedRevisionStale, openDraftUploads } from "../../journey/draft-session.js";
 import { createJourneyPage, renderJourneyPage } from "../../journey/journey-page.js";
 import { payForJourney } from "../../payment/pay-for-application.js";
 import { CONFIRMATION_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "../../payment/payment-paths.js";
@@ -205,6 +205,9 @@ export const { GET, POST } = createJourneyPage(
   ID,
   { en, cy },
   {
+    // The gate decides from the held files, so they are the api's list and not what the session last remembered
+    // (plan `docs/plans/20261214-citizen-5b-web-evidence-uploads.md`, decision 3).
+    load: openDraftUploads,
     view: ({ state, copy }) => summaryView(state, copy),
 
     /**

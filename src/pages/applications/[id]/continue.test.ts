@@ -1,4 +1,4 @@
-import { getDraft } from "@hmcts/deed-poll-api-client";
+import { getDraft, listDocuments } from "@hmcts/deed-poll-api-client";
 import express, { type Express, type Request, type Response } from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,11 +7,14 @@ import { csrfProtection } from "../../../security/csrf.js";
 import { POST } from "./continue.js";
 
 vi.mock("@hmcts/deed-poll-api-client");
+// The real read of the draft's files, against the mocked adapter: which files the journey holds is what these tests are about.
+vi.unmock("../../../journey/draft-session.js");
 vi.mock("../../../journey/draft-failure.js", () => ({ respondToDraftFailure: vi.fn() }));
 
 describe("POST /applications/{id}/continue", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(listDocuments).mockResolvedValue({ ok: true, data: [] });
   });
 
   it("should open the draft on the session and land on its next unanswered page", async () => {
@@ -46,8 +49,7 @@ describe("POST /applications/{id}/continue", () => {
 
     await POST(req, res, vi.fn());
 
-    expect(session.deedPollJourney).toMatchObject({ applicationId: "0b6f5c1e-0000-4000-8000-000000000001", visited: [] });
-    expect(session.deedPollJourney).not.toHaveProperty("uploads");
+    expect(session.deedPollJourney).toMatchObject({ applicationId: "0b6f5c1e-0000-4000-8000-000000000001", visited: [], uploads: {} });
   });
 
   it("should keep the journey of the draft that is already open", async () => {
@@ -56,12 +58,68 @@ describe("POST /applications/{id}/continue", () => {
       answers: {},
       visited: ["/journeytype"],
       applicationId: "0b6f5c1e-0000-4000-8000-000000000001",
-      uploads: { f: [] }
+      paymentHandedOver: { applicationId: "0b6f5c1e-0000-4000-8000-000000000001", at: 1 }
     });
 
     await POST(req, res, vi.fn());
 
-    expect(session.deedPollJourney).toMatchObject({ applicationId: "0b6f5c1e-0000-4000-8000-000000000001", uploads: { f: [] } });
+    expect(session.deedPollJourney).toMatchObject({
+      applicationId: "0b6f5c1e-0000-4000-8000-000000000001",
+      paymentHandedOver: { applicationId: "0b6f5c1e-0000-4000-8000-000000000001", at: 1 }
+    });
+  });
+
+  it("should hold exactly the files the api lists for the draft, each stored, before landing on the next page", async () => {
+    draftFound({ journeytype_radios_1: "Adult" }, ["/journeytype"]);
+    vi.mocked(listDocuments).mockResolvedValue({
+      ok: true,
+      data: [{ id: "doc-1", field: "ajuploadsupporting_multiupload_1", name: "passport.pdf", mimeType: "application/pdf", sizeBytes: 10 }]
+    });
+    const { req, res, redirect, session, save } = context("0b6f5c1e-0000-4000-8000-000000000001", {
+      answers: {},
+      visited: [],
+      applicationId: "0b6f5c1e-0000-4000-8000-000000000001",
+      uploads: { ajuploadsupporting_multiupload_1: [{ id: "stale", name: "removed.pdf", mimeType: "application/pdf", size: 1 }] }
+    });
+
+    await POST(req, res, vi.fn());
+
+    expect(listDocuments).toHaveBeenCalledWith("0b6f5c1e-0000-4000-8000-000000000001", "tok", expect.anything());
+    expect(session.deedPollJourney).toMatchObject({
+      uploads: {
+        ajuploadsupporting_multiupload_1: [{ id: "doc-1", documentId: "doc-1", name: "passport.pdf", mimeType: "application/pdf", size: 10 }]
+      }
+    });
+    expect(save).toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalledWith(303, "/ajyourself");
+  });
+
+  it("should show the problem page, never an empty list, when the api cannot list the draft's files", async () => {
+    draftFound({}, []);
+    vi.mocked(listDocuments).mockResolvedValue({ ok: false, error: { kind: "timeout", message: "slow" } });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { req, res, redirect, session, save } = context("0b6f5c1e-0000-4000-8000-000000000001");
+
+    await POST(req, res, vi.fn());
+
+    expect(respondToDraftFailure).toHaveBeenCalledWith("unavailable", req, res);
+    expect(redirect).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(session.deedPollJourney).not.toHaveProperty("uploads");
+    expect(logged).toHaveBeenCalledWith("Could not list a draft's documents from the dashboard: unavailable");
+    logged.mockRestore();
+  });
+
+  it("should end the session when the api refuses the bearer on the list of files", async () => {
+    draftFound({}, []);
+    vi.mocked(listDocuments).mockResolvedValue({ ok: false, error: { kind: "unauthorized", message: "401" } });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { req, res } = context("0b6f5c1e-0000-4000-8000-000000000001");
+
+    await POST(req, res, vi.fn());
+
+    expect(respondToDraftFailure).toHaveBeenCalledWith("session-over", req, res);
+    vi.mocked(console.error).mockRestore();
   });
 
   it("should send the citizen back to their applications when the draft is not theirs or no longer exists", async () => {

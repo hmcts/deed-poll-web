@@ -8,7 +8,7 @@
  *
  * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call.
  */
-import { type ApiConfig, type ApiError, createDraft, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
+import { type ApiConfig, type ApiError, createDraft, deleteDocument, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
 import {
   getJourney,
   isSubmitted,
@@ -64,12 +64,11 @@ export async function payForJourney(session: Session, config: ApiConfig = apiCon
   // A conflict here is the citizen's own concurrent edit, not a payment, so it must not read as anything else.
   if (!trimmed.ok) return failure(trimmed.error.kind === "conflict" ? { kind: "unknown", message: trimmed.error.message } : trimmed.error);
 
+  const dropped = await dropOffRouteFiles(applicationId, state, accessToken, config);
+  if (!dropped.ok) return failure(dropped.error);
+
   const result = await startPayment(applicationId, accessToken, config);
   if (!result.ok) return failure(result.error);
-
-  // The submit path refuses any unstored file it holds, route or not, so an abandoned branch's files go once the api
-  // has started (or already taken) the payment, and not before: a payment that fails to start leaves them in place.
-  state.uploads = onRouteUploads(state);
 
   const { nextUrl } = result.data;
   // No `nextUrl` is a payment that has already succeeded: the return route reads it again and submits.
@@ -115,6 +114,32 @@ async function dropOffRouteAnswers(
     config
   );
   return cleared.ok ? { ok: true } : cleared;
+}
+
+/**
+ * An abandoned branch's files are on the draft at the api as well as here, and the draft is what gets filed, so they are
+ * deleted there before the payment starts, as its answers are cleared. A 404 is a file already gone. Only then are they
+ * forgotten here: the submit path refuses any unstored file it holds, route or not.
+ */
+async function dropOffRouteFiles(
+  applicationId: string,
+  state: JourneyState,
+  accessToken: string,
+  config: ApiConfig
+): Promise<{ ok: true } | { ok: false; error: ApiError }> {
+  const onRoute = onRouteUploads(state);
+  const offRoute = Object.entries(state.uploads ?? {})
+    .filter(([field]) => !(field in onRoute))
+    .flatMap(([, files]) => files);
+
+  for (const file of offRoute) {
+    if (!file.documentId) continue;
+    const deleted = await deleteDocument(applicationId, file.documentId, accessToken, config);
+    if (!deleted.ok && deleted.error.kind !== "not-found") return deleted;
+  }
+
+  state.uploads = onRoute;
+  return { ok: true };
 }
 
 function failure(error: ApiError): PayOutcome {

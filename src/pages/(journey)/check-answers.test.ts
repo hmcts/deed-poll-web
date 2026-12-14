@@ -1,5 +1,5 @@
-import { createDraft, getDraft, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
-import type { JourneyState } from "@hmcts/deed-poll-journey";
+import { createDraft, getDraft, listDocuments, saveDraft, startPayment } from "@hmcts/deed-poll-api-client";
+import { getJourney, type JourneyState } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
@@ -260,6 +260,108 @@ describe("check-answers page", () => {
     expect(redirect).not.toHaveBeenCalled();
     expect(model(render).errors).toEqual([{ text: UNSTORED_MESSAGE, href: "/ajuploadsupporting" }]);
     expect(model(render).evidenceErrors).toEqual([{ text: UNSTORED_MESSAGE, href: "/ajuploadsupporting" }]);
+  });
+
+  describe("with the files the api holds (plan 5b decision 3)", () => {
+    const STORED = { id: "doc-9", field: "ajuploadsupporting_multiupload_1", name: "passport.pdf", mimeType: "application/pdf", sizeBytes: 2048 };
+
+    it("should show a resumed draft's files from the api's list, and offer Submit", async () => {
+      const { req, res, render } = resumedDraft();
+      vi.mocked(listDocuments).mockResolvedValue({ ok: true, data: [STORED] });
+
+      await GET(req, res, vi.fn());
+
+      expect(listDocuments).toHaveBeenCalledWith("d-1", "citizen-access-token", expect.anything());
+      expect(model(render)).toMatchObject({ complete: true, evidenceErrors: [] });
+      expect(rows(render).find((row) => row.key.text === "Supporting documents")?.value).toEqual({ text: "passport.pdf" });
+    });
+
+    it("should start the payment for a resumed draft whose evidence the api holds", async () => {
+      const { req, res, redirect } = resumedDraft();
+      vi.mocked(listDocuments).mockResolvedValue({ ok: true, data: [STORED] });
+      vi.mocked(payForJourney).mockImplementationOnce(async (session) => {
+        expect(getJourney(session).uploads).toEqual({
+          ajuploadsupporting_multiupload_1: [{ id: "doc-9", documentId: "doc-9", name: "passport.pdf", mimeType: "application/pdf", size: 2048 }]
+        });
+        return { status: "redirect", nextUrl: NEXT_URL };
+      });
+
+      await POST(req, res, vi.fn());
+
+      expect(redirect).toHaveBeenCalledWith(303, NEXT_URL);
+    });
+
+    it("should replace a file the session remembered but the api no longer holds, leaving the page unanswered", async () => {
+      const { req, res, render } = resumedDraft({ ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "doc-1" }] });
+      vi.mocked(listDocuments).mockResolvedValue({ ok: true, data: [] });
+
+      await GET(req, res, vi.fn());
+
+      expect(getJourney(req.session).uploads).toEqual({});
+      expect(model(render)).toMatchObject({ complete: false, nextPage: "/ajuploadsupporting" });
+    });
+
+    it.each([
+      ["unavailable", { kind: "unavailable" }],
+      ["a timeout", { kind: "timeout" }]
+    ] as const)("should render the unavailable page, never an empty list, when the list read is %s", async (_name, error) => {
+      const { req, res, render, status } = resumedDraft();
+      vi.mocked(listDocuments).mockResolvedValue({ ok: false, error: { ...error, message: "x" } });
+
+      await GET(req, res, vi.fn());
+
+      expect(status).toHaveBeenCalledWith(503);
+      expect(render).toHaveBeenCalledWith("draft-notice", expect.objectContaining({ title: "Sorry, there is a problem with the service" }));
+      expect(getJourney(req.session).uploads).toBeUndefined();
+    });
+
+    it("should not start a payment when the list read fails on Submit", async () => {
+      const { req, res, render } = resumedDraft();
+      vi.mocked(listDocuments).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "x" } });
+
+      await POST(req, res, vi.fn());
+
+      expect(payForJourney).not.toHaveBeenCalled();
+      expect(render).toHaveBeenCalledWith("draft-notice", expect.anything());
+    });
+
+    it("should still block a file the api did not store, when the draft has none at the api to list", async () => {
+      // A journey with no draft yet has nothing at the api to read, so what it holds is all there is, and the gate decides.
+      const actual = await vi.importActual<typeof import("../../payment/pay-for-application.js")>("../../payment/pay-for-application.js");
+      vi.mocked(payForJourney).mockImplementationOnce(actual.payForJourney);
+      const { req, res, render } = context(withUnstoredEvidence());
+      Object.assign(req.session, { citizenSignIn: { citizen: { accessToken: "citizen-access-token" } } });
+
+      await POST(req, res, vi.fn());
+
+      expect(listDocuments).not.toHaveBeenCalled();
+      expect(startPayment).not.toHaveBeenCalled();
+      expect(model(render).errors).toEqual([{ text: UNSTORED_MESSAGE, href: "/ajuploadsupporting" }]);
+    });
+
+    /** A draft just opened after sign-in: the answers are at the api, and the session has no record of its files. */
+    function resumedDraft(uploads?: JourneyState["uploads"]) {
+      const { answers, citizenship } = completeJourney();
+      const journey: JourneyState = { answers: {}, visited: [], applicationId: "d-1", ...(uploads ? { uploads } : {}) };
+      const fixture = context(journey);
+      const status = vi.fn(() => ({ render: fixture.render }));
+      Object.assign(fixture.res, { status });
+      Object.assign(fixture.req.session, { citizenSignIn: { citizen: { accessToken: "citizen-access-token" } } });
+      vi.mocked(getDraft).mockResolvedValue({
+        ok: true,
+        data: {
+          id: "d-1",
+          answers,
+          progress: [],
+          citizenship: citizenship ?? null,
+          revision: 1,
+          createdAt: "2026-12-01T09:00:00Z",
+          updatedAt: "2026-12-01T09:00:00Z",
+          expiresAt: "2026-12-31T09:00:00Z"
+        }
+      });
+      return { ...fixture, status };
+    }
   });
 
   it("should end the session rather than show a failure when the API refuses the citizen's token", async () => {

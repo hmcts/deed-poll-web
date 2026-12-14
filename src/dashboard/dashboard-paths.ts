@@ -24,6 +24,12 @@ export const DELETED_PATH = `${APPLICATIONS_PATH}?deleted=1`;
 export const HOLDS_PAYMENT_PATH = `${APPLICATIONS_PATH}?notDeleted=holds-payment`;
 
 /**
+ * Where a new application the api refused lands: the citizen already has as many drafts open as the api allows, so
+ * nothing was created (plan `docs/plans/20261214-citizen-5b-web-evidence-uploads.md`, decision 6).
+ */
+export const TOO_MANY_DRAFTS_PATH = `${APPLICATIONS_PATH}?notStarted=too-many-drafts`;
+
+/**
  * Whether a path's id could be a draft's. Checked before the api is asked, because `logApiFailure` redacts only
  * UUID-shaped segments: anything else typed into a hand-edited URL would be written to the log as it is.
  */

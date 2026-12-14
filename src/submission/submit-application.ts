@@ -8,7 +8,7 @@
  * Everything here is a RESULT, never an exception — the adapter does not throw on a failed call.
  */
 import { type ApiConfig, type ApiResult, type SubmittedApplication, submitApplication } from "@hmcts/deed-poll-api-client";
-import { ensureJourneyId, getJourney, hasUnstoredUpload, setApplicationId } from "@hmcts/deed-poll-journey";
+import { ensureJourneyId, getJourney, hasUnstoredUpload, PAGES, setApplicationId } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
@@ -19,6 +19,13 @@ import { awaitSubmission, claimSubmission } from "./submit-once.js";
 
 /** The one route that submits: this takes a session, not a request, so it names the route itself. */
 const SUBMITTING_ROUTE = `${PAYMENT_RETURN_PATH}/:draftId`;
+
+/** The journey's upload fields, which the api names in its refusal of a draft missing required evidence. */
+const UPLOAD_FIELDS: ReadonlySet<string> = new Set(
+  PAGES.flatMap((page) => page.fields)
+    .filter((field) => field.type === "multiupload")
+    .map((field) => field.name)
+);
 
 /**
  * Submit the session's draft, or say where the citizen belongs instead.
@@ -34,8 +41,8 @@ export async function submitPaidApplication(session: Session, config: ApiConfig 
   // A second check behind check-answers' (`docs/plans/completed/20261213-upload-evidence-gate.md`, decision 3): a payment started
   // before the gate, or a crafted return, must not file evidence nobody holds. Route-blind, because the answers that
   // decide the route are not loaded here; payment drops an abandoned branch's files so that cannot strand a paid draft.
-  // No record of the files at all is a session restored after signing in again, which cannot show they were stored:
-  // `payForJourney` always records them before handing over to payment.
+  // No record of the files at all is one nobody read from the api: `payForJourney` records them before handing over to
+  // payment, and the return route reads the api's list on every paid return, so this sees what the api holds now.
   if (state.uploads === undefined || hasUnstoredUpload(state)) return refused("unstored-evidence", { status: "unstored-evidence" });
 
   const accessToken = signedInCitizen(session)?.accessToken;
@@ -72,8 +79,14 @@ export async function submitPaidApplication(session: Session, config: ApiConfig 
         // The body never says why, so ask the payment. A `paid` answer to that, after a 402, is the api
         // disagreeing with itself: wait and ask again rather than submit in a loop.
         return refused("payment-required", { status: "payment", outcome: await settledAfterRefusal(session, accessToken, config) });
-      case "conflict":
       case "validation":
+        // The api's own evidence rule (deed-poll-api plan 20261214-citizen-5a, decision 6): a required upload page with
+        // no stored file. The citizen can put it right, so this is the not-sent page, not "do not pay again".
+        if (submitted.error.fieldErrors?.some((error) => UPLOAD_FIELDS.has(error.field))) {
+          return refused("unstored-evidence", { status: "unstored-evidence" });
+        }
+        return refused("api-refused", { status: "problem" });
+      case "conflict":
       case "not-found":
         // `PAYMENT_ALREADY_USED`, a second `STALE_REVISION`, 400 or 404: none is reachable through the pages, and
         // the citizen has paid, so they are told not to pay again.

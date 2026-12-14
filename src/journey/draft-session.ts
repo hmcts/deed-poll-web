@@ -7,8 +7,17 @@
  * pages visited and the citizenship record — is then taken off the session again before it is written, so the session
  * keeps only the draft's id and the parts of the journey that are not the application's content.
  */
-import { type ApiConfig, type ApiError, createDraft, type Draft, getDraft, saveDraft } from "@hmcts/deed-poll-api-client";
-import { fieldNames, findJourney, getJourney, isSubmitted, type JourneyState, type PageDefinition, setApplicationId } from "@hmcts/deed-poll-journey";
+import { type ApiConfig, type ApiError, type CitizenDocument, createDraft, type Draft, getDraft, listDocuments, saveDraft } from "@hmcts/deed-poll-api-client";
+import {
+  fieldNames,
+  findJourney,
+  getJourney,
+  type HeldFile,
+  isSubmitted,
+  type JourneyState,
+  type PageDefinition,
+  setApplicationId
+} from "@hmcts/deed-poll-journey";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { apiConfig } from "../api/deed-poll-api.js";
 import { signedInCitizen } from "../auth/citizen-session.js";
@@ -51,6 +60,26 @@ export async function openDraft(req: Request, config: ApiConfig = apiConfig()): 
   hydrate(state, result.data);
   OPEN_REVISIONS.set(req, result.data.revision);
   noteExpiry(req, result.data.expiresAt);
+  return OK;
+}
+
+/**
+ * Rebuild the open draft's held files from the api's list (plan `docs/plans/20261214-citizen-5b-web-evidence-uploads.md`,
+ * decision 3). The api's list is the truth: what the session remembered is replaced, not merged, so a file removed in
+ * another window is gone here too. A failed read is a failure, never an empty list, which would pass a required upload
+ * page with no evidence. A filed application, or a journey with no draft yet, has nothing at the api to read.
+ */
+export async function openDraftUploads(req: Pick<Request, "session">, config: ApiConfig = apiConfig()): Promise<DraftOutcome> {
+  const state = getJourney(req.session);
+  if (isSubmitted(state) || !state.applicationId) return OK;
+
+  const accessToken = signedInCitizen(req.session)?.accessToken;
+  if (!accessToken) return { ok: false, failure: "session-over" };
+
+  const result = await listDocuments(state.applicationId, accessToken, config);
+  if (!result.ok) return failed(result.error, state);
+
+  state.uploads = byField(result.data);
   return OK;
 }
 
@@ -155,6 +184,16 @@ function hydrate(state: JourneyState, draft: Draft): void {
   state.visited = draft.progress;
   if (draft.citizenship) state.citizenship = draft.citizenship;
   else delete state.citizenship;
+}
+
+function byField(documents: readonly CitizenDocument[]): Record<string, HeldFile[]> {
+  const uploads: Record<string, HeldFile[]> = {};
+  for (const document of documents) {
+    // The api's id is both the held file's handle and its proof of storage, as it is when a file is attached.
+    const held: HeldFile = { id: document.id, documentId: document.id, name: document.name, mimeType: document.mimeType, size: document.sizeBytes };
+    uploads[document.field] = [...(uploads[document.field] ?? []), held];
+  }
+  return uploads;
 }
 
 function removeContent(state: JourneyState): void {

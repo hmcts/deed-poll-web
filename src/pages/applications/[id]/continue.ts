@@ -16,6 +16,7 @@ import { signedInCitizen } from "../../../auth/citizen-session.js";
 import { APPLICATIONS_PATH, isApplicationId } from "../../../dashboard/dashboard-paths.js";
 import { saveSession } from "../../../dashboard/save-session.js";
 import { respondToDraftFailure } from "../../../journey/draft-failure.js";
+import { openDraftUploads } from "../../../journey/draft-session.js";
 
 export const POST: RequestHandler = async (req, res) => {
   const citizen = signedInCitizen(req.session);
@@ -37,6 +38,13 @@ export const POST: RequestHandler = async (req, res) => {
   // into this one. The draft already open keeps its journey.
   if (findJourney(req.session)?.applicationId !== draft.data.id) clearJourney(req.session);
   setApplicationId(getJourney(req.session), draft.data.id);
+
+  // The files the api holds for this draft, so its upload pages list them and the gate can see them (plan 5b decision 3).
+  const uploads = await openDraftUploads(req);
+  if (!uploads.ok) {
+    console.error(`Could not list a draft's documents from the dashboard: ${uploads.failure}`);
+    return respondToDraftFailure(uploads.failure, req, res);
+  }
 
   if (!(await saveSession(req))) {
     console.error("Could not save the session while opening a draft from the dashboard");

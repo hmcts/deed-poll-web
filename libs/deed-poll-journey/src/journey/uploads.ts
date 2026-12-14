@@ -20,29 +20,18 @@ export const MAX_UPLOAD_BYTES = 7_340_032;
 export const MAX_UPLOAD_FILES = 10;
 
 /**
- * The captured `accept` allowlist, plus `text/rtf` (below).
+ * The five types deed-poll-api stores (plan `docs/plans/20261214-citizen-5b-web-evidence-uploads.md` decision 4).
  *
- * Wider than the visible page copy admits: spreadsheets, ODF and plain text are all accepted while
- * the page advertises only PDF, JPG/PNG and Word. That gap is a copy defect rather than a rule to
- * narrow — narrowing it here would reject documents the live service accepts today.
+ * Narrower than the captured `accept` list, which also took legacy Word, spreadsheets, ODF, RTF and plain text: a file
+ * the api would refuse is refused here first, so the citizen is told before the bytes travel. The `accept` attribute and
+ * both pages' format line follow this list.
  */
 export const ALLOWED_UPLOAD_MIME_TYPES: readonly string[] = [
   "application/pdf",
   "image/jpeg",
   "image/png",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.oasis.opendocument.text",
-  "application/vnd.oasis.opendocument.spreadsheet",
-  "application/rtf",
-  // The same format under its other registered name. The spec lists it for the consent letter page
-  // (`journey-map.md` §4.4); one shared list rather than a per-field one, since it adds no new format.
-  "text/rtf",
-  "application/csv",
-  "text/csv",
-  "text/plain"
+  "image/tiff",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 ];
 
 /**
@@ -53,11 +42,8 @@ export const ALLOWED_UPLOAD_MIME_TYPES: readonly string[] = [
  * an eleventh file is refused whatever it contains.
  *
  * **`mimeType` is the client's word for it**, not the file's: it comes from the multipart part's own
- * `Content-Type` header, so a crafted request declaring `application/pdf` for arbitrary bytes passes
- * this. That is not a hole while the bytes are discarded — nothing stores or serves them — but it is
- * one the moment they are forwarded, and the fix belongs there: whatever calls `uploadDocument` has to
- * check the CONTENT (magic bytes, and the filename extension), not just what was declared. Recorded in
- * `docs/plans/01-walking-skeleton.md` under the documents item so the forwarding task inherits it.
+ * `Content-Type` header. The api checks the content itself and refuses a mismatch as `DOCUMENT_CONTENT`, so this is
+ * the early, cheap refusal and not the only one.
  */
 export function checkUpload(file: OfferedFile, heldCount: number): UploadRejection | null {
   if (heldCount >= MAX_UPLOAD_FILES) return "too-many-files";
@@ -109,7 +95,7 @@ export function hasUnstoredUpload(state: JourneyState): boolean {
 }
 
 /**
- * Forget a held file by its id.
+ * Forget a held file by its id. Only the session's record: the upload page deletes the file at deed-poll-api first.
  *
  * The applicant must be able to withdraw a document they attached by mistake, and an upload cannot
  * be corrected by re-uploading — the list only grows. Silently ignores an unknown id: a duplicate
@@ -128,16 +114,8 @@ export interface OfferedFile {
 }
 
 /**
- * A file the service holds for a field.
- *
- * Metadata only, and deliberately so: this app has no store (`docs/plans/01-walking-skeleton.md`
- * decision 1) and a session is not one — a 7MB buffer per file, ten files, in Redis, is not a session.
- *
- * **THE BYTES ARE CURRENTLY DISCARDED.** They are read for validation and dropped, so the list an
- * applicant sees is real and the documents reach nobody. The adapter's `uploadDocument` and the API's
- * `POST /applications/{id}/documents` exist but have no caller: forwarding has to happen as each file
- * arrives, which needs an application id before there is a submitted application to attach one to. See
- * "Remaining before this plan closes" in `docs/plans/01-walking-skeleton.md`.
+ * A file the service holds for a field: metadata only. The bytes went to deed-poll-api as the file was attached and
+ * are not kept here; a session holding ten 7MB buffers is not a session.
  */
 export interface HeldFile {
   /** Opaque id, so a remove link identifies a file without putting its name in a URL. */
@@ -145,14 +123,15 @@ export interface HeldFile {
   name: string;
   mimeType: string;
   size: number;
-  /** The api's reference for the stored document. Set only by an upload that stored it; none does yet. */
+  /** The api's reference for the stored document. Set only by an upload the api stored. */
   documentId?: string;
 }
 
 /**
- * `unreadable` is not produced by `checkUpload` — it is what the body parser reports when the multipart
- * body itself could not be read, for a reason that is neither a size nor a count. Named so those causes
- * are not reported as a size problem, which sends the applicant off to shrink a file that was never too
- * big. See `src/security/parse-multipart.ts`.
+ * `checkUpload` produces the first four. `unreadable` is what the body parser reports when the multipart body itself
+ * could not be read, for a reason that is neither a size nor a count (`src/security/parse-multipart.ts`). The last three
+ * are the api's refusals that this app cannot check first: content it could not verify, a storage limit across the
+ * draft or the citizen's applications, and an api that is not taking files.
  */
-export type UploadRejection = "too-many-files" | "too-large" | "disallowed-type" | "empty" | "unreadable";
+export type UploadRejection =
+  "too-many-files" | "too-large" | "disallowed-type" | "empty" | "unreadable" | "unreadable-content" | "storage-limit" | "upload-unavailable";

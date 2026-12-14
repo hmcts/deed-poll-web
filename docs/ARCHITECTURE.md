@@ -172,8 +172,9 @@ a fee, a key or a card.
    payment with `POST /citizen/applications/{id}/payment` under the citizen's bearer
    (`src/payment/pay-for-application.ts`). It does not submit. An `unstored-evidence` blocker (a held file on the
    route with no `documentId`) is shown on `GET` too, with the contact route in place of Submit, and no api call is
-   made. Once the draft has dropped its off-route answers, the session drops off-route held files too
-   (`onRouteUploads`).
+   made. Once the draft has dropped its off-route answers, off-route files are deleted at the api
+   (`DELETE /citizen/applications/{id}/documents/{documentId}`, a 404 counting as deleted) and then dropped from the
+   session (`onRouteUploads`), all before the payment starts, so an abandoned branch's evidence is never filed.
 2. A `nextUrl` in the answer is checked by `approvePaymentRedirect` against `PAYMENT_REDIRECT_ORIGINS`
    (`src/payment/payment-origins.ts`) and answered with a `303` to it. An answer of `success` with no `nextUrl`
    means already paid and goes straight to the return route. `nextUrl` is never logged or stored.
@@ -191,8 +192,10 @@ a fee, a key or a card.
    `STALE_REVISION` is retried once; a 503 goes to `/payment-unavailable`; anything else unexpected goes to
    `/payment-problem`. Before the latch, `submitPaidApplication` refuses a session holding an unstored file
    (`hasUnstoredUpload`, route-blind because the return path never loads the answers) or holding no record of its
-   files at all, as a session restored after signing in again does. Either goes to `/application-not-sent`, and
-   the submit is never called (plan `docs/plans/completed/20261213-upload-evidence-gate.md`).
+   files at all. Either goes to `/application-not-sent`, and the submit is never called (plan
+   `docs/plans/completed/20261213-upload-evidence-gate.md`). A `success` return on a session with no record of its
+   files (restored after signing in again) first reads the api's list of the draft's documents; a failed read goes
+   to `/payment-unavailable` and submits nothing.
 
 **The id in the return path is only a lookup key.** If the session holds a draft id, it wins over the path's. If
 it holds none (the session expired and the citizen signed in again — `src/auth/session-lifetime.ts` sends an
@@ -252,7 +255,7 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   e2e suite runs under it. Google's origins are allowed only when `gtm.enabled` is set *and* a container id is
   given (`src/analytics/google-tag-manager.ts`), which no deployed environment does today.
 - **Rate limiting**: `src/security/rate-limit.ts`.
-- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return. Until a held file carries a stored `documentId`, which only a future citizen upload route will set, check your answers will not start a payment and the return route will not submit; no setting switches this off. Every branch reaches the required `/ajuploadsupporting`, so today no online application can be sent (plan `docs/plans/completed/20261213-upload-evidence-gate.md`).
+- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. Each accepted file is sent to `deed-poll-api` (`POST /citizen/applications/{id}/documents`) as it is attached and its bytes are not kept; only the metadata and the api's `documentId` are held in the session. Removing a file deletes it at the api first, and opening a draft (continue, the sign-in resume, check your answers, `/pay`) rebuilds the held files from the api's list (plan `docs/plans/20261214-citizen-5b-web-evidence-uploads.md`). Until every held file carries a stored `documentId`, check your answers will not start a payment and the return route will not submit; no setting switches this off (plan `docs/plans/completed/20261213-upload-evidence-gate.md`).
 - **Applicant data never leaves the API call and the draft it is saved in.** It is not logged, and
   `__conformance/` returns no `state.answers` and 404s under `NODE_ENV=production`.
 

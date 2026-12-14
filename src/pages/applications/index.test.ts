@@ -322,6 +322,19 @@ describe("/applications", () => {
     expect(page).not.toContain("govuk-notification-banner");
   });
 
+  it("should show the error summary when a new application was refused because the citizen has three in progress", async () => {
+    listed([draft(), draft(), draft()]);
+    const { req, res, render } = context();
+    Object.assign(req, { query: { notStarted: "too-many-drafts" } });
+
+    await GET(req, res, vi.fn());
+
+    const page = html(render);
+    expect(page).toContain("govuk-error-summary");
+    expect(page).toContain("You already have 3 applications in progress. Finish or delete one before you start another.");
+    expect(page).not.toContain("This application has a payment and cannot be deleted");
+  });
+
   it("should show neither the banner nor the error summary on an ordinary visit", async () => {
     listed([draft()]);
     const { req, res, render } = context();

@@ -6,5 +6,6 @@ import { vi } from "vitest";
 vi.mock("./draft-session.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./draft-session.js")>()),
   openDraft: vi.fn(async () => ({ ok: true })),
+  openDraftUploads: vi.fn(async () => ({ ok: true })),
   saveDraftPage: vi.fn(async () => ({ ok: true }))
 }));

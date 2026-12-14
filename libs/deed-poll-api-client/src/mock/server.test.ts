@@ -625,13 +625,23 @@ describe("the citizen operations", () => {
     expect(response.status).toBe(413);
   });
 
-  it("should answer 409 TOO_MANY_DRAFTS for an eleventh draft", async () => {
-    for (let i = 0; i < 10; i++) await create({});
+  it("should answer 409 TOO_MANY_DRAFTS for a fourth open draft, and create nothing", async () => {
+    for (let i = 0; i < 3; i++) await create({});
 
     const response = await create({});
 
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toMatchObject({ code: "TOO_MANY_DRAFTS" });
+    expect(await listAs(AS_ADA)).toHaveLength(3);
+  });
+
+  it("should not count a submitted application against the three open drafts", async () => {
+    await submit(await paidDraftId());
+    for (let i = 0; i < 2; i++) await create({});
+
+    const response = await create({});
+
+    expect(response.status).toBe(201);
   });
 
   it("should delete a draft and then answer 404", async () => {
@@ -677,13 +687,178 @@ describe("the citizen operations", () => {
     ["draft-gone", "GET", "/citizen/applications/x/payment", 404],
     ["draft-gone", "POST", "/citizen/applications/x/submit", 404],
     ["api-error", "POST", "/citizen/applications/x/submit", 500],
-    ["payments-unavailable", "POST", "/citizen/applications/x/payment", 503]
+    ["payments-unavailable", "POST", "/citizen/applications/x/payment", 503],
+    ["session-over", "GET", "/citizen/applications/x/documents", 401],
+    ["draft-gone", "POST", "/citizen/applications/x/documents", 404],
+    ["api-error", "DELETE", "/citizen/applications/x/documents/f", 500]
   ] as const)("should stage %s as a %s %s answering %i", async (scenario, method, path, status) => {
     mock.setScenario(scenario);
 
     const response = await fetch(`${mock.url}${path}`, { method, headers: { ...JSON_HEADERS, ...AS_ADA }, body: method === "GET" ? undefined : "{}" });
 
     expect(response.status).toBe(status);
+  });
+});
+
+describe("the citizen document operations", () => {
+  const SUPPORTING = "ajuploadsupporting_multiupload_1";
+  const CONSENT = "consentlettertolodgeonbehalfofanadult_multiupload_1";
+
+  function upload(id: string, options: UploadOptions = {}): Promise<Response> {
+    const form = new FormData();
+    if (options.field !== null) form.append("field", options.field ?? SUPPORTING);
+    form.append("file", new Blob([options.bytes ?? new Uint8Array([1, 2, 3])], { type: options.type ?? "application/pdf" }), options.name ?? "deed.pdf");
+    const key = options.key === undefined ? crypto.randomUUID() : options.key;
+
+    return fetch(`${mock.url}/citizen/applications/${id}/documents`, {
+      method: "POST",
+      headers: { ...(options.headers ?? AS_ADA), ...(key === null ? {} : { "idempotency-key": key }) },
+      body: form
+    });
+  }
+
+  function list(id: string, headers: Record<string, string> = AS_ADA): Promise<Response> {
+    return fetch(`${mock.url}/citizen/applications/${id}/documents`, { headers });
+  }
+
+  function remove(id: string, documentId: string, headers: Record<string, string> = AS_ADA): Promise<Response> {
+    return fetch(`${mock.url}/citizen/applications/${id}/documents/${documentId}`, { method: "DELETE", headers });
+  }
+
+  function refuseNextUpload(code: string): Promise<Response> {
+    return fetch(`${mock.url}/__mock/refuse-upload`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
+  }
+
+  it("should store a file's metadata, list it and remove it", async () => {
+    const id = await draftId();
+
+    const stored = await upload(id, { name: "passport.png", type: "image/png", bytes: new Uint8Array(5) });
+    const document = (await stored.json()) as { id: string };
+    const listed = await (await list(id)).json();
+    const removed = await remove(id, document.id);
+    const after = await (await list(id)).json();
+
+    expect(stored.status).toBe(201);
+    expect(listed).toEqual([{ id: document.id, field: SUPPORTING, name: "passport.png", mime_type: "image/png", size_bytes: 5 }]);
+    expect(removed.status).toBe(204);
+    expect(after).toEqual([]);
+  });
+
+  it("should answer a replay of the same key and file with 200 and the same body, storing nothing", async () => {
+    const id = await draftId();
+    const key = crypto.randomUUID();
+
+    const first = await upload(id, { key });
+    const replay = await upload(id, { key });
+    const reused = await upload(id, { key, bytes: new Uint8Array([9]) });
+
+    expect(first.status).toBe(201);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual(await first.json());
+    expect(reused.status).toBe(409);
+    await expect(reused.json()).resolves.toMatchObject({ code: "OPERATION_REUSED" });
+    expect(await (await list(id)).json()).toHaveLength(1);
+  });
+
+  it("should answer 204 again for a file already removed, and 404 for one never on the draft", async () => {
+    const id = await draftId();
+    const { id: documentId } = (await (await upload(id)).json()) as { id: string };
+    await remove(id, documentId);
+
+    expect((await remove(id, documentId)).status).toBe(204);
+    expect((await remove(id, "never")).status).toBe(404);
+  });
+
+  it("should refuse another citizen's draft with 404 on every document operation", async () => {
+    const id = await draftId();
+    const { id: documentId } = (await (await upload(id)).json()) as { id: string };
+
+    expect((await upload(id, { headers: AS_GRACE })).status).toBe(404);
+    expect((await list(id, AS_GRACE)).status).toBe(404);
+    expect((await remove(id, documentId, AS_GRACE)).status).toBe(404);
+    expect(await (await list(id)).json()).toHaveLength(1);
+  });
+
+  it("should refuse a submitted application's documents with 404", async () => {
+    const id = await paidDraftId();
+    await submit(id);
+
+    expect((await list(id)).status).toBe(404);
+  });
+
+  it("should refuse the eleventh file on a field with 409 DOCUMENT_LIMIT_FIELD, and still take one on the other field", async () => {
+    const id = await draftId();
+    for (let i = 0; i < 10; i++) expect((await upload(id)).status).toBe(201);
+
+    const eleventh = await upload(id);
+    const otherField = await upload(id, { field: CONSENT });
+
+    expect(eleventh.status).toBe(409);
+    await expect(eleventh.json()).resolves.toMatchObject({ code: "DOCUMENT_LIMIT_FIELD" });
+    expect(otherField.status).toBe(201);
+  });
+
+  it.each([
+    ["a type outside the api's five", { type: "application/msword" }, 400, "DOCUMENT_TYPE"],
+    ["a file over 7 MB", { bytes: new Uint8Array(7 * 1024 * 1024 + 1) }, 400, "DOCUMENT_TOO_LARGE"],
+    ["an empty file", { bytes: new Uint8Array(0) }, 400, "DOCUMENT_EMPTY"]
+  ] as const)("should refuse %s with %i %s", async (_label, options, status, code) => {
+    const id = await draftId();
+
+    const response = await upload(id, options);
+
+    expect(response.status).toBe(status);
+    await expect(response.json()).resolves.toMatchObject({ code });
+  });
+
+  it.each([
+    ["no Idempotency-Key", { key: null }],
+    ["no field", { field: null }],
+    ["a field that is not an upload question", { field: "ajnewname_text_1" }]
+  ] as const)("should refuse an upload with %s with a 400 carrying no code", async (_label, options) => {
+    const id = await draftId();
+
+    const response = await upload(id, options);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).not.toHaveProperty("code");
+  });
+
+  it.each([
+    ["DOCUMENT_CONTENT", 400],
+    ["DOCUMENT_LIMIT_CITIZEN", 409],
+    ["DOCUMENT_CAPACITY", 409],
+    ["DOCUMENT_UPLOAD_UNAVAILABLE", 503]
+  ] as const)("should refuse only the next upload with a staged %s, answering %i", async (code, status) => {
+    const id = await draftId();
+    await refuseNextUpload(code);
+
+    const refused = await upload(id);
+    const next = await upload(id);
+
+    expect(refused.status).toBe(status);
+    await expect(refused.json()).resolves.toMatchObject({ code });
+    expect(next.status).toBe(201);
+  });
+
+  it("should reject an unknown code for the refusal seed, and forget a staged refusal on reset", async () => {
+    const unknown = await refuseNextUpload("DOCUMENT_ON_FIRE");
+    await refuseNextUpload("DOCUMENT_CONTENT");
+    await fetch(`${mock.url}/__mock/reset`, { method: "POST" });
+
+    const response = await upload(await draftId());
+
+    expect(unknown.status).toBe(400);
+    expect(response.status).toBe(201);
+  });
+
+  it("should forget a draft's files when the draft is deleted", async () => {
+    const id = await draftId();
+    await upload(id);
+
+    await fetch(`${mock.url}/citizen/applications/${id}`, { method: "DELETE", headers: AS_ADA });
+
+    expect((await list(id)).status).toBe(404);
   });
 });
 
@@ -700,4 +875,13 @@ interface ListedApplication {
   deletable: boolean;
   paid: boolean;
   next_step: { usual_days: number; longer_than_usual: boolean } | null;
+}
+
+interface UploadOptions {
+  field?: string | null;
+  name?: string;
+  type?: string;
+  bytes?: Uint8Array<ArrayBuffer>;
+  key?: string | null;
+  headers?: Record<string, string>;
 }

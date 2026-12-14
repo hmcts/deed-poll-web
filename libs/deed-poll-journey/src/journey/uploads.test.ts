@@ -42,9 +42,22 @@ describe("checkUpload", () => {
     expect(checkUpload({ name: "big.pdf", mimeType: "application/pdf", size: MAX_UPLOAD_BYTES }, 0)).toBeNull();
   });
 
-  it("should accept RTF under either of its MIME names", () => {
-    expect(checkUpload({ name: "consent.rtf", mimeType: "application/rtf", size: 10 }, 0)).toBeNull();
-    expect(checkUpload({ name: "consent.rtf", mimeType: "text/rtf", size: 10 }, 0)).toBeNull();
+  it("should accept each of the five types the api stores", () => {
+    for (const mimeType of [
+      "application/pdf",
+      "image/jpeg",
+      "image/png",
+      "image/tiff",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ]) {
+      expect(checkUpload({ name: "evidence", mimeType, size: 10 }, 0)).toBeNull();
+    }
+  });
+
+  it("should refuse the types the captured service took but the api does not store", () => {
+    for (const mimeType of ["application/msword", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/rtf", "text/plain"]) {
+      expect(checkUpload({ name: "evidence", mimeType, size: 10 }, 0)).toBe("disallowed-type");
+    }
   });
 
   it("should refuse a disallowed MIME type", () => {

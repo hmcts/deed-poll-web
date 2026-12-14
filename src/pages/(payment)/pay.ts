@@ -13,7 +13,7 @@ import { CHECK_ANSWERS_PATH, getJourney } from "@hmcts/deed-poll-journey";
 import type { RequestHandler } from "express";
 import { signedInCitizen } from "../../auth/citizen-session.js";
 import { respondToDraftFailure } from "../../journey/draft-failure.js";
-import { openDraft } from "../../journey/draft-session.js";
+import { openDraft, openDraftUploads } from "../../journey/draft-session.js";
 import { payForJourney } from "../../payment/pay-for-application.js";
 import { pageForOutcome } from "../../payment/payment-destination.js";
 import { CONFIRMATION_PATH, PAYMENT_UNAVAILABLE_PATH, paymentReturnPath } from "../../payment/payment-paths.js";
@@ -43,6 +43,9 @@ export const POST: RequestHandler = async (req, res) => {
   // Journey pages open the draft through `createJourneyPage`; this page is not one, so it opens it itself.
   const opened = await openDraft(req);
   if (!opened.ok) return respondToDraftFailure(opened.failure, req, res);
+  // The gate reads the held files too, and they are the api's list (plan 5b decision 3).
+  const loaded = await openDraftUploads(req);
+  if (!loaded.ok) return respondToDraftFailure(loaded.failure, req, res);
 
   const started = await payForJourney(req.session);
 

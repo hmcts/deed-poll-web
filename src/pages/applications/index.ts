@@ -70,6 +70,7 @@ const en = {
   success: "Success",
   errorSummaryTitle: "There is a problem",
   holdsPayment: "This application has a payment and cannot be deleted",
+  tooManyDrafts: "You already have 3 applications in progress. Finish or delete one before you start another.",
   unavailable: {
     title: "Sorry, there is a problem with the service",
     body: "We could not show your applications. Try again later."
@@ -78,7 +79,13 @@ const en = {
 
 // The English, pending translation (plan decision 6): listed in docs/external-dependencies.md. The contact labels
 // reuse the reviewed Welsh `/payment-problem` already carries.
-const cy: typeof en = { ...en, sendMessage: "Anfonwch neges atom", telephone: "Ffôn" };
+const cy: typeof en = {
+  ...en,
+  sendMessage: "Anfonwch neges atom",
+  telephone: "Ffôn",
+  // TODO(welsh): English placeholder until translated (plan 5b decision 10).
+  tooManyDrafts: "You already have 3 applications in progress. Finish or delete one before you start another."
+};
 
 const COPY = { en, cy };
 
@@ -100,12 +107,14 @@ export const GET: RequestHandler = async (req, res) => {
   // Set by the delete's redirect (`dashboard-paths.ts`); a forged one only shows its own visitor the message.
   const isDeleted = req.query.deleted === "1";
   const isHoldingPayment = req.query.notDeleted === "holds-payment";
+  const hasTooManyDrafts = req.query.notStarted === "too-many-drafts";
+  const errors = [...(isHoldingPayment ? [{ text: copy.holdsPayment }] : []), ...(hasTooManyDrafts ? [{ text: copy.tooManyDrafts }] : [])];
 
   res.render(ID, {
     title: copy.title,
     deletedBanner: isDeleted ? { titleText: copy.success, text: copy.deleted } : undefined,
     errorSummaryTitle: copy.errorSummaryTitle,
-    errors: isHoldingPayment ? [{ text: copy.holdsPayment }] : undefined,
+    errors: errors.length > 0 ? errors : undefined,
     applications: listed.data.map((application) => card(application, copy, res)),
     noApplications: copy.noApplications,
     startNew: copy.startNew,

@@ -1,8 +1,16 @@
-import { createDraft, getDraft, saveDraft } from "@hmcts/deed-poll-api-client";
+import { createDraft, getDraft, listDocuments, saveDraft } from "@hmcts/deed-poll-api-client";
 import { emptyJourney, getJourney, pageForId } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { draftContentNotKept, isPostedForAnotherDraft, isPostedRevisionStale, openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
+import {
+  draftContentNotKept,
+  isPostedForAnotherDraft,
+  isPostedRevisionStale,
+  openDraft,
+  openDraftUploads,
+  saveDraftPage,
+  showDraftRevision
+} from "./draft-session.js";
 
 vi.unmock("./draft-session.js");
 vi.mock("@hmcts/deed-poll-api-client");
@@ -61,6 +69,86 @@ describe("openDraft", () => {
     vi.mocked(getDraft).mockResolvedValue({ ok: false, error: { ...error, message: "x" } });
 
     expect(await openDraft(request({ applicationId: "d-1" }), CONFIG)).toEqual({ ok: false, failure });
+  });
+});
+
+describe("openDraftUploads", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("should replace the held files with the api's list, grouped by field, each stored under the api's id", async () => {
+    const req = request({ applicationId: "d-1" });
+    getJourney(req.session).uploads = { ajuploadsupporting_multiupload_1: [{ id: "old", name: "gone.pdf", mimeType: "application/pdf", size: 1 }] };
+    vi.mocked(listDocuments).mockResolvedValue({
+      ok: true,
+      data: [
+        { id: "doc-1", field: "ajuploadsupporting_multiupload_1", name: "passport.pdf", mimeType: "application/pdf", sizeBytes: 10 },
+        { id: "doc-2", field: "consentlettertolodgeonbehalfofanadult_multiupload_1", name: "consent.png", mimeType: "image/png", sizeBytes: 20 },
+        { id: "doc-3", field: "ajuploadsupporting_multiupload_1", name: "deed.jpg", mimeType: "image/jpeg", sizeBytes: 30 }
+      ]
+    });
+
+    const outcome = await openDraftUploads(req, CONFIG);
+
+    expect(outcome).toEqual({ ok: true });
+    expect(listDocuments).toHaveBeenCalledWith("d-1", TOKEN, CONFIG);
+    expect(getJourney(req.session).uploads).toEqual({
+      ajuploadsupporting_multiupload_1: [
+        { id: "doc-1", documentId: "doc-1", name: "passport.pdf", mimeType: "application/pdf", size: 10 },
+        { id: "doc-3", documentId: "doc-3", name: "deed.jpg", mimeType: "image/jpeg", size: 30 }
+      ],
+      consentlettertolodgeonbehalfofanadult_multiupload_1: [{ id: "doc-2", documentId: "doc-2", name: "consent.png", mimeType: "image/png", size: 20 }]
+    });
+  });
+
+  it("should record an empty list as no files, which is a record of them", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(listDocuments).mockResolvedValue({ ok: true, data: [] });
+
+    await openDraftUploads(req, CONFIG);
+
+    expect(getJourney(req.session).uploads).toEqual({});
+  });
+
+  it("should call nothing when the citizen has no draft yet, or the application is filed", async () => {
+    expect(await openDraftUploads(request({}), CONFIG)).toEqual({ ok: true });
+    expect(await openDraftUploads(request({ applicationId: "d-1", reference: "KBDP2026-000123" }), CONFIG)).toEqual({ ok: true });
+    expect(listDocuments).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ kind: "unavailable" }, "unavailable"],
+    [{ kind: "timeout" }, "unavailable"],
+    [{ kind: "unknown", status: 500 }, "unavailable"],
+    [{ kind: "unauthorized", status: 401 }, "session-over"],
+    [{ kind: "not-found", status: 404 }, "gone"]
+  ] as const)("should report %j as %s and leave the held files as they were, never empty", async (error, failure) => {
+    const req = request({ applicationId: "d-1" });
+    const held = { ajuploadsupporting_multiupload_1: [{ id: "doc-1", documentId: "doc-1", name: "a.pdf", mimeType: "application/pdf", size: 1 }] };
+    getJourney(req.session).uploads = held;
+    vi.mocked(listDocuments).mockResolvedValue({ ok: false, error: { ...error, message: "x" } });
+
+    const outcome = await openDraftUploads(req, CONFIG);
+
+    expect(outcome).toEqual({ ok: false, failure });
+    expect(getJourney(req.session).uploads).toBe(held);
+  });
+
+  it("should leave a journey that never had a record of its files without one when the read fails", async () => {
+    const req = request({ applicationId: "d-1" });
+    vi.mocked(listDocuments).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "x" } });
+
+    await openDraftUploads(req, CONFIG);
+
+    expect(getJourney(req.session).uploads).toBeUndefined();
+  });
+
+  it("should report the session over when no citizen is signed in", async () => {
+    const req = { session: { deedPollJourney: { ...emptyJourney(), applicationId: "d-1" } } } as unknown as Request;
+
+    expect(await openDraftUploads(req, CONFIG)).toEqual({ ok: false, failure: "session-over" });
+    expect(listDocuments).not.toHaveBeenCalled();
   });
 });
 

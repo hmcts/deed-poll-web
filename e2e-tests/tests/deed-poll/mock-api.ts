@@ -59,3 +59,20 @@ export async function seedMockApplications(applications: MockSeedName[]): Promis
 
 /** The seed fixtures these specs use. */
 export type MockSeedName = "draft" | "untitled-draft" | "paid-draft" | "received" | "being-considered";
+
+/**
+ * Make the mock refuse the next upload with the api's `code`, once, as deed-poll-api would. The page's copy for it is
+ * the thing under test, and the mock's own checks cannot produce most codes: it cannot tell a password-protected PDF
+ * from any other. The mock answers 400 to a code it does not know, and this throws on that.
+ */
+export async function refuseNextUpload(code: MockUploadRefusal): Promise<void> {
+  const response = await fetch(`${MOCK_API_URL}/__mock/refuse-upload`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code })
+  });
+  if (!response.ok) throw new Error(`Could not make the mock deed-poll-api at ${MOCK_API_URL} refuse an upload: ${response.status} ${await response.text()}`);
+}
+
+/** The refusal codes `MOCK_UPLOAD_REFUSALS` offers. Only the ones these specs use are named. */
+export type MockUploadRefusal = "DOCUMENT_CONTENT";
