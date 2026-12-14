@@ -65,8 +65,8 @@ git diff --check
 - [x] Tests: the client parses all three and an absent property.
 
 ### Task 2: The line
-- [ ] Decision 1 on the dashboard cards, `en` and `cy` (decision 3).
-- [ ] Tests: each of the three cases, N = 1, and that no line appears on a draft card.
+- [x] Decision 1 on the dashboard cards, `en` and `cy` (decision 3).
+- [x] Tests: each of the three cases, N = 1, and that no line appears on a draft card.
 
 ### Task 3: e2e and docs
 - [ ] Extend phase 3b's `e2e-tests/tests/deed-poll/dashboard.spec.ts` to see both sentences; run

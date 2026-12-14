@@ -40,6 +40,10 @@
           <p class="govuk-body">{{ govukTag(application.tag) }}</p>
         {% endif %}
 
+        {% if application.nextStep %}
+          <p class="govuk-body">{{ application.nextStep }}</p>
+        {% endif %}
+
         {% if application.rows.length %}
           {{ govukSummaryList({ rows: application.rows }) }}
         {% endif %}
