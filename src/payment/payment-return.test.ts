@@ -193,7 +193,7 @@ describe("settlePaymentReturn", () => {
       expect(getJourney(session).reference).toBe(REFERENCE);
       expect(getJourney(session).paymentHandedOver).toBeUndefined();
     });
-    
+
     it("should not submit a restored draft whose payment succeeded, because the new session cannot show its evidence was stored", async () => {
       givenPayment("success");
       const session = sessionWith(noDraft());

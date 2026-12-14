@@ -16,6 +16,7 @@ import {
   onRouteAnswers,
   onRouteUploads,
   type SubmissionBlocker,
+  setApplicationId,
   submissionBlocker
 } from "@hmcts/deed-poll-journey";
 import type { Session } from "express-session";
