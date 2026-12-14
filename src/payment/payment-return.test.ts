@@ -225,12 +225,36 @@ describe("settlePaymentReturn", () => {
       expect(getJourney(session).uploads).toBeUndefined();
     });
 
-    it("should not read the list again for a session that already records its files", async () => {
+    it("should read the list again for a session that already records its files, so a stale copy cannot submit", async () => {
       givenPayment("success");
+      const session = sessionWith(draft("app-1"));
 
-      await settlePaymentReturn(sessionWith(draft("app-1")), "app-1", CONFIG);
+      await settlePaymentReturn(session, "app-1", CONFIG);
 
-      expect(openDraftUploads).not.toHaveBeenCalled();
+      expect(openDraftUploads).toHaveBeenCalledWith({ session }, CONFIG);
+    });
+
+    it("should not submit when the api's list of a session's recorded files cannot be read", async () => {
+      givenPayment("success");
+      vi.mocked(openDraftUploads).mockResolvedValueOnce({ ok: false, failure: "unavailable" });
+
+      const outcome = await settlePaymentReturn(sessionWith(draft("app-1")), "app-1", CONFIG);
+
+      expect(outcome).toEqual({ kind: "redirect", path: "/payment-unavailable" });
+      expect(submitApplication).not.toHaveBeenCalled();
+    });
+
+    it("should say the application was not sent when the api refuses it for missing evidence", async () => {
+      givenSubmitFails({
+        kind: "validation",
+        status: 400,
+        message: "bad",
+        fieldErrors: [{ field: "consentlettertolodgeonbehalfofanadult_multiupload_1", message: "Upload at least one file" }]
+      });
+
+      const outcome = await settlePaymentReturn(sessionWith(draft("app-1")), "app-1", CONFIG);
+
+      expect(outcome).toEqual({ kind: "redirect", path: "/application-not-sent" });
     });
 
     it("should report the citizen signed out when the api refuses their bearer on the list", async () => {

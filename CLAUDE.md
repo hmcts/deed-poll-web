@@ -50,8 +50,9 @@ measured.
    sends the citizen back to `/payment-return/{draftId}`, a return URL the api configures. That route reads the
    payment and, only when it is `success`, submits (`POST /citizen/applications/{id}/submit`) and shows the
    reference on `/confirmation`. Failed, pending, unavailable and problem outcomes have their own pages, and a `success` return whose session holds
-   unstored evidence is not submitted and goes to `/application-not-sent`; a session with no record of its files
-   reads them from the api's list first, and is not submitted if that read fails. The id
+   unstored evidence is not submitted and goes to `/application-not-sent`; every paid return reads the files from the
+   api's list first and is not submitted if that read fails, and the api's own refusal of a draft missing required
+   evidence also goes to `/application-not-sent`. The id
    in the return path is only a lookup key: the session's draft id wins, and without one only the api's
    owner-scoped read may set it. There is no fee page and no payment binding cookie. No GOV.UK Pay or Fees & Pay
    credentials, no fee code or amount anywhere in this repo. This

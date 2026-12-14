@@ -44,10 +44,11 @@ export async function settlePaymentReturn(session: Session, draftId: string, con
   // answer 404 once it is, and a lost submit response leaves the session without its reference. The submit replay
   // is the only citizen read of a reference, and it creates nothing.
   if (outcome === "paid" || outcome === "no-application") {
-    // A session that has no record of the files (it ended on the card page and was restored above) reads them from the
-    // api, whose list is the truth (plan `docs/plans/20261214-citizen-5b-web-evidence-uploads.md`, decision 3), so the
-    // submit path's check sees them. Only on `paid`: a `no-application` draft may be filed, and there is nothing to list.
-    if (outcome === "paid" && getJourney(session).uploads === undefined) {
+    // Every paid return reads the files from the api, whose list is the truth (plan
+    // `docs/plans/20261214-citizen-5b-web-evidence-uploads.md`, decision 3), so the submit path's check sees what the api
+    // holds now: not a restored session's nothing, nor a copy a file removed in another window has gone stale under.
+    // Only on `paid`: a `no-application` draft may be filed, and there is nothing to list.
+    if (outcome === "paid") {
       const listed = await openDraftUploads({ session }, config);
       if (!listed.ok) return listed.failure === "session-over" ? { kind: "signed-out" } : { kind: "redirect", path: PAYMENT_UNAVAILABLE_PATH };
     }
