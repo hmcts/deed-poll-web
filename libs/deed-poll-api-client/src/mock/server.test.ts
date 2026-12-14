@@ -128,6 +128,21 @@ describe("POST /__mock/seed", () => {
     expect(mine.map((application) => application.title)).toEqual(["Morgan Cedar", "Alex Sam Taylor"]);
   });
 
+  it("should seed a usual figure, a step taking longer than usual, and no figure on every other application", async () => {
+    await seed();
+
+    const mine = await listAs(AS_ADA, "?include=submitted");
+    const nextSteps = Object.fromEntries(mine.map((application) => [application.status, application.next_step]));
+
+    expect(nextSteps).toMatchObject({
+      RECEIVED: { usual_days: 14, longer_than_usual: false },
+      BEING_CONSIDERED: { usual_days: 28, longer_than_usual: true },
+      ENROLLED: null,
+      IN_PROGRESS: null
+    });
+    expect(mine.filter((application) => application.next_step !== null)).toHaveLength(2);
+  });
+
   it("should seed drafts a citizen can read and continue", async () => {
     await seed(["draft"]);
     const [listed] = await listAs(AS_ADA);
@@ -221,7 +236,7 @@ describe("GET /citizen/applications", () => {
 
     const [application] = await listAs(AS_ADA, "?include=submitted");
 
-    expect(application).toMatchObject({ id, status: "RECEIVED", action: "NONE" });
+    expect(application).toMatchObject({ id, status: "RECEIVED", action: "NONE", next_step: null });
   });
 
   it("should not offer a delete while a payment is unfinished, and should once it ended unpaid", async () => {
@@ -684,4 +699,5 @@ interface ListedApplication {
   reference: string | null;
   deletable: boolean;
   paid: boolean;
+  next_step: { usual_days: number; longer_than_usual: boolean } | null;
 }

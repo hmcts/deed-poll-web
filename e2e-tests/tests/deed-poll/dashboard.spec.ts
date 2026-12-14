@@ -61,6 +61,21 @@ test.describe("Your applications", () => {
     await page.goto("/ajnewname");
     await expect(page.getByLabel("Applicant's new forenames")).toHaveValue("Alex");
   });
+
+  test("should say how long the next step usually takes, or that it is taking longer than usual, only where the api gives a figure", async ({
+    page
+  }) => {
+    // Plan `docs/plans/20261214-citizen-4b-next-step-timing.md`: the mock's `received` seed has a usual figure of 14 days,
+    // `being-considered` is taking longer than usual, and the draft has none.
+    await signInWith(page, ["draft", "received", "being-considered"]);
+
+    await expect(page).toHaveURL("/applications");
+    await expect(card(page, "Morgan Cedar").getByText("This step usually takes about 14 days.")).toBeVisible();
+    await expect(card(page, "Riley Dale").getByText("This is taking longer than usual.")).toBeVisible();
+    await expect(card(page, "Riley Dale").getByText(/usually takes about/)).toHaveCount(0);
+    await expect(card(page, "Alex Sam Taylor").getByText(/usually takes|longer than usual/)).toHaveCount(0);
+    await expectNoAccessibilityViolations(page, "/applications with next-step timing");
+  });
 });
 
 function card(page: Page, title: string) {

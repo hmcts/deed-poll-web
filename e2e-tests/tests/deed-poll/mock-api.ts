@@ -58,4 +58,4 @@ export async function seedMockApplications(applications: MockSeedName[]): Promis
 }
 
 /** The seed fixtures these specs use. */
-export type MockSeedName = "draft" | "untitled-draft" | "paid-draft" | "received";
+export type MockSeedName = "draft" | "untitled-draft" | "paid-draft" | "received" | "being-considered";
