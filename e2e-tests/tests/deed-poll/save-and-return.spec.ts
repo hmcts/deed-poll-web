@@ -35,6 +35,10 @@ test.describe("Save and return", () => {
 
     await signInAgain(page);
 
+    // A citizen with a draft lands on "Your applications" (plan `20261214-citizen-3b-dashboard.md`, decision 4), and
+    // Continue opens it at the next unanswered page.
+    await expect(page).toHaveURL("/applications");
+    await page.getByRole("button", { name: "Continue Alex Rivers" }).click();
     await expect(page).toHaveURL("/ajoldname");
     await page.goto("/ajnewname");
     await expect(page.getByLabel("Applicant's new forenames")).toHaveValue("Alex");
@@ -72,7 +76,7 @@ async function answer(page: Page, path: string, fill: () => Promise<unknown>): P
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 }
 
-/** From the public eligibility check, as a returning citizen arrives: the draft, not the eligibility answer, wins. */
+/** From the public eligibility check, as a returning citizen arrives. */
 async function signInAgain(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page).toHaveURL(/\/eligibility$/);

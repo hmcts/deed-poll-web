@@ -42,3 +42,20 @@ export async function forgetMockApplications(): Promise<void> {
   const response = await fetch(`${MOCK_API_URL}/__mock/reset`, { method: "POST" });
   if (!response.ok) throw new Error(`Could not reset the mock deed-poll-api at ${MOCK_API_URL}: ${response.status}`);
 }
+
+/**
+ * Stage applications for the next citizen the mock lists for, as if that citizen had made them: names from
+ * `MOCK_SEED_APPLICATIONS` in `libs/deed-poll-api-client/src/mock/fixtures.ts`, listed newest last. The mock
+ * answers 400 to a name it does not have, and this throws on that.
+ */
+export async function seedMockApplications(applications: MockSeedName[]): Promise<void> {
+  const response = await fetch(`${MOCK_API_URL}/__mock/seed`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ applications })
+  });
+  if (!response.ok) throw new Error(`Could not seed the mock deed-poll-api at ${MOCK_API_URL}: ${response.status} ${await response.text()}`);
+}
+
+/** The seed fixtures these specs use. */
+export type MockSeedName = "draft" | "untitled-draft" | "paid-draft" | "received";

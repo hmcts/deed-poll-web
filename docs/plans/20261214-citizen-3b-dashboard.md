@@ -163,10 +163,14 @@ command.
   languages.
 
 ### Task 5: e2e and docs
-- [ ] e2e (`e2e-tests/tests/deed-poll/dashboard.spec.ts`, serial): sign in with two drafts and a submitted application in
+- [x] e2e (`e2e-tests/tests/deed-poll/dashboard.spec.ts`, serial): sign in with two drafts and a submitted application in
   the mock, see the dashboard, continue one draft, delete the other, see a non-deletable paid draft has no Delete; axe
   checks on `/applications` and the delete confirmation page. Run `yarn test:e2e --workers=1` by hand and record the result.
-- [ ] Docs: `README.md`/`docs` pages that describe sign-in and save-and-return (find them with
+  **Recorded 2026-12-14:** 25 passed, 0 failed (`yarn test:e2e --workers=1`, the mock on :3201 and the app on :3000
+  started by hand with `AZURE_CONFIG_DIR` empty, as `docs/PIPELINES.md` says; :3200 held another worktree's older mock).
+  The first run failed two existing specs on the new landing (decision 4): `sign-in.spec.ts` now resets the mock first,
+  and `save-and-return.spec.ts` now expects "Your applications" and continues from it.
+- [x] Docs: `README.md`/`docs` pages that describe sign-in and save-and-return (find them with
   `grep -rln "resume" docs README.md`), the Welsh list (decision 6), and a note of the deploy order.
 
 ## Success criteria
