@@ -811,7 +811,7 @@ __metadata:
   resolution: "@hmcts-cft/express-govuk-starter@workspace:libs/express-govuk-starter"
   dependencies:
     "@types/express": "npm:5.0.6"
-    "@types/nunjucks": "npm:3.2.6"
+    "@types/nunjucks": "npm:3.2.7"
   peerDependencies:
     "@hmcts/cookie-manager": ^1.1.0
     express: ^5.1.0
@@ -2513,10 +2513,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/nunjucks@npm:3.2.6":
-  version: 3.2.6
-  resolution: "@types/nunjucks@npm:3.2.6"
-  checksum: 10c0/bc62c5c9305c0c63a49a55c3553393fdc84d123b4831668212380077ee6646c3ba52bc49e3c651257addf3a47d775707dcefeaf5e1b76cf7f680096939894142
+"@types/nunjucks@npm:3.2.7":
+  version: 3.2.7
+  resolution: "@types/nunjucks@npm:3.2.7"
+  checksum: 10c0/95482dc54e35b45731c8f958e107334bc39c586ab96d05f51b3a6eb851b248e7373cae7208b0bdd76941ced03e96a77b93ca80904792b1768b1f993a047d6653
   languageName: node
   linkType: hard
 
@@ -3363,7 +3363,7 @@ __metadata:
     "@types/js-yaml": "npm:4.0.9"
     "@types/multer": "npm:2.3.0"
     "@types/node": "npm:24.19.5"
-    "@types/nunjucks": "npm:3.2.6"
+    "@types/nunjucks": "npm:3.2.7"
     "@types/supertest": "npm:7.2.1"
     "@vitest/coverage-v8": "npm:4.1.12"
     "@vitest/ui": "npm:4.1.12"
