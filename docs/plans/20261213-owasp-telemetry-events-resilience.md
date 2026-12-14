@@ -209,9 +209,24 @@ workspace unchanged (cloud-native-platform 141).
 
 ### Task 3: Failure handling (D5)
 
-- [ ] Redis client options, process handlers, shutdown deadline, and the error handler's status and `headersSent`
+- [x] Redis client options, process handlers, shutdown deadline, and the error handler's status and `headersSent`
   handling.
-- [ ] Tests as in the acceptance criteria.
+- [x] Tests as in the acceptance criteria.
+
+Done as: `src/security/redis-client.ts` builds the client's options (`disableOfflineQueue`, a 5 s connect timeout, a
+reconnect backoff of 100 ms doubling to a 5 s cap) and `app.ts` passes them to `createClient`. It also sets a 5 s
+command timeout, which the decision does not list but the D5 finding does: without it a connected but unresponsive
+Redis still hangs a request. New `src/auth/session-store-outage.test.ts` drives express-session, the guarded store
+(whose client rejects) and `requireCitizen` through supertest. A request with a valid session cookie gets the 500
+error page: it is not redirected to sign in and does not reach the gated route. No existing test covered this, and the
+guarded store itself is unchanged. `src/server-lifecycle.ts` exports `installProcessHandlers`, which logs a fixed
+message with the error's name and message only, then exits 1, and `shutdownGracefully`, which calls `close` and then
+`closeIdleConnections`, exits 0 once the server has closed, and otherwise exits 1 at 10 s in every environment. The
+1 s non-production exit stays, and a second signal is ignored. `server.ts` now only wires them. The error handler keeps
+an integer `status`/`statusCode` in 400 to 499, uses 500 for anything else (including a string status), passes to
+`next(err)` once headers are sent, and still shows no message or stack in production. It had no test, so
+`error-handler.test.ts` is new. Test counts: web 905 → 919, express-govuk-starter 134 → 145, every other workspace
+unchanged.
 
 ### Task 4: Low items, docs and the final gate
 

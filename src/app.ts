@@ -21,6 +21,7 @@ import { csrfProtection } from "./security/csrf.js";
 import { noStore } from "./security/no-store.js";
 import { parseMultipart } from "./security/parse-multipart.js";
 import { rateLimitPageViews, rateLimitPosts } from "./security/rate-limit.js";
+import { redisClientOptions } from "./security/redis-client.js";
 import { sessionSettings } from "./security/session.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -149,7 +150,7 @@ export async function createApp(): Promise<Express> {
 }
 
 const getRedisClient = async (config: any) => {
-  const redisClient = createClient({ url: config.get("redis.url") });
+  const redisClient = createClient(redisClientOptions(config.get("redis.url")));
   redisClient.on("error", (err) => console.error("Redis Client Error", err));
 
   await redisClient.connect();
