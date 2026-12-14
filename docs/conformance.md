@@ -283,7 +283,7 @@ sign-in page:
   conformance failure.
 
 **Expected differences, not chased:** `/` goes to the public `/eligibility` page (not captured) rather than to
-`/journeytype`; the header carries "Sign out" when signed in; signing out, timing out and the IDAM pages are not
+`/journeytype`; the header carries "Your applications" and "Sign out" when signed in; signing out, timing out and the IDAM pages are not
 in the capture.
 
 **Measured against `origin/master` `ff6ccdf`**, both run serially against the local mock, with no vault secrets:

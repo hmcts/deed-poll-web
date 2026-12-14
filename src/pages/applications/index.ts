@@ -115,7 +115,7 @@ function card(application: ApplicationSummary, copy: typeof en, res: Response): 
     row(copy.rows.reference, application.reference),
     row(copy.rows.submitted, application.submittedAt && longDate(application.submittedAt, res)),
     row(copy.rows.started, application.startedAt && longDate(application.startedAt, res)),
-    row(copy.rows.savedUntil, !isSubmitted && application.expiresAt ? longDate(application.expiresAt, res) : undefined)
+    row(copy.rows.savedUntil, application.expiresAt && longDate(application.expiresAt, res))
   ].filter((candidate): candidate is SummaryRow => candidate !== undefined);
 
   return {

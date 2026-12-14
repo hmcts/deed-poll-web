@@ -130,7 +130,11 @@ Its fixtures cover the paths that are otherwise hard to reach — among them hap
 rejection, payment success after two `started` reads, payment failure, payment pending (stays `started`
 until told otherwise) and API unavailable; `libs/deed-poll-api-client/src/mock/fixtures.ts` has the full
 list. Switch between them over HTTP (`POST /__mock/scenario`) so one test run can walk more than one, or
-start in one with `DEED_POLL_API_MOCK_SCENARIO`. The payment operations speak the api's citizen contract:
+start in one with `DEED_POLL_API_MOCK_SCENARIO`. `POST /__mock/seed` with `{"applications": [...]}` stages named seed
+fixtures (`MOCK_SEED_APPLICATIONS` in `fixtures.ts`: drafts, a paid draft, a submitted application) for the next citizen
+to call, because the mock cannot know a test sign-in's bearer. A submitted application stays listed under
+`include=submitted` with an api-style status, and deleting a draft whose payment was or may be taken answers 409
+`HOLDS_PAYMENT`. The payment operations speak the api's citizen contract:
 starting a payment answers a `nextUrl` to a stand-in card page, submit answers 402 until the payment is
 `success` and replays the same reference with a 200, and the payment routes answer 404 once a draft is
 submitted. It holds no fee: the api's GOV.UK Pay page shows the amount, and no fee code or amount belongs

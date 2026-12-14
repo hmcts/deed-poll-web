@@ -24,7 +24,9 @@ measured.
    persistence layer here. Uploaded files are still discarded after the check: the api built no draft documents. Until
    a held file carries a stored `documentId`, check-answers will not start a payment and the return route will not
    submit (plan `docs/plans/20261213-upload-evidence-gate.md`); there is no switch to turn that off.
-2. **`deed-poll-api` serves the citizen draft operations** (`/citizen/applications`: create, list, read, save, delete),
+2. **`deed-poll-api` serves the citizen draft operations** (`/citizen/applications`: create, list, read, save, delete; the list with `include=submitted` also
+   returns submitted applications, each with an api-computed status, action, deletable and paid flag that "Your
+   applications" renders and never decides, and a delete may be refused 409 `HOLDS_PAYMENT`),
    each call carrying the S2S token and the citizen's own IDAM bearer. The contract is restated here in
    `libs/deed-poll-api-client/openapi.yaml` (the published spec omits some error responses) and consumed through **one** adapter,
    `libs/deed-poll-api-client/src/api/client.ts`. Nothing above the adapter may know the API exists:
@@ -110,8 +112,9 @@ deed-poll-web/
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
 │   ├── security/               # CSRF, session, rate limit, multipart parsing
 │   ├── submission/             # Submit the paid application, double-submit latch
+│   ├── dashboard/              # "Your applications": its paths, the keep-draft field, session save
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite
-│   └── pages/                  # Routes (simple-router). (journey)/ (payment)/ (errors)/ (components)/
+│   └── pages/                  # Routes (simple-router). (journey)/ (payment)/ (errors)/ (components)/ applications/
 ├── config/                     # `config` package layers — default, production, env-var mapping
 ├── libs/                       # Modular packages (explicitly registered)
 │   ├── deed-poll-journey/      # The journey engine: page definitions, validation, branching, summary

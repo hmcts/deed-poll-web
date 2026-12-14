@@ -1,4 +1,5 @@
 import { type ApplicationSummary, listApplications } from "@hmcts/deed-poll-api-client";
+import { getJourney } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { signIn } from "../../auth/citizen-session.js";
@@ -42,7 +43,18 @@ describe("GET /oauth2/callback", () => {
     await GET(req, res);
 
     expect(listApplications).toHaveBeenCalledWith("a", expect.anything(), { include: "submitted" });
-    expect(res.redirect).toHaveBeenCalledWith(returnTo);
+    expect(res.redirect).toHaveBeenCalledWith("/journeytype");
+  });
+
+  it("should start a new application, not the dashboard that would fail again, when the api cannot list at /", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(listApplications).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "ECONNREFUSED" } });
+    const { req, res } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/" });
+
+    await GET(req, res);
+
+    expect(res.redirect).toHaveBeenCalledWith("/journeytype");
+    error.mockRestore();
   });
 
   it("should land a citizen starting with drafts only on Your applications", async () => {
@@ -76,14 +88,50 @@ describe("GET /oauth2/callback", () => {
     error.mockRestore();
   });
 
-  it("should send a citizen heading for a specific page there, without asking the api", async () => {
-    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("d-1", "IN_PROGRESS")] });
-    const { req, res } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/check-answers" });
+  it("should send a citizen heading for a specific page there, with their newest draft open", async () => {
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("d-1", "IN_PROGRESS"), summary("d-2", "IN_PROGRESS")] });
+    const { req, res, session } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/ajnewname" });
 
     await GET(req, res);
 
-    expect(listApplications).not.toHaveBeenCalled();
-    expect(res.redirect).toHaveBeenCalledWith("/check-answers");
+    expect(listApplications).toHaveBeenCalledWith("a", expect.anything(), {});
+    expect(getJourney(session as unknown as Request["session"]).applicationId).toBe("d-1");
+    expect(session.save).toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith("/ajnewname");
+  });
+
+  it("should send a citizen heading for a specific page there, opening nothing, when they have no draft", async () => {
+    const { req, res, session } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/ajnewname" });
+
+    await GET(req, res);
+
+    expect(getJourney(session as unknown as Request["session"]).applicationId).toBeUndefined();
+    expect(res.redirect).toHaveBeenCalledWith("/ajnewname");
+  });
+
+  it("should send a citizen heading for a specific page there when the api cannot list their drafts", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(listApplications).mockResolvedValue({ ok: false, error: { kind: "timeout", message: "slow" } });
+    const { req, res } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/ajnewname" });
+
+    await GET(req, res);
+
+    expect(res.redirect).toHaveBeenCalledWith("/ajnewname");
+    error.mockRestore();
+  });
+
+  it("should not leave the draft open when the session cannot be saved at sign-in", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("d-1", "IN_PROGRESS")] });
+    const { req, res, session } = context({ code: "c", state: "expected" }, { ...FLOW, returnTo: "/ajnewname" });
+    session.save.mockImplementation((callback: (error?: Error) => void) => callback(new Error("redis is down")));
+
+    await GET(req, res);
+
+    expect(getJourney(session as unknown as Request["session"]).applicationId).toBeUndefined();
+    expect(error).toHaveBeenCalledWith("Could not save the session while opening the newest draft at sign-in");
+    expect(res.redirect).toHaveBeenCalledWith("/ajnewname");
+    error.mockRestore();
   });
 
   it("should send a citizen coming back from paying to the payment return, not the dashboard", async () => {
@@ -192,12 +240,14 @@ describe("GET /oauth2/callback", () => {
 
     await GET(req, res);
 
-    expect(res.redirect).toHaveBeenCalledWith("/");
+    // Made `/`, which for a citizen with no applications is the start of a new one.
+    expect(res.redirect).toHaveBeenCalledWith("/journeytype");
   });
 });
 
 function context(query: Record<string, unknown>, flow: typeof FLOW | null = FLOW) {
-  const session: Record<string, unknown> = flow ? { citizenSignIn: { flow } } : {};
+  const save = vi.fn((callback: (error?: Error) => void) => callback());
+  const session = { ...(flow ? { citizenSignIn: { flow } } : {}), save } as Record<string, unknown> & { save: typeof save };
   const res = { locals: { locale: "en" }, redirect: vi.fn(), status: vi.fn(), render: vi.fn() };
   res.status.mockReturnValue(res);
   const req = { query, session, originalUrl: `/oauth2/callback?${new URLSearchParams(query as Record<string, string>)}` };

@@ -59,13 +59,16 @@ describe("start-again", () => {
   it("should keep the open draft but clear the journey when the dashboard asks to start a new application", async () => {
     vi.mocked(deleteDraft).mockClear();
     const { req, res, redirect, session } = context({ answers: {}, visited: [], applicationId: "d-1" });
-    Object.assign(session, { citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } }, save: (cb: () => void) => cb() });
+    const save = vi.fn((cb: () => void) => cb());
+    Object.assign(session, { citizenSignIn: { citizen: { uid: "u", accessToken: "tok" } }, eligibility: { nationality: "British citizen" }, save });
     Object.assign(req, { body: { _keepDraft: "keep" } });
 
     await POST(req, res, vi.fn());
 
     expect(deleteDraft).not.toHaveBeenCalled();
     expect(session.deedPollJourney).toBeUndefined();
+    expect(session.eligibility).toBeUndefined();
+    expect(save).toHaveBeenCalled();
     expect(redirect).toHaveBeenCalledWith(303, "/journeytype");
   });
 

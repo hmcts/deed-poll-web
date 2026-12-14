@@ -154,6 +154,31 @@ describe("POST /applications/{id}/delete", () => {
     expect(save).toHaveBeenCalled();
   });
 
+  it("should show the problem page for a conflict that is not a held payment", async () => {
+    vi.mocked(deleteDraft).mockResolvedValue({ ok: false, error: { kind: "conflict", code: "STALE_REVISION", status: 409, message: "409" } });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { req, res, redirect } = context("d-1");
+
+    await POST(req, res, vi.fn());
+
+    expect(respondToDraftFailure).toHaveBeenCalledWith("unavailable", req, res);
+    expect(redirect).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
+  it("should still return to the applications, logging it, when the session cannot be saved after the delete", async () => {
+    vi.mocked(deleteDraft).mockResolvedValue({ ok: true, data: undefined });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { req, res, redirect, save } = context("d-1", { answers: {}, visited: [], applicationId: "d-1" });
+    save.mockImplementation((callback: (error?: Error) => void) => callback(new Error("redis is down")));
+
+    await POST(req, res, vi.fn());
+
+    expect(logged).toHaveBeenCalledWith("Could not save the session after deleting the open draft");
+    expect(redirect).toHaveBeenCalledWith(303, "/applications?deleted=1");
+    logged.mockRestore();
+  });
+
   it("should keep the journey of another draft that is open", async () => {
     vi.mocked(deleteDraft).mockResolvedValue({ ok: true, data: undefined });
     const { req, res, session } = context("d-1", { answers: {}, visited: [], applicationId: "d-2" });

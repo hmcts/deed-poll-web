@@ -137,6 +137,24 @@ describe("/applications", () => {
     expect(card?.paid).toBeUndefined();
   });
 
+  it("should write a late summer evening's date as the next day, in London time", async () => {
+    listed([draft({ startedAt: "2026-06-30T23:30:00Z", expiresAt: null })]);
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    expect(cards(render)[0]?.rows).toEqual([{ key: { text: "Started" }, value: { text: "1 July 2026" } }]);
+  });
+
+  it("should leave out a row whose date the api sent is not a date", async () => {
+    listed([draft({ startedAt: "not a date", expiresAt: "2027-06-01T10:00:00Z" })]);
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    expect(cards(render)[0]?.rows).toEqual([{ key: { text: "Saved until" }, value: { text: "1 June 2027" } }]);
+  });
+
   it("should leave out the Started row when the api has no start date", async () => {
     listed([draft({ startedAt: null })]);
     const { req, res, render } = context();
@@ -301,6 +319,18 @@ describe("/applications", () => {
 
     expect(status).toHaveBeenCalledWith(503);
     expect(render).toHaveBeenCalledWith("draft-notice", expect.objectContaining({ title: "Sorry, there is a problem with the service" }));
+    logged.mockRestore();
+  });
+
+  it("should show the problem page, not end the session, when the api refuses this service's credential", async () => {
+    vi.mocked(listApplications).mockResolvedValue({ ok: false, error: { kind: "auth", status: 403, message: "403" } });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { req, res, status } = context();
+
+    await GET(req, res, vi.fn());
+
+    expect(status).toHaveBeenCalledWith(503);
+    expect(respondToDraftFailure).not.toHaveBeenCalled();
     logged.mockRestore();
   });
 

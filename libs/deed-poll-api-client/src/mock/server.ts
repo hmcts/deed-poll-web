@@ -282,7 +282,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
 
     return {
       id: application.id,
-      kind: KINDS[String(application.answers.journeytype_radios_1)] ?? null,
+      kind: kindOf(application.answers.journeytype_radios_1),
       title: titleOf(application.answers),
       status: application.citizenStatus,
       action: isSubmitted ? "NONE" : "CONTINUE",
@@ -472,6 +472,11 @@ function titleOf(answers: MockAnswers): string | null {
   const parts = NEW_NAME_FIELDS.map((field) => answers[field]).filter((part): part is string => typeof part === "string" && part.trim() !== "");
 
   return parts.length > 0 ? parts.map((part) => part.trim()).join(" ") : null;
+}
+
+/** Own keys only: a saved answer of `constructor` must not read a prototype member. */
+function kindOf(answer: MockAnswers[string] | undefined): "adult" | "minor" | null {
+  return typeof answer === "string" && Object.hasOwn(KINDS, answer) ? KINDS[answer] : null;
 }
 
 function listedAt(application: MockApplication): number {

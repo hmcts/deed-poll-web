@@ -86,8 +86,9 @@ deed-poll-web/
 │   ├── auth/                       # IDAM sign-in, guarded session store, session lifetime, require-citizen
 │   ├── security/               # CSRF, session, rate limit, multipart parsing
 │   ├── submission/             # Submit the paid application, double-submit latch
+│   ├── dashboard/              # "Your applications": its paths, the keep-draft field, session save
 │   ├── assets/                 # SCSS and JS bundles, compiled by vite
-│   └── pages/                  # Routes (simple-router): (journey)/ (payment)/ (errors)/ (components)/
+│   └── pages/                  # Routes (simple-router): (journey)/ (payment)/ (errors)/ (components)/ applications/
 ├── config/                     # `config` package layers — default, production, env-var mapping
 ├── libs/                       # Modular packages (explicitly registered)
 │   ├── deed-poll-journey/      # Journey engine: page definitions, validation, branching, summary

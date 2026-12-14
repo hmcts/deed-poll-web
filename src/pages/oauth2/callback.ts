@@ -6,7 +6,7 @@
  * its staff access check: a citizen needs no role (plan decision 2).
  */
 import { listApplications } from "@hmcts/deed-poll-api-client";
-import { JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
+import { getJourney, JOURNEY_START_PATH } from "@hmcts/deed-poll-journey";
 import type { Request, Response } from "express";
 import { apiConfig } from "../../api/deed-poll-api.js";
 import { peekFlow, signIn, takeFlow } from "../../auth/citizen-session.js";
@@ -14,7 +14,9 @@ import { callbackUrl, completeLogin, describeIdamError, RESTART_STATE_SUFFIX } f
 import { readIdamSettings } from "../../auth/idam-settings.js";
 import { safeReturnTo } from "../../auth/return-to.js";
 import { APPLICATIONS_PATH } from "../../dashboard/dashboard-paths.js";
+import { saveSession } from "../../dashboard/save-session.js";
 import { assertMirroredCopy, localeCopy } from "../../journey/page-copy.js";
+import { PAYMENT_RETURN_PATH } from "../../payment/payment-paths.js";
 
 const CITIZEN_ROLE = "citizen";
 
@@ -81,7 +83,7 @@ export const GET = async (req: Request, res: Response) => {
   // the flow remembering to.
   const returnTo = safeReturnTo(flow.returnTo);
 
-  res.redirect(await landingPath(returnTo, citizen.accessToken));
+  res.redirect(await landingPath(req, returnTo, citizen.accessToken));
 };
 
 function loginPath(returnTo: string): string {
@@ -89,17 +91,32 @@ function loginPath(returnTo: string): string {
 }
 
 /**
- * A citizen who was only starting lands on "Your applications" when they have any, drafts or submitted (plan
- * `docs/plans/20261214-citizen-3b-dashboard.md`, decision 4). A specific page, a payment return among them, wins and
- * opens nothing: the return route reads the paid draft itself. A sign-in never fails because the api cannot answer.
+ * A citizen who was only starting lands on "Your applications" when they have any, drafts or submitted, and otherwise on
+ * the start of a new application (plan `docs/plans/20261214-citizen-3b-dashboard.md`, decision 4). A specific page
+ * wins, but the newest draft is still opened, so a journey page reached after a session ended reads it rather than
+ * starting a second draft. **Except a payment return**, which names the draft that was paid for: opening another would
+ * put a different id on the session and leave the paid one unsubmitted. A sign-in never fails because the api cannot
+ * answer.
  */
-async function landingPath(returnTo: string, accessToken: string): Promise<string> {
-  if (returnTo !== "/" && returnTo !== JOURNEY_START_PATH) return returnTo;
+async function landingPath(req: Request, returnTo: string, accessToken: string): Promise<string> {
+  if (returnTo === PAYMENT_RETURN_PATH || returnTo.startsWith(`${PAYMENT_RETURN_PATH}/`)) return returnTo;
 
-  const listed = await listApplications(accessToken, apiConfig(), { include: "submitted" });
+  const isStarting = returnTo === "/" || returnTo === JOURNEY_START_PATH;
+  const listed = await listApplications(accessToken, apiConfig(), isStarting ? { include: "submitted" } : {});
   if (!listed.ok) {
     console.error(`Could not list the citizen's applications at sign-in: ${listed.error.kind}`);
-    return returnTo;
+    return isStarting ? JOURNEY_START_PATH : returnTo;
   }
-  return listed.data.length > 0 ? APPLICATIONS_PATH : returnTo;
+  if (isStarting) return listed.data.length > 0 ? APPLICATIONS_PATH : JOURNEY_START_PATH;
+
+  // Without `include` the api lists drafts only, newest first.
+  const newest = listed.data[0];
+  if (!newest) return returnTo;
+  getJourney(req.session).applicationId = newest.id;
+  if (!(await saveSession(req))) {
+    // The draft is not open if the session could not say so.
+    delete getJourney(req.session).applicationId;
+    console.error("Could not save the session while opening the newest draft at sign-in");
+  }
+  return returnTo;
 }
