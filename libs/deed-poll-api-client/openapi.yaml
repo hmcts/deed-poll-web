@@ -62,19 +62,34 @@ paths:
   /citizen/applications:
     get:
       operationId: listCitizenApplications
-      summary: The caller's drafts, newest first
+      summary: The caller's applications, newest first
+      description: |
+        Without `include`: the caller's unsubmitted, unexpired drafts (at most 10). With `include=submitted`: those
+        drafts and the caller's submitted applications (at most 100), each with a citizen status. Ordered by
+        `updated_at`, or `submitted_at` for a submitted application, newest first, then `id`. Any other value of
+        `include` is 400. Restated from the phase 3a contract (docs/plans/20261214-citizen-3b-api-contract.json).
       security: &citizenSecurity
         - ServiceAuthorization: []
           CitizenAuthorization: []
+      parameters:
+        - name: include
+          in: query
+          required: false
+          description: "`submitted` to add the caller's submitted applications; absent for drafts only."
+          schema:
+            type: string
+            enum: [submitted]
       responses:
         "200":
-          description: The caller's unexpired drafts
+          description: The caller's applications, newest first
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/DraftSummary"
+                  $ref: "#/components/schemas/ApplicationSummary"
+        "400":
+          description: "`include` is present and is not `submitted`."
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -177,6 +192,10 @@ paths:
     delete:
       operationId: deleteCitizenApplication
       summary: Delete one of the caller's drafts
+      description: |
+        A draft that may hold money is never deleted. An unfinished payment is checked with GOV.UK Pay first; if it
+        was paid, or GOV.UK Pay cannot be asked, the answer is 409 HOLDS_PAYMENT and nothing changes. 404 is
+        another citizen's, an expired, a submitted or an unknown draft.
       security: *citizenSecurity
       parameters:
         - $ref: "#/components/parameters/ApplicationId"
@@ -189,6 +208,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/DraftConflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -415,6 +436,8 @@ components:
         `STALE_REVISION`: the draft was changed since the revision sent, so nothing was saved.
         `TOO_MANY_DRAFTS`: the citizen already has 10.
         `PAYMENT_ALREADY_USED`: on submit, the payment found is already another case's.
+        `HOLDS_PAYMENT`: on delete, the draft has a payment that was taken, may still be taken, or could not be
+        checked with GOV.UK Pay, so nothing was deleted.
       content:
         application/json:
           schema:
@@ -505,19 +528,69 @@ components:
           type: string
           format: date-time
 
-    DraftSummary:
+    ApplicationSummary:
       type: object
-      required: [id, updated_at, expires_at]
+      description: |
+        One of the caller's applications, a draft or a submitted one. The api computes `status`, `action`,
+        `deletable` and `paid`; this app renders them and decides nothing about status.
+      # As the api publishes it: the nullable properties are not required, so one omitted reads as null.
+      required: [id, status, action, deletable, paid]
       properties:
         id:
           type: string
           format: uuid
+          description: The draft's id, for a draft and for a submitted application alike.
+        kind:
+          type: string
+          nullable: true
+          enum: [adult, minor]
+          description: From the journey's answers or the case; null when not yet known.
+        title:
+          type: string
+          nullable: true
+          description: The new name, its parts joined with single spaces; null when no part is given.
+        status:
+          type: string
+          description: |
+            The citizen's status. IN_PROGRESS is an unsubmitted draft; the rest are a submitted application's.
+            Never the office's case state. A value not listed here is rendered with no status rather than refused.
+          enum: [IN_PROGRESS, CONFIRMATION_NEEDED, MORE_INFORMATION_NEEDED, RECEIVED, BEING_CONSIDERED, SIGNATURE_NEEDED, BEING_ENROLLED, ENROLLED, RETURNED]
+        action:
+          type: string
+          description: CONTINUE for every draft (the journey resumes any payment), NONE when submitted.
+          enum: [CONTINUE, NONE]
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the draft was started; null for a submitted application whose draft has expired.
         updated_at:
           type: string
           format: date-time
+          nullable: true
+          description: When the draft was last saved; null when submitted.
         expires_at:
           type: string
           format: date-time
+          nullable: true
+          description: When the draft will be deleted unless saved again; null when submitted.
+        submitted_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the application was submitted; null for a draft.
+        reference:
+          type: string
+          nullable: true
+          description: The application's reference; null for a draft.
+        deletable:
+          type: boolean
+          description: |
+            Whether a delete may be offered: false when the draft holds money on its stored payment status, and
+            always false when submitted. A delete may still be refused 409 HOLDS_PAYMENT.
+        paid:
+          type: boolean
+          description: Whether the draft's latest stored payment status is success. A display hint, never evidence of payment.
 
     CreateDraftRequest:
       type: object
@@ -578,7 +651,7 @@ components:
           type: string
         code:
           type: string
-          enum: [STALE_REVISION, TOO_MANY_DRAFTS, PAYMENT_ALREADY_USED]
+          enum: [STALE_REVISION, TOO_MANY_DRAFTS, PAYMENT_ALREADY_USED, HOLDS_PAYMENT]
 
     Citizenship:
       type: object

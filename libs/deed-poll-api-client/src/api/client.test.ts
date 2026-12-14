@@ -15,7 +15,7 @@ import {
   createDraft,
   deleteDraft,
   getDraft,
-  listDrafts,
+  listApplications,
   paymentStatus,
   saveDraft,
   startPayment,
@@ -80,7 +80,7 @@ describe("the draft operations", () => {
     if (!created.ok) throw new Error("draft was not created");
 
     const read = await getDraft(created.data.id, CITIZEN, config);
-    const listed = await listDrafts(CITIZEN, config);
+    const listed = await listApplications(CITIZEN, config);
     const deleted = await deleteDraft(created.data.id, CITIZEN, config);
     const gone = await getDraft(created.data.id, CITIZEN, config);
 
@@ -146,22 +146,145 @@ describe("the draft operations", () => {
   it("should report unauthorized, not auth, when the citizen's bearer is refused", async () => {
     mock.setScenario("session-over");
 
-    const result = await listDrafts(CITIZEN, config);
+    const result = await listApplications(CITIZEN, config);
 
     expect(result).toMatchObject({ ok: false, error: { kind: "unauthorized", status: 401 } });
   });
 
   it("should report auth for a 403 and unavailable for a 429 or a 500", async () => {
     mock.setScenario("api-forbidden");
-    const forbidden = await listDrafts(CITIZEN, config);
+    const forbidden = await listApplications(CITIZEN, config);
     mock.setScenario("api-throttled");
-    const throttled = await listDrafts(CITIZEN, config);
+    const throttled = await listApplications(CITIZEN, config);
     mock.setScenario("api-error");
-    const broken = await listDrafts(CITIZEN, config);
+    const broken = await listApplications(CITIZEN, config);
 
     expect(forbidden).toMatchObject({ ok: false, error: { kind: "auth", status: 403 } });
     expect(throttled).toMatchObject({ ok: false, error: { kind: "unavailable", status: 429 } });
     expect(broken).toMatchObject({ ok: false, error: { kind: "unavailable", status: 500 } });
+  });
+});
+
+describe("listApplications", () => {
+  it("should list drafts only without include, in the dashboard's camelCase shape", async () => {
+    const id = await draftId();
+
+    const listed = await listApplications(CITIZEN, config);
+
+    expect(listed).toEqual({
+      ok: true,
+      data: [
+        {
+          id,
+          kind: null,
+          title: "Ada Lovelace",
+          status: "IN_PROGRESS",
+          action: "CONTINUE",
+          startedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+          updatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+          expiresAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+          submittedAt: null,
+          reference: null,
+          isDeletable: true,
+          isPaid: false
+        }
+      ]
+    });
+  });
+
+  it("should add submitted applications with include submitted, each with the api's status", async () => {
+    const id = await submittedId();
+
+    const draftsOnly = await listApplications(CITIZEN, config);
+    const everything = await listApplications(CITIZEN, config, { include: "submitted" });
+
+    expect(draftsOnly).toEqual({ ok: true, data: [] });
+    expect(everything).toMatchObject({
+      ok: true,
+      data: [
+        {
+          id,
+          status: "RECEIVED",
+          action: "NONE",
+          updatedAt: null,
+          expiresAt: null,
+          submittedAt: expect.stringMatching(/^\d{4}-/),
+          reference: expect.stringMatching(/^KBDP\d{4}-\d+$/),
+          isDeletable: false,
+          isPaid: false
+        }
+      ]
+    });
+  });
+
+  it("should send include as a query parameter", async () => {
+    const seen: string[] = [];
+    const stub = await stubServer((url) => {
+      seen.push(url);
+      return [];
+    });
+
+    await listApplications(CITIZEN, { baseUrl: stub.url }, { include: "submitted" });
+
+    await stub.close();
+    expect(seen).toEqual(["/citizen/applications?include=submitted"]);
+  });
+
+  it("should read a status it does not know as no status, rather than refusing the list", async () => {
+    const stub = await stubServer(() => [{ id: "a-1", status: "ON_THE_MOON", action: "NONE", deletable: false, paid: false }]);
+
+    const listed = await listApplications(CITIZEN, { baseUrl: stub.url });
+
+    await stub.close();
+    expect(listed).toMatchObject({ ok: true, data: [{ id: "a-1", status: null }] });
+  });
+
+  it("should read an omitted nullable property as null, as the api's spec does not require them", async () => {
+    const stub = await stubServer(() => [{ id: "a-1", status: "IN_PROGRESS", action: "CONTINUE", deletable: true, paid: false }]);
+
+    const listed = await listApplications(CITIZEN, { baseUrl: stub.url });
+
+    await stub.close();
+    expect(listed).toEqual({
+      ok: true,
+      data: [
+        {
+          id: "a-1",
+          kind: null,
+          title: null,
+          status: "IN_PROGRESS",
+          action: "CONTINUE",
+          startedAt: null,
+          updatedAt: null,
+          expiresAt: null,
+          submittedAt: null,
+          reference: null,
+          isDeletable: true,
+          isPaid: false
+        }
+      ]
+    });
+  });
+
+  it("should report invalid-response when a required property is missing", async () => {
+    const stub = await stubServer(() => [{ id: "a-1", status: "IN_PROGRESS", action: "CONTINUE", paid: false }]);
+
+    const listed = await listApplications(CITIZEN, { baseUrl: stub.url });
+
+    await stub.close();
+    expect(listed).toMatchObject({ ok: false, error: { kind: "invalid-response", message: expect.stringContaining("deletable") } });
+  });
+});
+
+describe("deleteDraft", () => {
+  it("should report a draft that holds a payment as a HOLDS_PAYMENT conflict, and delete nothing", async () => {
+    const id = await paidId();
+
+    const deleted = await deleteDraft(id, CITIZEN, config);
+    const read = await getDraft(id, CITIZEN, config);
+
+    expect(deleted).toMatchObject({ ok: false, error: { kind: "conflict", status: 409, code: "HOLDS_PAYMENT" } });
+    expect(read.ok).toBe(true);
   });
 });
 
@@ -670,7 +793,7 @@ describe("ApiConfig.onFailure", () => {
   it("should be told of a connection that could not be made", async () => {
     const failures: ApiFailure[] = [];
 
-    await listDrafts(CITIZEN, { baseUrl: "http://127.0.0.1:1", timeoutMs: 2000, onFailure: (f) => failures.push(f) });
+    await listApplications(CITIZEN, { baseUrl: "http://127.0.0.1:1", timeoutMs: 2000, onFailure: (f) => failures.push(f) });
 
     expect(failures.map((f) => f.error.kind)).toEqual(["unavailable"]);
   });
@@ -685,7 +808,7 @@ describe("ApiConfig.onFailure", () => {
   });
 
   it("should not turn a failed call into an exception when the hook itself throws", async () => {
-    const result = await listDrafts(CITIZEN, {
+    const result = await listApplications(CITIZEN, {
       baseUrl: "http://127.0.0.1:1",
       timeoutMs: 2000,
       onFailure: () => {
@@ -696,6 +819,16 @@ describe("ApiConfig.onFailure", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+/** A bare server answering every request 200 with `answer(url)` as JSON, for list shapes the mock never sends. */
+function stubServer(answer: (url: string) => unknown): Promise<{ url: string; close: () => Promise<void> }> {
+  return listen(
+    createServer((req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(answer(req.url ?? "")));
+    })
+  );
+}
 
 /** Bind a bare server on a free port, for the failures the mock is too well-behaved to produce. */
 async function listen(server: Server): Promise<{ url: string; close: () => Promise<void> }> {

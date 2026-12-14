@@ -1,4 +1,4 @@
-import { getDraft, listDrafts } from "@hmcts/deed-poll-api-client";
+import { getDraft, listApplications } from "@hmcts/deed-poll-api-client";
 import type { Request } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resumeSavedApplication } from "./resume.js";
@@ -13,12 +13,9 @@ describe("resumeSavedApplication", () => {
   });
 
   it("should open the most recently saved draft and land on its next unanswered page", async () => {
-    vi.mocked(listDrafts).mockResolvedValue({
+    vi.mocked(listApplications).mockResolvedValue({
       ok: true,
-      data: [
-        { id: "old", updatedAt: "2026-12-01T09:00:00Z", expiresAt: "2027-01-01T00:00:00Z" },
-        { id: "new", updatedAt: "2026-12-04T09:00:00Z", expiresAt: "2027-01-03T00:00:00Z" }
-      ]
+      data: [summary("old", "2026-12-01T09:00:00Z", "2027-01-01T00:00:00Z"), summary("new", "2026-12-04T09:00:00Z", "2027-01-03T00:00:00Z")]
     });
     vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft("new", { journeytype_radios_1: "Adult" }, ["/journeytype"]) });
     const { req, session } = request();
@@ -32,7 +29,7 @@ describe("resumeSavedApplication", () => {
   });
 
   it("should keep none of the answers on the session", async () => {
-    vi.mocked(listDrafts).mockResolvedValue({ ok: true, data: [{ id: "d", updatedAt: "2026-12-04T09:00:00Z", expiresAt: "2027-01-03T00:00:00Z" }] });
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("d", "2026-12-04T09:00:00Z", "2027-01-03T00:00:00Z")] });
     vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft("d", { journeytype_radios_1: "Adult" }, ["/journeytype"]) });
     const { req, session } = request();
 
@@ -42,7 +39,7 @@ describe("resumeSavedApplication", () => {
   });
 
   it("should land nowhere in particular when the citizen has no draft", async () => {
-    vi.mocked(listDrafts).mockResolvedValue({ ok: true, data: [] });
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [] });
     const { req } = request();
 
     const landing = await resumeSavedApplication(req, "token", CONFIG);
@@ -53,7 +50,7 @@ describe("resumeSavedApplication", () => {
 
   it("should not fail the sign-in when the api cannot say", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.mocked(listDrafts).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "ECONNREFUSED" } });
+    vi.mocked(listApplications).mockResolvedValue({ ok: false, error: { kind: "unavailable", message: "ECONNREFUSED" } });
     const { req } = request();
 
     const landing = await resumeSavedApplication(req, "token", CONFIG);
@@ -65,7 +62,7 @@ describe("resumeSavedApplication", () => {
 
   it("should not fail the sign-in, or leave a draft open, when the session cannot be saved", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.mocked(listDrafts).mockResolvedValue({ ok: true, data: [{ id: "d", updatedAt: "2026-12-04T09:00:00Z", expiresAt: "2027-01-03T00:00:00Z" }] });
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("d", "2026-12-04T09:00:00Z", "2027-01-03T00:00:00Z")] });
     vi.mocked(getDraft).mockResolvedValue({ ok: true, data: draft("d", {}, []) });
     const { req, session } = request();
     session.save = vi.fn((callback: (error?: Error) => void) => callback(new Error("redis down")));
@@ -79,7 +76,7 @@ describe("resumeSavedApplication", () => {
 
   it("should not fail the sign-in when the newest draft cannot be read", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.mocked(listDrafts).mockResolvedValue({ ok: true, data: [{ id: "d", updatedAt: "2026-12-04T09:00:00Z", expiresAt: "2027-01-03T00:00:00Z" }] });
+    vi.mocked(listApplications).mockResolvedValue({ ok: true, data: [summary("d", "2026-12-04T09:00:00Z", "2027-01-03T00:00:00Z")] });
     vi.mocked(getDraft).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "gone" } });
     const { req, session } = request();
 
@@ -101,6 +98,23 @@ function draft(id: string, answers: Record<string, string>, progress: string[]) 
     createdAt: "2026-12-01T09:00:00Z",
     updatedAt: "2026-12-04T09:00:00Z",
     expiresAt: "2027-01-03T00:00:00Z"
+  };
+}
+
+function summary(id: string, updatedAt: string, expiresAt: string) {
+  return {
+    id,
+    kind: null,
+    title: null,
+    status: "IN_PROGRESS" as const,
+    action: "CONTINUE" as const,
+    startedAt: "2026-12-01T09:00:00Z",
+    updatedAt,
+    expiresAt,
+    submittedAt: null,
+    reference: null,
+    isDeletable: true,
+    isPaid: false
   };
 }
 

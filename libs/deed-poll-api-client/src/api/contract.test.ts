@@ -109,6 +109,16 @@ describe("openapi.yaml and the wire schemas", () => {
       expect(codes("PATCH /citizen/applications/{id}")).toEqual(expect.arrayContaining(["400", "404", "409", "413"]));
       expect(codes("POST /citizen/applications")).toEqual(expect.arrayContaining(["400", "409", "413"]));
       expect(codes("GET /citizen/applications/{id}")).toContain("404");
+      expect(codes("DELETE /citizen/applications/{id}")).toEqual(expect.arrayContaining(["204", "404", "409"]));
+      expect(codes("GET /citizen/applications")).toEqual(expect.arrayContaining(["200", "400"]));
+    });
+
+    it("should offer the list's include parameter with submitted as its only value", () => {
+      const list = citizen.find(({ name }) => name === "GET /citizen/applications")?.operation;
+
+      expect(list?.parameters).toEqual([
+        expect.objectContaining({ name: "include", in: "query", required: false, schema: { type: "string", enum: ["submitted"] } })
+      ]);
     });
 
     it("should document the payment and submit answers the journey branches on", () => {
@@ -211,12 +221,17 @@ function enumFromRef(ref: string | undefined): readonly string[] | undefined {
   return spec.components.schemas[name]?.enum;
 }
 
-/** The members of a zod enum, whether or not it is wrapped in `.nullable()`. */
+/**
+ * The members of a zod enum, however many `.nullable()`/`.optional()` wrappers it has. A union contributes the members
+ * of the enums among its options, which is how an open enum (`z.union([z.enum(KNOWN), z.string()])`) is still pinned.
+ */
 function enumMembers(schema: z.ZodType): string[] {
-  const unwrapped = "unwrap" in schema && typeof schema.unwrap === "function" ? (schema.unwrap() as z.ZodType) : schema;
-  const options = (unwrapped as unknown as { options?: string[] }).options;
+  let unwrapped = schema;
+  while ("unwrap" in unwrapped && typeof unwrapped.unwrap === "function") unwrapped = unwrapped.unwrap() as z.ZodType;
+  const options = (unwrapped as unknown as { options?: readonly (string | z.ZodType)[] }).options ?? [];
+  const members = options.flatMap((option) => (typeof option === "string" ? [option] : enumMembers(option)));
 
-  return [...(options ?? [])].sort();
+  return [...members].sort();
 }
 
 interface OpenApiSpec {
@@ -232,6 +247,7 @@ interface OpenApiSpec {
 
 interface OpenApiOperation {
   security?: Record<string, string[]>[];
+  parameters?: unknown[];
   responses?: Record<string, unknown>;
 }
 

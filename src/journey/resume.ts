@@ -4,21 +4,21 @@
  * A citizen with drafts goes to the next unanswered page of the most recently saved one. Choosing between several is
  * phase 3's dashboard. Nothing here may fail a sign-in: when the api cannot say, the citizen goes where they were going.
  */
-import { type ApiConfig, getDraft, listDrafts } from "@hmcts/deed-poll-api-client";
+import { type ApiConfig, getDraft, listApplications } from "@hmcts/deed-poll-api-client";
 import { getJourney, nextUnansweredPath } from "@hmcts/deed-poll-journey";
 import type { Request } from "express";
 import { apiConfig } from "../api/deed-poll-api.js";
 
 /** The page to land on, with the draft now open on the session, or undefined when there is no draft to resume. */
 export async function resumeSavedApplication(req: Request, accessToken: string, config: ApiConfig = apiConfig()): Promise<string | undefined> {
-  const listed = await listDrafts(accessToken, config);
+  const listed = await listApplications(accessToken, config);
   if (!listed.ok) {
     console.error(`Could not look for a saved application at sign-in: ${listed.error.kind}`);
     return undefined;
   }
 
   // The api lists newest first; sorting again keeps this right if that ever changes.
-  const newest = [...listed.data].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
+  const newest = [...listed.data].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))[0];
   if (!newest) return undefined;
 
   const draft = await getDraft(newest.id, accessToken, config);

@@ -140,11 +140,11 @@ command.
 ## Implementation Steps
 
 ### Task 1: The contract, adapter and mock
-- [ ] Replace the citizen parts of `libs/deed-poll-api-client/openapi.yaml` from the contract file; extend the wire
+- [x] Replace the citizen parts of `libs/deed-poll-api-client/openapi.yaml` from the contract file; extend the wire
   schemas, `listDrafts` (an optional `include: "submitted"`; name a new `listApplications` if clearer, keeping the drift
   test's operation list right), and the 409 code; the mock answers both list shapes, submitted fixtures (one per status),
   `paid`/`deletable` drafts, and `HOLDS_PAYMENT`.
-- [ ] Tests: client parses both shapes and the new 409 code; mock tests for each.
+- [x] Tests: client parses both shapes and the new 409 code; mock tests for each.
 
 ### Task 2: The dashboard page
 - [ ] `/applications` per decision 1, `en` and `cy` (decision 6), tags, rows, empty and failure states.
