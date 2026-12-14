@@ -206,6 +206,27 @@ describe("startPayment", () => {
 
     expect(result).toMatchObject({ ok: false, error: { kind: "not-found", status: 404 } });
   });
+
+  it("should report the api's field errors when it refuses to start a payment for a draft that would not become a case", async () => {
+    // A raw server, because the mock does not refuse a payment start: the 400 is the api's own check.
+    const refusing = await listen(
+      createServer((_req, res) => {
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(JSON.stringify({ errors: [{ field: "legalrepresentative_email_1", message: "Enter an email address" }] }));
+      })
+    );
+
+    try {
+      const result = await startPayment("abc", CITIZEN, { baseUrl: refusing.url, timeoutMs: 2000 });
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: { kind: "validation", status: 400, fieldErrors: [{ field: "legalrepresentative_email_1", message: "Enter an email address" }] }
+      });
+    } finally {
+      await refusing.close();
+    }
+  });
 });
 
 describe("paymentStatus", () => {

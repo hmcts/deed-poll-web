@@ -227,9 +227,10 @@ describe(`Improvements: defects fixed (${BASE_URL})`, () => {
       .map((_, el) => res.$(el).text().replace(/\s+/g, ' ').trim())
       .get();
 
-    // Sanity-check we really got the minor page, so this can never pass vacuously again.
+    // Sanity-check we really got the minor page, so this can never pass vacuously again. Anchored on a
+    // "Minor's …" row: a bare /minor/ matches the /journeytype question on every summary.
     assert.ok(
-      keys.some(k => /minor/i.test(k)),
+      keys.some(k => /^minor's/i.test(k)),
       'this does not look like the minor check-answers page (no "Minor\'s …" rows found); ' +
         'D9 must be asserted against the minor journey',
     );
@@ -263,6 +264,14 @@ describe(`Improvements: defects fixed (${BASE_URL})`, () => {
     const keys = cya.$('.govuk-summary-list__key, dt')
       .map((_, el) => cya.$(el).text().replace(/\s+/g, ' ').trim())
       .get();
+    // Sanity-check we really got a summary holding both emails, so this cannot pass vacuously: the app
+    // ignores `?journey=`, and the harness session's own draft has no email rows at all.
+    assert.ok(
+      keys.filter(k => /email/i.test(k)).length >= 2,
+      'this does not look like a legal-rep check-answers page (fewer than two email rows); ' +
+        'D10 must be asserted against a summary that holds both the representative and submitter emails',
+    );
+
     const emailRows = keys.filter(k => /^email address$/i.test(k));
 
     assert.ok(

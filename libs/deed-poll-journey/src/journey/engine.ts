@@ -7,7 +7,9 @@
 import type { Session } from "express-session";
 import { type Answers, applyAnswers, getJourney, type JourneyState, markVisited, readPostedAnswers, takeReturnTo } from "./answer-store.js";
 import { refreshCitizenshipRecord } from "./citizenship-derivation.js";
+import { JOURNEY_START_PATH } from "./journey-paths.js";
 import { fieldNames, listCheckboxes, narrowComposites, type PageDefinition } from "./page-definition.js";
+import { pageForPath } from "./page-registry.js";
 import { type ErrorEntry, type ErrorMessage, validatePage } from "./page-validation.js";
 import { heldUploadCounts } from "./uploads.js";
 
@@ -38,7 +40,9 @@ export function getPageData(page: PageDefinition, session: Session): PageViewMod
  */
 export function submitPage(page: PageDefinition, session: Session, body: Record<string, unknown> | undefined): SubmitResult {
   const state = getJourney(session);
-  const names = fieldNames(page);
+  // An upload field's answer is the files held in `state.uploads`, never a posted value: read it from the body
+  // and a crafted POST stores arbitrary text under it, which the draft save then sends to deed-poll-api.
+  const names = page.fields.filter((field) => field.type !== "multiupload").map((field) => field.name);
   // Narrowed before anything reads it, so the value that is validated is the value that is stored.
   const posted = listCheckboxes(page, narrowComposites(page, readPostedAnswers(body, names)));
 
@@ -82,10 +86,14 @@ export function submitPage(page: PageDefinition, session: Session, body: Record<
 /**
  * Where this page's back link should point.
  *
- * Derived from the trail of pages actually visited rather than from a fixed previous page, because
- * the journey branches: `/ajnewname` follows `/ajyourself` on the own-name route and
- * `/legalrepresentative` on the other two. `backLink` on the definition is the fallback for a deep
- * link, and for the first page of the service, whose back link leaves for GOV.UK guidance.
+ * The page before this one on the route the CURRENT answers take, when the applicant has been there,
+ * because the journey branches: `/ajnewname` follows `/ajyourself` on the own-name route and
+ * `/legalrepresentative` on the other two. The visited trail alone records first visits, so it went
+ * stale when a branch changed: an applicant who finished the legal-representative branch and then
+ * chose "on behalf" was sent from `/legalrepresentative` back past the consent letter to `/ajyourself`.
+ *
+ * The trail is the fallback, and `backLink` on the definition after it, for a deep link and for the
+ * first page of the service, whose back link leaves for GOV.UK guidance.
  */
 export function getPreviousPage(page: PageDefinition, session: Session): string | null {
   const state = getJourney(session);
@@ -94,12 +102,38 @@ export function getPreviousPage(page: PageDefinition, session: Session): string 
   if (state.returnTo) return state.returnTo;
 
   const trail = state.visited;
+  const routed = routePredecessor(page.path, state);
+  if (routed !== undefined && trail.includes(routed)) return routed;
+
   const index = trail.indexOf(page.path);
   let previous: string | undefined;
   if (index > 0) previous = trail[index - 1];
   else if (index === -1) previous = trail.at(-1);
 
   return previous ?? page.backLink;
+}
+
+/**
+ * The page just before `path` on the route the answers take from the start, or undefined when the
+ * route does not reach it (a deep link, or a page on an abandoned branch).
+ *
+ * Walks through unanswered pages too, since each `next` still names a branch; the caller accepts the
+ * result only if the applicant has visited it.
+ */
+function routePredecessor(path: string, state: JourneyState): string | undefined {
+  const seen = new Set<string>();
+  let previous: string | undefined;
+  let current: string | undefined = JOURNEY_START_PATH;
+
+  while (current !== undefined && !seen.has(current)) {
+    if (current === path) return previous;
+    seen.add(current);
+    const page = pageForPath(current);
+    if (!page) return undefined;
+    previous = current;
+    current = page.next(state.answers);
+  }
+  return undefined;
 }
 
 /** The stored answers for this page's fields only, for re-rendering the form. */

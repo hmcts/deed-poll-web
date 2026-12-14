@@ -180,7 +180,7 @@ a fee, a key or a card.
    `/payment-problem`. Before the latch, `submitPaidApplication` refuses a session holding an unstored file
    (`hasUnstoredUpload`, route-blind because the return path never loads the answers) or holding no record of its
    files at all, as a session restored after signing in again does. Either goes to `/application-not-sent`, and
-   the submit is never called (plan `docs/plans/20261213-upload-evidence-gate.md`).
+   the submit is never called (plan `docs/plans/completed/20261213-upload-evidence-gate.md`).
 
 **The id in the return path is only a lookup key.** If the session holds a draft id, it wins over the path's. If
 it holds none (the session expired and the citizen signed in again — `src/auth/session-lifetime.ts` sends an
@@ -239,7 +239,7 @@ app.use(healthcheck({ checks: { redis: hc.raw(() => redisConnection.ping()) } })
   every hand-over. The strict policy applies in `dev:nowatch` too, so the
   e2e suite runs under it.
 - **Rate limiting**: `src/security/rate-limit.ts`.
-- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return. Until a held file carries a stored `documentId`, which only a future citizen upload route will set, check your answers will not start a payment and the return route will not submit; no setting switches this off. Every branch reaches the required `/ajuploadsupporting`, so today no online application can be sent (plan `docs/plans/20261213-upload-evidence-gate.md`).
+- **Uploads**: parsed by `src/security/parse-multipart.ts` with server-enforced limits. `deed-poll-api` built no draft documents operations, so files are still discarded after the check and only their metadata is held; the upload page tells the citizen they will need to choose the files again when they return. Until a held file carries a stored `documentId`, which only a future citizen upload route will set, check your answers will not start a payment and the return route will not submit; no setting switches this off. Every branch reaches the required `/ajuploadsupporting`, so today no online application can be sent (plan `docs/plans/completed/20261213-upload-evidence-gate.md`).
 - **Applicant data never leaves the API call and the draft it is saved in.** It is not logged, and
   `__conformance/` returns no `state.answers` and 404s under `NODE_ENV=production`.
 

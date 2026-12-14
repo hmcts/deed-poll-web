@@ -64,6 +64,39 @@ describe("check-answers page", () => {
     expect(rows(render).filter((row) => /_\d$/.test(row.key.text))).toEqual([]);
   });
 
+  it.each([
+    ["legal-representative", legalRepJourney],
+    ["on-behalf", onBehalfJourney]
+  ])("should label every row it shows on the %s branch, rather than falling back to a field name", async (_branch, journey) => {
+    const { req, res, render } = context(journey());
+
+    await GET(req, res, vi.fn());
+
+    expect(rows(render).length).toBeGreaterThan(0);
+    expect(rows(render).filter((row) => /_\d$/.test(row.key.text))).toEqual([]);
+  });
+
+  it("should head the representative's answers Your details, and tell the two email addresses apart (D10)", async () => {
+    const { req, res, render } = context(legalRepJourney());
+
+    await GET(req, res, vi.fn());
+
+    const details = model(render).groups.find((group) => group.heading === "Your details");
+    expect(details?.rows.map((row) => row.key.text)).toEqual(["Your full name", "Your email address, for queries about the application", "Your address"]);
+    const emails = rows(render).filter((row) => /email address/i.test(row.key.text));
+    expect(emails.map((row) => row.key.text)).toEqual(["Your email address, for queries about the application", "Email address for correspondence"]);
+  });
+
+  it("should show the consent letter, by file name, on the on-behalf branch", async () => {
+    const { req, res, render } = context(onBehalfJourney());
+
+    await GET(req, res, vi.fn());
+
+    const labels = rows(render).map((row) => row.key.text);
+    expect(labels.slice(1, 3)).toEqual(["Are you applying to change your own name?", "Consent letter"]);
+    expect(rows(render).find((row) => row.key.text === "Consent letter")?.value.text).toBe("consent.pdf");
+  });
+
   it("should give each row a change link back to the page that asked the question", async () => {
     const { req, res, render } = context(completeJourney());
 
@@ -253,6 +286,24 @@ describe("check-answers page", () => {
     ]);
   });
 
+  it("should show the answers-problem copy, and not send the browser to GOV.UK Pay, when the api refuses to start the payment (400)", async () => {
+    vi.mocked(payForJourney).mockResolvedValue({
+      status: "failed",
+      error: {
+        kind: "validation",
+        status: 400,
+        message: "deed-poll-api answered 400",
+        fieldErrors: [{ field: "legalrepresentative_email_1", message: "required" }]
+      }
+    });
+    const { req, res, render, redirect } = context(legalRepJourney());
+
+    await POST(req, res, vi.fn());
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(model(render).errors).toEqual([{ text: "There is a problem with the answers given. Check your answers and try again.", href: "#submit" }]);
+  });
+
   it("should never render what the API said, only its own copy", async () => {
     vi.mocked(payForJourney).mockResolvedValue({
       status: "failed",
@@ -336,6 +387,35 @@ interface ViewModel {
 
 function withUnstoredEvidence(): JourneyState {
   return { ...completeJourney(), uploads: { ajuploadsupporting_multiupload_1: [HELD_FILE] } };
+}
+
+function legalRepJourney(): JourneyState {
+  const state = completeJourney();
+  return {
+    ...state,
+    answers: {
+      ...state.answers,
+      ajyourself_radios_1: "No, I am a legal representative changing a client's name",
+      legalrepresentative_text_1: "Robin Counsel",
+      legalrepresentative_email_1: "rep@example.com",
+      legalrepresentative_address_1: { address_line_one: "2 Chambers Row", city: "Exampleton", postcode: "AA2 2AA", country: "United Kingdom" }
+    }
+  };
+}
+
+function onBehalfJourney(): JourneyState {
+  const state = legalRepJourney();
+  return {
+    ...state,
+    answers: {
+      ...state.answers,
+      ajyourself_radios_1: "No, I am completing this form on behalf of someone else, who is unable to complete the form"
+    },
+    uploads: {
+      ...state.uploads,
+      consentlettertolodgeonbehalfofanadult_multiupload_1: [{ ...HELD_FILE, id: "2", name: "consent.pdf", documentId: "doc-2" }]
+    }
+  };
 }
 
 /** The shortest complete adult own-name journey: an applicant holding a naturalisation certificate. */

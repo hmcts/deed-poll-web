@@ -15,7 +15,7 @@ session holds only the sign-in and the open draft's id. Persistence, fee resolut
 `deed-poll-api`, which takes the payment through GOV.UK Pay before this app submits the application, whose citizen operations are restated here in [`libs/deed-poll-api-client/openapi.yaml`](libs/deed-poll-api-client/openapi.yaml) and an
 in-memory mock stands in for it locally and in tests. Uploaded evidence is not stored yet, so until it is every
 journey stops at check your answers: no payment is started and nothing is submitted
-([`docs/plans/20261213-upload-evidence-gate.md`](docs/plans/20261213-upload-evidence-gate.md)).
+([`docs/plans/completed/20261213-upload-evidence-gate.md`](docs/plans/completed/20261213-upload-evidence-gate.md)).
 
 | Where to look | For |
 |---|---|

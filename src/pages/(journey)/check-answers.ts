@@ -32,17 +32,20 @@ const SUBMIT_BUTTON_ID = "submit";
  *   - **D10** — the legal-rep and on-behalf branches collect two email addresses and the captured
  *     summary labels both "Email address". Each says whose it is.
  *
- * The other half of each pair — the representative's email and the minor's declaration — is labelled
- * here even though plan 02 builds those journeys. The pair IS the fix, and a label added later, next to
- * the row it has to be distinguishable from, is a label chosen without the comparison in front of you.
- * Every other plan-02 row arrives with its page; an unlabelled row falls back to its field name, which
- * is visible and wrong, and `should label every row it shows` fails on it.
+ * The minor's declaration is labelled here even though the minor journey is not built yet. The pair IS
+ * the fix, and a label added later, next to the row it has to be distinguishable from, is a label chosen
+ * without the comparison in front of you. Every other minor-journey row arrives with its page; an
+ * unlabelled row falls back to its field name, which is visible and wrong, and `should label every row
+ * it shows` fails on it.
  */
 const en = {
   title: "Check your answers",
   rows: {
     journeytype_radios_1: "Are you changing the name of an adult or a minor?",
     ajyourself_radios_1: "Are you applying to change your own name?",
+    consentlettertolodgeonbehalfofanadult_multiupload_1: "Consent letter",
+    legalrepresentative_text_1: "Your full name",
+    legalrepresentative_address_1: "Your address",
     ajnewname_text_1: "Applicant's new forenames",
     ajnewname_text_2: "Applicant's new middle names (optional)",
     ajnewname_text_3: "Applicant's new surname",
@@ -71,6 +74,7 @@ const en = {
   // `<h2>` groupings exactly as the captured summary has them: most pages get none, which is why early
   // rows sit under no heading at all. Faithful rather than tidied — the grouping is not a listed defect.
   sections: {
+    legalrepresentative: "Your details",
     ajnewname: "Applicant's new name in full",
     ajoldname: "Applicant's old name in full",
     ajnationality: "Applicant's nationality"
@@ -94,7 +98,7 @@ const en = {
       "This service cannot receive documents online yet. Your application has not been sent and no payment has been taken. Contact us to find out how to apply."
   },
   // Shown in place of Submit, over the `unstored-evidence` blocker, while the journey holds evidence the api has not
-  // stored (`docs/plans/20261213-upload-evidence-gate.md`, decision 4). The contact details are `serviceConfig`'s.
+  // stored (`docs/plans/completed/20261213-upload-evidence-gate.md`, decision 4). The contact details are `serviceConfig`'s.
   cannotSendHeading: "You cannot send this application online yet",
   sendMessage: "Send us a message",
   telephone: "Telephone",
@@ -124,6 +128,10 @@ const cy: typeof en = {
   rows: {
     journeytype_radios_1: "A ydych yn newid enw oedolyn neu blentyn dan oed?",
     ajyourself_radios_1: "A ydych yn gwneud cais i newid eich enw eich hun?",
+    // TODO(welsh): the next three are English placeholders until translated.
+    consentlettertolodgeonbehalfofanadult_multiupload_1: "Consent letter",
+    legalrepresentative_text_1: "Your full name",
+    legalrepresentative_address_1: "Your address",
     ajnewname_text_1: "Enwau cyntaf newydd y ceisydd",
     ajnewname_text_2: "Enwau canol newydd y ceisydd (dewisol)",
     ajnewname_text_3: "Cyfenw newydd y ceisydd",
@@ -147,6 +155,8 @@ const cy: typeof en = {
     contacttelephonenumber_number_1: "Rhif cyswllt"
   },
   sections: {
+    // TODO(welsh): English placeholder until translated.
+    legalrepresentative: "Your details",
     ajnewname: "Enw newydd llawn y ceisydd",
     ajoldname: "Enw llawn blaenorol y ceisydd",
     ajnationality: "Cenedligrwydd y ceisydd"

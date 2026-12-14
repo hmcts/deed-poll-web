@@ -71,6 +71,35 @@ describe("submitPaidApplication", () => {
     expect(submitApplication).toHaveBeenCalledWith("app-1", TOKEN, CONFIG);
   });
 
+  it("should submit an on-behalf draft once its consent letter and supporting documents are both stored", async () => {
+    const session = sessionWith({
+      ...paidDraft(),
+      uploads: {
+        consentlettertolodgeonbehalfofanadult_multiupload_1: [{ ...HELD_FILE, id: "2", documentId: "doc-2" }],
+        ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "doc-1" }]
+      }
+    });
+
+    const outcome = await submitPaidApplication(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "submitted", reference: REFERENCE });
+  });
+
+  it("should refuse an on-behalf draft whose consent letter the api has not stored", async () => {
+    const session = sessionWith({
+      ...paidDraft(),
+      uploads: {
+        consentlettertolodgeonbehalfofanadult_multiupload_1: [{ ...HELD_FILE, id: "2", documentId: "" }],
+        ajuploadsupporting_multiupload_1: [{ ...HELD_FILE, documentId: "doc-1" }]
+      }
+    });
+
+    const outcome = await submitPaidApplication(session, CONFIG);
+
+    expect(outcome).toEqual({ status: "unstored-evidence" });
+    expect(submitApplication).not.toHaveBeenCalled();
+  });
+
   it("should submit once for two concurrent return pages, and give both the same reference", async () => {
     // Two requests, each with its own deserialised copy of one stored journey, as express-session hands them.
     const stored = paidDraft();

@@ -23,7 +23,7 @@ measured.
    schema, no database connection string and no database secret in the chart — do not add one, and do not add a
    persistence layer here. Uploaded files are still discarded after the check: the api built no draft documents. Until
    a held file carries a stored `documentId`, check-answers will not start a payment and the return route will not
-   submit (plan `docs/plans/20261213-upload-evidence-gate.md`); there is no switch to turn that off.
+   submit (plan `docs/plans/completed/20261213-upload-evidence-gate.md`); there is no switch to turn that off.
 2. **`deed-poll-api` serves the citizen draft operations** (`/citizen/applications`: create, list, read, save, delete),
    each call carrying the S2S token and the citizen's own IDAM bearer. The contract is restated here in
    `libs/deed-poll-api-client/openapi.yaml` (the published spec omits some error responses) and consumed through **one** adapter,

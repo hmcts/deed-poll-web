@@ -19,6 +19,10 @@ const COPY: SummaryCopy = {
   rows: {
     journeytype_radios_1: "Adult or minor",
     ajyourself_radios_1: "Own name",
+    consentlettertolodgeonbehalfofanadult_multiupload_1: "Consent letter",
+    legalrepresentative_text_1: "Your full name",
+    legalrepresentative_email_1: "Your email address",
+    legalrepresentative_address_1: "Your address",
     ajnewname_text_1: "New forenames",
     ajnewname_text_2: "New middle names (optional)",
     ajnewname_text_3: "New surname",
@@ -48,8 +52,13 @@ const COPY: SummaryCopy = {
 };
 
 const UPLOAD_FIELD = "ajuploadsupporting_multiupload_1";
+const CONSENT_FIELD = "consentlettertolodgeonbehalfofanadult_multiupload_1";
+const LEGAL_REPRESENTATIVE = "No, I am a legal representative changing a client's name";
+const ON_BEHALF = "No, I am completing this form on behalf of someone else, who is unable to complete the form";
+const YOUR_DETAILS = ["legalrepresentative_text_1", "legalrepresentative_email_1", "legalrepresentative_address_1"];
 // Stored, as only the future upload will make a file: the rest of the summary is not about the gate.
 const STORED_FILE = { id: "1", name: "birth-certificate.pdf", mimeType: "application/pdf", size: 2048, documentId: "doc-1" };
+const CONSENT_FILE = { id: "2", name: "consent.pdf", mimeType: "application/pdf", size: 1024, documentId: "doc-2" };
 
 describe("journeyStatus", () => {
   it("should report the first page of the service when nothing has been answered", () => {
@@ -83,9 +92,9 @@ describe("journeyStatus", () => {
     expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/placeofbirth" });
   });
 
-  it("should report incomplete for a branch whose pages the registry does not hold yet", () => {
+  it("should report a representative branch incomplete at Your details until it is answered", () => {
     const state = ownNameJourney();
-    state.answers.ajyourself_radios_1 = "No, I am a legal representative changing a client's name";
+    state.answers.ajyourself_radios_1 = LEGAL_REPRESENTATIVE;
 
     expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/legalrepresentative" });
   });
@@ -343,6 +352,113 @@ describe("onRouteAnswers", () => {
     );
   });
 });
+
+describe("the legal-representative and on-behalf branches", () => {
+  const OWN_NAME_PAGES = [
+    "/journeytype",
+    "/ajnewname",
+    "/ajoldname",
+    "/applicantsaddress",
+    "/ajcurrentstatus",
+    "/ajnationality",
+    "/naturalisation",
+    "/ajuploadsupporting",
+    "/ajconsent",
+    "/submittersemailaddress",
+    "/contacttelephonenumber"
+  ];
+
+  it.each([
+    ["legal-representative", legalRepJourney, ["/ajyourself", "/legalrepresentative"]],
+    ["on-behalf", onBehalfJourney, ["/ajyourself", "/consentlettertolodgeonbehalfofanadult", "/legalrepresentative"]]
+  ])("should complete the %s branch to check your answers with its pages in route order", (_branch, journey, branchPages) => {
+    const state = journey();
+
+    expect(journeyStatus(state)).toEqual({ complete: true, nextPage: null });
+    expect(routePages(state)).toEqual([OWN_NAME_PAGES[0], ...branchPages, ...OWN_NAME_PAGES.slice(1)]);
+  });
+
+  it.each([
+    ["legal-representative", legalRepJourney],
+    ["on-behalf", onBehalfJourney]
+  ])("should submit the three Your details answers on the %s branch", (_branch, journey) => {
+    const submitted = onRouteAnswers(journey());
+
+    expect(YOUR_DETAILS.map((field) => submitted[field] !== undefined)).toEqual([true, true, true]);
+  });
+
+  it("should never put the consent letter in the answers, since it is an upload", () => {
+    expect(onRouteAnswers(onBehalfJourney())[CONSENT_FIELD]).toBeUndefined();
+  });
+
+  it("should drop the Your details answers once /ajyourself is changed to own name", () => {
+    const state = onBehalfJourney();
+    state.answers.ajyourself_radios_1 = "Yes, I am changing my own name";
+
+    const submitted = onRouteAnswers(state);
+
+    expect(YOUR_DETAILS.filter((field) => submitted[field] !== undefined)).toEqual([]);
+    expect(journeyStatus(state)).toEqual({ complete: true, nextPage: null });
+  });
+
+  it("should report an on-behalf journey with no consent letter held incomplete at the consent letter page", () => {
+    const state = onBehalfJourney();
+    delete state.uploads?.[CONSENT_FIELD];
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/consentlettertolodgeonbehalfofanadult" });
+  });
+
+  it("should block an unstored consent letter, naming its page, when the supporting documents are stored", () => {
+    const state = onBehalfJourney();
+    state.uploads = { ...state.uploads, [CONSENT_FIELD]: [{ ...CONSENT_FILE, documentId: undefined }] };
+
+    expect(submissionBlocker(state)).toEqual({ kind: "unstored-evidence", page: "/consentlettertolodgeonbehalfofanadult" });
+  });
+
+  it("should not block on an unstored consent letter left over after switching /ajyourself to own name", () => {
+    const state = onBehalfJourney();
+    state.answers.ajyourself_radios_1 = "Yes, I am changing my own name";
+    state.uploads = { ...state.uploads, [CONSENT_FIELD]: [{ ...CONSENT_FILE, documentId: undefined }] };
+
+    expect(submissionBlocker(state)).toBeNull();
+    expect(onRouteUploads(state)[CONSENT_FIELD]).toBeUndefined();
+  });
+
+  it("should pass both branches through to payment when every held file is stored", () => {
+    expect(submissionBlocker(legalRepJourney())).toBeNull();
+    expect(submissionBlocker(onBehalfJourney())).toBeNull();
+  });
+});
+
+/** The pages the summary links back to, in order: one per page on the route that recorded something. */
+function routePages(state: JourneyState): string[] {
+  const hrefs = answerGroups(state, COPY).flatMap((group) => group.rows.map((row) => row.actions.items[0].href.replace("?change=1", "")));
+  // The derived section links to `/naturalisation`, which already has a row, so de-duplicating drops it.
+  return [...new Set(hrefs)];
+}
+
+function legalRepJourney(): JourneyState {
+  const state = ownNameJourney();
+  return {
+    ...state,
+    answers: {
+      ...state.answers,
+      ajyourself_radios_1: LEGAL_REPRESENTATIVE,
+      legalrepresentative_text_1: "Robin Counsel",
+      legalrepresentative_email_1: "rep@example.com",
+      legalrepresentative_address_1: { address_line_one: "2 Chambers Row", city: "Exampleton", postcode: "AA2 2AA", country: "United Kingdom" }
+    }
+  };
+}
+
+function onBehalfJourney(): JourneyState {
+  const state = legalRepJourney();
+  return {
+    ...state,
+    answers: { ...state.answers, ajyourself_radios_1: ON_BEHALF },
+    uploads: { ...state.uploads, [CONSENT_FIELD]: [CONSENT_FILE] }
+  };
+}
 
 function ownNameJourney(): JourneyState {
   return {
