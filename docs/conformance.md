@@ -126,8 +126,10 @@ the improvements suite instead.
 
 The consequence to expect in the scorecard:
 
-- **Parity `P-17`, `P-17h` and `F-38`/`F-39` stay red.** `/ajnationalityact` returns 404.
-- **`J-adult-own-name` and `J-minor` stay red**, because both journey orderings list that page.
+- **Parity rows against `/ajnationalityact` report as documented non-ports (skipped).** The page returns 404, and
+  `test/conformance/map.js` maps it to `null` so its rows say why rather than staying red.
+- **The `J-` journey orderings skip it** and walk only the pages that are ported (`J-minor` walks 14; see "Minor
+  journey" below).
 - **Integrity `I-1` passes**, because the escape hatch it probes for cannot exist on a page that is
   not served.
 
@@ -136,6 +138,12 @@ The mapping the derivation uses is the prototype's, and it is **not legally vali
 given date and place yields the legally correct section, and `NAT-4` (letting an applicant challenge
 a derived section) and `NAT-5` (exposing provenance for inspection) are still red: the provenance is
 recorded on the journey, but no read-only case-state endpoint exposes it yet.
+
+### The minor journey's divergences
+
+Four are written up under "Minor journey (2026-12-14)" below: the minor's age is taken from the date of birth
+only; a married minor exits to `/apply-as-an-adult`; the nationality pages are shared with minor copy rather
+than forked; and `/minorsconsentletter` takes the api's five file types.
 
 ### `C-25` cannot pass: check-answers has nothing to summarise for a new session
 
@@ -207,11 +215,12 @@ Both defects are about two rows on the summary being indistinguishable. Both tes
   labels in `src/pages/(journey)/check-answers.ts`, and `src/pages/(journey)/check-answers.test.ts` asserts
   that over a walked legal-rep and on-behalf draft. The harness assertion becomes real when it walks the
   branch rather than naming it in a query.
-- **`D9` is red on its guard.** It asserts against the **minor** check-answers page, which needs the
-  minor journey, and the same ignored query returns the one-row draft instead. Its guard used to be "some
-  key matches `/minor/i`", which the `/journeytype` question ("Are you changing the name of an adult or a
-  minor?") satisfied on every summary; it now needs a "Minor's …" row. The label for the minor's
-  declaration is already written, next to the one it has to be distinguishable from.
+- **`D9` is red on its guard.** It asserts against the **minor** check-answers page. The minor journey is
+  built and its summary carries "Minor's …" rows (asserted by `src/pages/(journey)/check-answers.test.ts`),
+  but the harness asks for it through the same ignored query and gets the one-row draft instead. Its guard
+  used to be "some key matches `/minor/i`", which the `/journeytype` question ("Are you changing the name of
+  an adult or a minor?") satisfied on every summary; it now needs a "Minor's …" row. It turns green when the
+  harness walks the minor branch.
 
 ## Changing the spec
 

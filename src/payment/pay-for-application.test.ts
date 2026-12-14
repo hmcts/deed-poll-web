@@ -328,6 +328,17 @@ describe("payForJourney on a minor journey", () => {
     expect(state.uploads[MINOR_CONSENT_FIELD]).toEqual([MINOR_CONSENT_FILE]);
   });
 
+  it("should not start the payment for a 16-year-old whose consent letter is not yet stored", async () => {
+    const { documentId: _unstored, ...unstoredLetter } = MINOR_CONSENT_FILE;
+    const state = { ...minorJourney("2010"), applicationId: "app-1" };
+    state.uploads = { ...state.uploads, [MINOR_CONSENT_FIELD]: [unstoredLetter] };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "blocked", blocker: { kind: "unstored-evidence", page: "/minorsconsentletter" } });
+    expect(startPayment).not.toHaveBeenCalled();
+  });
+
   it("should delete a 15-year-old's off-route consent letter at the api before starting the payment", async () => {
     const state = { ...minorJourney("2011"), applicationId: "app-1" };
     state.uploads = { ...state.uploads, [MINOR_CONSENT_FIELD]: [MINOR_CONSENT_FILE] };

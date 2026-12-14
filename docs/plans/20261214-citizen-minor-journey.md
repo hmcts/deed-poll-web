@@ -68,7 +68,7 @@ Read `CLAUDE.md` and `.claude/rules/frontend.md` first.
 
 ## Dependencies
 
-**deed-poll-api's minor-journey plan, written in parallel** (its file name to be filled in once it exists; phase 1's twin
+**deed-poll-api's minor-journey plan, written in parallel** (`.context/deed-poll-plans/api-20261214-citizen-minor-journey.md`; phase 1's twin
 was `.context/deed-poll-plans/api-20261213-citizen-representative-branches.md`). Today
 `CitizenAnswerMapping.java` says "Minor is refused: the minor journey is not built", and `EvidenceField` holds only
 `ajuploadsupporting_multiupload_1` and `consentlettertolodgeonbehalfofanadult_multiupload_1`. That plan makes submit
@@ -388,6 +388,9 @@ legend, hint, errorMessage and the Yes option's hint (Yes/No carry "Oes"/"Nac oe
 `minorsmaritalstatus.test.ts` 7, one in `check-answers.test.ts`, one in `resume.test.ts`), web 1223 → 1239 (new
 `minorsmaritalstatus.test.ts` 7, `apply-as-an-adult.test.ts` 4, one in `start-again.test.ts`, template coverage 4);
 2258 → 2283.
+
+For decision (settled point 5): a married 16- or 17-year-old whose parent picks Adult at `/journeytype` is not stopped.
+The adult hint stays, and neither this app nor the api adds an adult age check.
 
 ### Task 4: Date of birth and the minor's consent letter
 - [x] `pages/minorsdateofbirthandstatus.ts`: one field (decision 2); `backLink: "/minorsmaritalstatus"`; `next`:

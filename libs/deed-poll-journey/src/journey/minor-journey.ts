@@ -47,7 +47,7 @@ export function londonToday(): Date {
 }
 
 /** Does this minor owe their own consent letter today? False when there is no usable date of birth. */
-export function isSixteenOrSeventeen(answers: Answers, today: Date = londonToday()): boolean {
+export function isSixteenOrSeventeen(answers: Answers, today: Date): boolean {
   const dateOfBirth = minorDateOfBirth(answers);
   if (!dateOfBirth) return false;
   const age = ageOn(dateOfBirth, today);

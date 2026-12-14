@@ -75,7 +75,7 @@ describe("londonToday", () => {
     vi.setSystemTime(new Date("2026-07-14T23:30:00Z"));
 
     expect(londonToday()).toEqual(new Date(2026, 6, 15));
-    expect(isSixteenOrSeventeen({ minorsdateofbirthandstatus_date_1: { day: "15", month: "7", year: "2010" } })).toBe(true);
+    expect(isSixteenOrSeventeen({ minorsdateofbirthandstatus_date_1: { day: "15", month: "7", year: "2010" } }, londonToday())).toBe(true);
   });
 
   it("should match the UTC date in winter", () => {

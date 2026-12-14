@@ -30,7 +30,7 @@
  */
 import type { Answers, JourneyState } from "./answer-store.js";
 import { type CountryCategory, categoriseCountry } from "./countries.js";
-import { isMinorJourney } from "./minor-journey.js";
+import { isMinorJourney, minorDateOfBirth } from "./minor-journey.js";
 
 /** "I don't know" — the answer that must never block an applicant (NAT-6, NAT-8). */
 export const DONT_KNOW = "I don't know";
@@ -182,7 +182,7 @@ export function afterBirthDetails(answers: Answers): string {
  * otherwise have the minor's date derive the adult's section.
  */
 export function subjectDateOfBirth(answers: Answers): Date | null {
-  return parseDateParts(isMinorJourney(answers) ? answers.minorsdateofbirthandstatus_date_1 : answers.dateofbirth_date_1);
+  return isMinorJourney(answers) ? minorDateOfBirth(answers) : parseDateParts(answers.dateofbirth_date_1);
 }
 
 /**

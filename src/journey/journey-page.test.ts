@@ -493,18 +493,57 @@ describe("createJourneyPage with a minor copy override", () => {
     expect(model(render).fields[0].items?.[0]).toMatchObject({ value: "British citizen", text: "A British citizen" });
   });
 
-  it("should hand the minor copy to view and post when the journey is a minor's", async () => {
+  it("should hand the minor copy to post when the journey is a minor's", async () => {
     const { req, res } = context();
     req.session = sessionWith("Minor");
     req.body = { answers: { ajnationality_radios_1: "British citizen" } };
-    const view = vi.fn(() => ({}));
     const post = vi.fn(() => false);
 
-    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR, view, post }).POST(req, res, vi.fn());
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR, post }).POST(req, res, vi.fn());
 
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ copy: expect.objectContaining({ title: "What is the minor's nationality?" }) }));
+  });
+
+  it("should hand the minor copy to view on a GET when the journey is a minor's", async () => {
+    const { req, res } = context();
+    req.session = sessionWith("Minor");
+    const view = vi.fn(() => ({}));
+
     await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR, view }).GET(req, res, vi.fn());
+
     expect(view).toHaveBeenCalledWith(expect.objectContaining({ copy: expect.objectContaining({ title: "What is the minor's nationality?" }) }));
+  });
+
+  it("should hand the minor copy to view on a POST refused by validation when the journey is a minor's", async () => {
+    const { req, res } = context();
+    req.session = sessionWith("Minor");
+    const view = vi.fn(() => ({}));
+
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR, view }).POST(req, res, vi.fn());
+
+    expect(view).toHaveBeenCalledWith(expect.objectContaining({ copy: expect.objectContaining({ title: "What is the minor's nationality?" }) }));
+  });
+
+  it("should render the minor copy when a minor's save fails", async () => {
+    const { req, res, render } = context();
+    req.session = sessionWith("Minor");
+    req.body = { answers: { ajnationality_radios_1: "British citizen" } };
+    vi.mocked(saveDraftPage).mockResolvedValue({ ok: false, failure: "unavailable" });
+
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR }).POST(req, res, vi.fn());
+
+    expect(model(render).title).toBe("What is the minor's nationality?");
+  });
+
+  it("should render the minor copy when a minor's form was rendered against another draft", async () => {
+    const { req, res, render } = context();
+    req.session = sessionWith("Minor");
+    req.body = { answers: { ajnationality_radios_1: "British citizen" }, _draft: "d-1" };
+
+    await createJourneyPage("ajnationality", BASE, { minorCopy: MINOR }).POST(req, res, vi.fn());
+
+    expect(model(render).title).toBe("What is the minor's nationality?");
+    expect(model(render).errors[0].text).toContain("changed in another window");
   });
 
   it("should render the minor copy on a refused POST when the journey is a minor's", async () => {

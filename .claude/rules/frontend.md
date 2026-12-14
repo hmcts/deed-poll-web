@@ -118,6 +118,12 @@ A page with a `multiupload` field passes `uploadPage(FIELD)` from `src/journey/u
 handler and one markup so they cannot drift. A page needing template copy beyond its fields passes
 `{ view: ({ copy }) => ({ … }) }` instead, as `legalrepresentative.ts` does.
 
+A page shared by the adult and minor journeys passes `{ minorCopy: { en, cy } }`: a deep partial of its own copy,
+laid over it when `journeytype_radios_1` is Minor (`withOverride` in `src/journey/page-copy.ts`). Functions and arrays
+replace whole; option text may change, option values never do. The override must mirror in `cy` and may only name
+paths the base copy has, or `assertOverridesBase` throws at load. Do not fork a page for the minor (there is no
+`/minorsnationality`) or branch on the journey type in a template; see `ajnationality.ts` and `citizenshipsection.ts`.
+
 Shared helpers must live **outside** `pages/` — `simple-router` mounts every `.ts` under `pages/` as a
 URL. `src/journey/` is where they go.
 
