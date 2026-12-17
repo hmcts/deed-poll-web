@@ -13,6 +13,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const legalrepresentative: PageDefinition = {
   id: "legalrepresentative",
   path: "/legalrepresentative",
+  section: 1,
   backLink: "/ajyourself",
   fields: [
     { name: "legalrepresentative_text_1", type: "text", required: true, autocomplete: "name" },

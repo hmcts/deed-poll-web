@@ -13,6 +13,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const naturalisation: PageDefinition = {
   id: "naturalisation",
   path: "/naturalisation",
+  section: 4,
   backLink: "/ajnationality",
   fields: [
     {

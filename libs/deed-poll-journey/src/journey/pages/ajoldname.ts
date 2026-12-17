@@ -12,6 +12,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const ajoldname: PageDefinition = {
   id: "ajoldname",
   path: "/ajoldname",
+  section: 2,
   backLink: "/ajnewname",
   fields: [
     { name: "ajoldname_text_1", type: "text", required: true, autocomplete: "given-name" },

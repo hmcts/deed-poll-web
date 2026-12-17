@@ -12,6 +12,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const minorsdateofbirthandstatus: PageDefinition = {
   id: "minorsdateofbirthandstatus",
   path: "/minorsdateofbirthandstatus",
+  section: 3,
   backLink: "/minorsmaritalstatus",
   fields: [{ name: "minorsdateofbirthandstatus_date_1", type: "date", required: true, mustBePast: true, youngerThanYears: 18 }],
   next: (answers) => (isSixteenOrSeventeen(answers, londonToday()) ? "/minorsconsentletter" : "/ajnationality")

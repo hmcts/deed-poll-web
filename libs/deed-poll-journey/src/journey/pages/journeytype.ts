@@ -22,6 +22,7 @@ const GUIDANCE_URL = "https://www.gov.uk/change-name-deed-poll/enrol-a-deed-poll
 export const journeytype: PageDefinition = {
   id: "journeytype",
   path: "/journeytype",
+  section: 1,
   backLink: GUIDANCE_URL,
   fields: [
     {

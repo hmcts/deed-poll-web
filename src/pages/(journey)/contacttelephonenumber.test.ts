@@ -48,6 +48,22 @@ describe("contacttelephonenumber page", () => {
 
     expect(model(render).title).toBe("Rhif cyswllt");
   });
+
+  it("should caption the page with the last section", async () => {
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).sectionCaption).toBe("Section 6 of 6: Contact details");
+  });
+
+  it("should caption the Welsh page with the English placeholder until the Welsh is provided", async () => {
+    const { req, res, render } = context({ locale: "cy" });
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).sectionCaption).toBe("Section 6 of 6: Contact details");
+  });
 });
 
 function context(locals: Record<string, unknown> = {}) {
@@ -65,6 +81,7 @@ function model(render: ReturnType<typeof vi.fn>): ViewModel {
 
 interface ViewModel {
   title: string;
+  sectionCaption?: string;
   errors: { text: string; href: string }[];
   fields: { type: string; label?: string; classes?: string; autocomplete?: string; legendIsPageHeading: boolean }[];
 }

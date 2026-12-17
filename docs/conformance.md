@@ -200,6 +200,21 @@ spec inventories:
   a session has a decent case for it — but the captured service chose to warn instead, and so should this
   one. The warning is the accessible answer; the timeout without it is the smaller half of the change.
 
+### Every journey question page carries a section caption
+
+Plan `20261217-journey-section-captions.md` puts "Section N of 6: {name}" in `govuk-caption-l` above each journey
+page's heading. The captured pages have none, so this is an intended improvement, not a regression. Where a label or
+legend is the h1 (one question), the caption sits inside it, as the GOV.UK caption examples do, so the h1's text
+starts with the caption. Expect:
+
+- **`P-*h` rows on those pages to report the h1 as differing from the spec**: the harness's `h1()` reads the whole
+  heading, caption included. The question after the caption is unchanged. Pages whose title is the h1 keep the
+  caption outside it and are unaffected.
+- **`D2` to read the caption as part of `/minorsdateofbirthandstatus`'s h1**, so the `<title>` (unchanged, decision
+  6) and the h1 no longer compare equal as text, though they still name the same question.
+
+Neither suite is edited to hide this. Measure it the next time the conformance run is recorded.
+
 ### D9 and D10 — both red, because the harness cannot yet reach the summaries they measure
 
 Both defects are about two rows on the summary being indistinguishable. Both tests used to pass

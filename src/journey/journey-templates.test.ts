@@ -136,6 +136,9 @@ const EXTRAS: Record<string, Record<string, unknown>> = {
   }
 };
 
+/** The text a field-as-heading page's h1 carries, by the field type `model` gives the first field. */
+const HEADING_TEXT: Record<string, string> = { radios: "A legend", checkboxes: "A legend", date: "A legend", address: "A legend" };
+
 const env = nunjucks.configure(VIEW_PATHS, { autoescape: true });
 
 describe("journey templates", () => {
@@ -208,8 +211,46 @@ describe("journey templates", () => {
 
         if (firstH2 !== -1) expect(firstH1, `h1 at ${firstH1}, first h2 at ${firstH2}`).toBeLessThan(firstH2);
       });
+
+      it("should show the section caption once, directly above or inside the h1 and before the heading text", () => {
+        const caption = captionFor(id);
+        const captionAt = html.indexOf(`<span class="govuk-caption-l">${caption}</span>`);
+        const h1At = html.search(/<h1[\s>]/i);
+        const h1End = html.indexOf("</h1>", h1At);
+
+        expect(count(html, /govuk-caption-l/g)).toBe(1);
+        expect(captionAt, "caption rendered").toBeGreaterThan(-1);
+        if (OWN_HEADING.has(id)) {
+          // The page title is the h1, so the caption is the element immediately before it.
+          expect(html.slice(captionAt, h1At)).toMatch(/^<span class="govuk-caption-l">[^<]*<\/span>\s*$/);
+        } else {
+          // A label or legend is the h1, so the caption is inside it and read with the question.
+          expect(captionAt).toBeGreaterThan(h1At);
+          expect(captionAt).toBeLessThan(html.indexOf(HEADING_TEXT[pageForId(id).fields[0].type] ?? "A label", h1At));
+          expect(captionAt).toBeLessThan(h1End);
+        }
+      });
     });
   }
+
+  it("should escape the section caption and the question it is read with", () => {
+    const html = env.render("journeytype.njk", {
+      ...model("journeytype"),
+      sectionCaption: "<b>Section</b>",
+      fields: [{ ...(model("journeytype").fields as Record<string, unknown>[])[0], legend: "<i>Question</i>" }]
+    });
+
+    expect(html).toContain("&lt;b&gt;Section&lt;/b&gt;");
+    expect(html).toContain("&lt;i&gt;Question&lt;/i&gt;");
+    expect(html).not.toContain("<b>Section</b>");
+  });
+
+  it("should show no caption on a page outside every section", () => {
+    const html = env.render("journeytype.njk", { ...model("journeytype"), sectionCaption: undefined });
+
+    expect(html).not.toContain("govuk-caption-l");
+    expect(count(html, /<h1[\s>]/gi)).toBe(1);
+  });
 
   it("should render the error summary, with each entry linking to its field", () => {
     const html = env.render("ajnewname.njk", {
@@ -281,6 +322,12 @@ describe("check-answers template", () => {
     expect(html).toContain('id="submit"');
     expect(html).toContain('name="_csrf"');
   });
+
+  it("should show no section caption, even with one in its locals", () => {
+    const html = env.render("check-answers.njk", { ...CHECK_ANSWERS_LOCALS, evidenceErrors: [], sectionCaption: "Section 6 of 6: Contact details" });
+
+    expect(html).not.toContain("govuk-caption-l");
+  });
 });
 
 /**
@@ -299,6 +346,7 @@ function model(id: string): Record<string, unknown> {
     hasUpload: page.hasUpload === true,
     continue: "Continue",
     csrfToken: "a-token",
+    sectionCaption: captionFor(id),
     fields: page.fields.map((field) => ({
       name: field.name,
       inputName: `answers[${field.name}]`,
@@ -312,6 +360,11 @@ function model(id: string): Record<string, unknown> {
     })),
     ...EXTRAS[id]
   };
+}
+
+/** A stand-in caption naming the page's real section, so a page given the wrong one is visible in a failure. */
+function captionFor(id: string): string {
+  return `Section ${pageForId(id).section} of 6: The section`;
 }
 
 function partsFor(type: string, name: string): { id: string; name: string; label: string; value: string; classes: string }[] | undefined {

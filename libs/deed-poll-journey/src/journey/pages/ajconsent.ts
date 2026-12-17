@@ -23,6 +23,7 @@ export const AJCONSENT_DECLARATION = "By ticking this box, I declare that all th
 export const ajconsent: PageDefinition = {
   id: "ajconsent",
   path: "/ajconsent",
+  section: 5,
   backLink: "/ajuploadsupporting",
   fields: [
     {

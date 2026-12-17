@@ -109,6 +109,10 @@ The engine owns:
   asks whether a crafted request gets past one.
 - **Branching.** Which page follows which answer, including the routes to
   `/cannot-use-this-service`.
+- **Sections.** Every registered page except `/check-answers` belongs to one of six sections, shown above
+  its heading as "Section N of 6: {name}". A new page must be given a `section`, and the section may never
+  go down along a route; `page-registry.test.ts` holds both. Sections are counted rather than questions
+  because the branches change how many questions a citizen answers, never which sections they pass through.
 - **The summary.** `/check-answers` is derived from the same definitions, so a new field appears there
   without being added twice.
 - **The citizenship derivation**, whose legal mapping is explicitly **not** validated by any test here —

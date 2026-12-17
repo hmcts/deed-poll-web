@@ -34,6 +34,13 @@ export const FIELD_BOUNDS: Record<string, number> = {
 };
 
 /**
+ * How many sections the journey has. Every route passes through all of them in the same order, which is why the
+ * citizen is told which section they are in rather than which question: the count of questions changes with the
+ * answers (a representative, a second parent, naturalisation), the count of sections never does.
+ */
+export const SECTION_COUNT = 6;
+
+/**
  * The parts of an `address` composite, matching what MoJ Forms renders and submits
  * (`answers[field][address_line_one]`) — verified against the captured `/applicantsaddress`.
  *
@@ -267,6 +274,12 @@ export interface PageDefinition {
   id: string;
   /** URL path, e.g. `/ajnewname`. Taken verbatim from the spec slug. */
   path: string;
+  /**
+   * Which of the `SECTION_COUNT` sections the page belongs to, shown to the citizen above its heading. Every
+   * registered page has one except `/check-answers`, which is the end of every section rather than part of one
+   * (`page-registry.test.ts` holds that), and a section never goes down along any route.
+   */
+  section?: JourneySection;
   fields: FieldDefinition[];
   /**
    * Where to go next, given every answer gathered so far. Returns a URL path.
@@ -285,6 +298,9 @@ export interface PageDefinition {
   /** Derived by `withDerivedFields` — true when the page needs `enctype="multipart/form-data"`. */
   hasUpload?: boolean;
 }
+
+/** A section of the journey, numbered from 1 to `SECTION_COUNT`. */
+export type JourneySection = 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface FieldCopy {
   label?: string;

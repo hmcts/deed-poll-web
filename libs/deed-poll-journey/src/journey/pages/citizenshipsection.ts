@@ -15,6 +15,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const citizenshipsection: PageDefinition = {
   id: "citizenshipsection",
   path: "/citizenshipsection",
+  section: 4,
   // Reached from several pages depending on which limb applied, and on the minor route from `/placeofbirth` itself, so
   // the route walk resolves the real back link; this is only the fallback for a deep link.
   backLink: "/dateofbirth",

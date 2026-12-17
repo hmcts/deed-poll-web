@@ -11,6 +11,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const minorsconsentletter: PageDefinition = {
   id: "minorsconsentletter",
   path: "/minorsconsentletter",
+  section: 3,
   backLink: "/minorsdateofbirthandstatus",
   fields: [{ name: "minorsconsentletter_multiupload_1", type: "multiupload", required: true }],
   next: () => "/ajnationality"

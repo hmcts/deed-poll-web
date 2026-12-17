@@ -20,6 +20,21 @@ const CONTINUE = "Continue";
 
 export const CHECK_ANSWERS_PATH = "/check-answers";
 
+/**
+ * The first page's h1: its legend, with the section caption read first because it sits inside the legend
+ * (plan `docs/plans/20261217-journey-section-captions.md`, decision 3). The Welsh caption is the English
+ * placeholder until it is translated.
+ */
+export const FIRST_PAGE_HEADING = "Section 1 of 6: About the application Are you changing the name of an adult or a minor?";
+export const FIRST_PAGE_HEADING_CY = "Section 1 of 6: About the application A ydych yn newid enw oedolyn neu blentyn dan oed?";
+
+/**
+ * The section caption a one-question page may put in front of its label, which then makes it part of the field's
+ * accessible name. Matched as a prefix so a label is still found exactly; a regex is not whitespace-normalised as
+ * an exact string is, hence the `\s`.
+ */
+const SECTION_CAPTION_PREFIX = String.raw`(?:Section \d of 6: [\s\S]+?\s+)?`;
+
 /** A `KBDP{year}-{serial}` reference, allocated by the API and never built in this repo. */
 export const REFERENCE_PATTERN = /^KBDP\d{4}-\d+$/;
 
@@ -169,7 +184,11 @@ const TAIL_STEPS: readonly JourneyStep[] = [
   { path: "/ajuploadsupporting", expectVisible: "proof-of-citizenship.pdf" },
   { path: "/ajconsent", fill: (page) => page.getByRole("checkbox", { name: DECLARATION }).check() },
   { path: "/submittersemailaddress", fill: (page) => fill(page, "Email address", CORRESPONDENCE_EMAIL) },
-  { path: "/contacttelephonenumber", fill: (page) => fill(page, "Contact number", "07700 900123") }
+  {
+    path: "/contacttelephonenumber",
+    expectCaption: "Section 6 of 6: Contact details",
+    fill: (page) => fill(page, "Contact number", "07700 900123")
+  }
 ];
 
 /**
@@ -183,7 +202,7 @@ export async function walkToCheckAnswers(page: Page, branch: AdultBranch = "own-
   await signIn(page);
 
   const steps: readonly JourneyStep[] = [
-    { path: "/journeytype", fill: (page) => checkRadio(page, "Adult") },
+    { path: "/journeytype", expectCaption: "Section 1 of 6: About the application", fill: (page) => checkRadio(page, "Adult") },
     ...BRANCHES[branch],
     // `/ajnewname` goes back to whichever page the branch ended on, not to its `/ajyourself` fallback.
     { ...ADULT_DETAILS_STEPS[0], expectBackLink: BRANCHES[branch].at(-1)?.path },
@@ -327,6 +346,7 @@ function minorStepsToMaritalStatus(hasSecondParent: boolean): readonly JourneySt
 async function walk(page: Page, steps: readonly JourneyStep[]): Promise<void> {
   for (const step of steps) {
     await expect(page).toHaveURL(step.path);
+    if (step.expectCaption) await expectSectionCaption(page, step.expectCaption);
     if (step.expectVisible) await expect(page.getByText(step.expectVisible)).toBeVisible();
     if (step.expectAbsent) await expect(page.getByText(step.expectAbsent)).toHaveCount(0);
     if (step.expectBackLink) await expect(page.getByRole("link", { name: "Back", exact: true })).toHaveAttribute("href", step.expectBackLink);
@@ -335,6 +355,12 @@ async function walk(page: Page, steps: readonly JourneyStep[]): Promise<void> {
     await step.fill?.(page);
     await page.getByRole("button", { name: step.button ?? CONTINUE, exact: true }).click();
   }
+}
+
+/** Shown once, and read as the start of the page's h1, which is a label or legend on every page that sets this. */
+async function expectSectionCaption(page: Page, caption: string): Promise<void> {
+  await expect(page.getByText(caption, { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(new RegExp(`^\\s*${escapeRegExp(caption)}\\s`));
 }
 
 async function fillParentDetails(page: Page, hasSecondParent: boolean): Promise<void> {
@@ -375,7 +401,11 @@ function checkRadio(page: Page, name: string): Promise<void> {
 }
 
 function fill(page: Page, label: string, value: string): Promise<void> {
-  return page.getByLabel(label, { exact: true }).fill(value);
+  return page.getByLabel(new RegExp(`^\\s*${SECTION_CAPTION_PREFIX}${escapeRegExp(label)}\\s*$`)).fill(value);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 export type AdultBranch = "own-name" | "legal-rep" | "on-behalf";
@@ -393,6 +423,8 @@ interface JourneyStep {
   fill?: (page: Page) => Promise<void>;
   /** The button that leaves the page. Continue unless the page offers something else first. */
   button?: string;
+  /** The section caption this page must show once, at the start of its h1. */
+  expectCaption?: string;
   /** Text this rendering of the page must show before anything is done to it. */
   expectVisible?: string;
   /** Text this rendering of the page must not show: a file that was removed. */

@@ -10,6 +10,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const additionalparentdetails: PageDefinition = {
   id: "additionalparentdetails",
   path: "/additionalparentdetails",
+  section: 1,
   backLink: "/parentsdetails",
   fields: [
     { name: "additionalparentdetails_text_1", type: "text", required: true },

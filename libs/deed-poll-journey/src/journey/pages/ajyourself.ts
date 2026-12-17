@@ -18,6 +18,7 @@ const ON_BEHALF = "No, I am completing this form on behalf of someone else, who 
 export const ajyourself: PageDefinition = {
   id: "ajyourself",
   path: "/ajyourself",
+  section: 1,
   backLink: "/journeytype",
   fields: [
     {

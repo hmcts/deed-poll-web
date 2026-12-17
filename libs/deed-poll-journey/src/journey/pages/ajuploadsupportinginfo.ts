@@ -10,6 +10,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const ajuploadsupportinginfo: PageDefinition = {
   id: "ajuploadsupportinginfo",
   path: "/ajuploadsupportinginfo",
+  section: 5,
   backLink: "/citizenshipsection",
   fields: [],
   next: () => "/ajuploadsupporting"

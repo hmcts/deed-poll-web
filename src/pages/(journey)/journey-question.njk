@@ -9,6 +9,10 @@
   The heading is the field's legend or label, not a separate `<h1>`, on a page with a single question —
   duplicating it would announce the question twice to a screen reader. A page with more than one
   question overrides `page_heading` to make the page title the h1 instead.
+
+  The section caption ("Section 2 of 6: Names") is rendered here and in `journey-fields.njk`, never in a page's own
+  template: inside the label or legend when a field is the h1, so it is read with the question, and otherwise
+  immediately before `page_heading`, whose first element is the page title's h1.
 #}
 {% extends "layouts/default.njk" %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
@@ -22,6 +26,9 @@
 {% endblock %}
 
 {% block page_content %}
+  {% if sectionCaption and not (fields | selectattr("legendIsPageHeading") | length) %}
+    <span class="govuk-caption-l">{{ sectionCaption }}</span>
+  {% endif %}
   {% block page_heading %}{% endblock %}
 
   <form method="post" novalidate {% if hasUpload %}enctype="multipart/form-data"{% endif %}>
@@ -29,7 +36,7 @@
     {% if draftRevision is defined %}<input type="hidden" name="_revision" value="{{ draftRevision }}">{% endif %}
     {% if draftId is defined %}<input type="hidden" name="_draft" value="{{ draftId }}">{% endif %}
 
-    {{ journey.journeyFields(fields) }}
+    {{ journey.journeyFields(fields, sectionCaption) }}
 
     {% block after_fields %}{% endblock %}
 

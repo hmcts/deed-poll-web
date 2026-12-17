@@ -11,6 +11,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const minorsmaritalstatus: PageDefinition = {
   id: "minorsmaritalstatus",
   path: "/minorsmaritalstatus",
+  section: 3,
   backLink: "/minorsoldname",
   fields: [
     {

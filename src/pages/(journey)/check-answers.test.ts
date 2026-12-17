@@ -56,6 +56,14 @@ describe("check-answers page", () => {
     ]);
   });
 
+  it("should carry no section caption, because the summary is the end of every section rather than part of one", async () => {
+    const { req, res, render } = context(completeJourney());
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).sectionCaption).toBeUndefined();
+  });
+
   it("should label every row it shows, rather than falling back to a field name", async () => {
     const { req, res, render } = context(completeJourney());
 
@@ -673,6 +681,7 @@ interface SummaryRow {
 
 interface ViewModel {
   title: string;
+  sectionCaption?: string;
   errors: { text: string; href: string }[];
   groups: { heading: string | null; rows: SummaryRow[] }[];
   complete: boolean;

@@ -354,3 +354,18 @@ page's required-field and 100-character errors follow the labels listed here.
 | `/onbehalfofminordeclaration` | Make a declaration on behalf of the minor; the four statements; the declaration sentence; its error | awaiting translation |
 | `/supporting-documents-if-applying-to-change-the-name-of-a-minor` | Supporting documents for a minor; Upload the minor's supporting documents on the next page.; Supporting documents; the documents list, including the citizenship-evidence item (MIN-5); Marital or relationship status of parent and its list; the translations and privacy lines | awaiting translation |
 | `/check-answers` | the 19 minor row labels (`parentsdetails_*` to `minorsconsentletter_multiupload_1`); the six minor section headings; the minor overrides "Minor's nationality", "Minor's certificate of naturalisation or registration", "Minor's country of birth", "Parent's status when the minor was born" and the no-citizenship-section blocker naming the minor | awaiting translation |
+
+### Welsh strings awaiting translation (section captions)
+
+Plan `20261217-journey-section-captions.md` decision 5: the caption above every journey question page ships with the
+English in `cy`, marked `// TODO(welsh)` in `src/journey/section-caption.ts`.
+
+| Page | `en` | `cy` |
+|---|---|---|
+| Every journey question page | Section N of 6: {name} | awaiting translation |
+| Section 1 pages | About the application | awaiting translation |
+| Section 2 pages | Names | awaiting translation |
+| Section 3 pages | Applicant's details | awaiting translation |
+| Section 4 pages | Nationality | awaiting translation |
+| Section 5 pages | Supporting documents and declaration | awaiting translation |
+| Section 6 pages | Contact details | awaiting translation |

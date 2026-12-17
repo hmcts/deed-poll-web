@@ -22,7 +22,16 @@
 {% from "govuk/components/radios/macro.njk" import govukRadios %}
 {% from "govuk/components/select/macro.njk" import govukSelect %}
 
-{% macro journeyFields(fields) %}
+{#
+  A heading label or legend, with the section caption in front when the field is the page's h1. Built as markup
+  because the caption sits inside the heading element the GOV.UK macro writes; both strings are escaped here.
+#}
+{% macro headingHtml(text, field, sectionCaption) -%}
+  {%- if sectionCaption and field.legendIsPageHeading %}<span class="govuk-caption-l">{{ sectionCaption }}</span> {% endif -%}
+  {{ text }}
+{%- endmacro %}
+
+{% macro journeyFields(fields, sectionCaption) %}
   {% for field in fields %}
     {% if field.type == "radios" %}
       {# idPrefix, not the submitted name: govukRadios gives the first item the bare id prefix,
@@ -32,7 +41,7 @@
         name: field.inputName,
         fieldset: {
           legend: {
-            text: field.legend,
+            html: headingHtml(field.legend, field, sectionCaption) if field.legend,
             isPageHeading: field.legendIsPageHeading,
             classes: "govuk-fieldset__legend--l"
           }
@@ -48,7 +57,7 @@
         name: field.inputName,
         fieldset: {
           legend: {
-            text: field.legend,
+            html: headingHtml(field.legend, field, sectionCaption) if field.legend,
             isPageHeading: field.legendIsPageHeading,
             classes: "govuk-fieldset__legend--l"
           }
@@ -68,7 +77,7 @@
       {{ govukSelect({
         id: field.name,
         name: field.inputName,
-        label: { text: field.label, isPageHeading: field.legendIsPageHeading, classes: "govuk-label--l" },
+        label: { html: headingHtml(field.label, field, sectionCaption) if field.label, isPageHeading: field.legendIsPageHeading, classes: "govuk-label--l" },
         hint: { text: field.hint } if field.hint,
         items: field.items,
         errorMessage: field.errorMessage,
@@ -83,7 +92,7 @@
         id: field.name,
         fieldset: {
           legend: {
-            text: field.legend,
+            html: headingHtml(field.legend, field, sectionCaption) if field.legend,
             isPageHeading: field.legendIsPageHeading,
             classes: "govuk-fieldset__legend--l"
           }
@@ -99,7 +108,7 @@
       {{ govukFileUpload({
         id: field.name,
         name: field.inputName,
-        label: { text: field.label, isPageHeading: field.legendIsPageHeading, classes: "govuk-label--l" },
+        label: { html: headingHtml(field.label, field, sectionCaption) if field.label, isPageHeading: field.legendIsPageHeading, classes: "govuk-label--l" },
         hint: { text: field.hint } if field.hint,
         errorMessage: field.errorMessage,
         attributes: { accept: field.accept }
@@ -114,7 +123,7 @@
       <div class="govuk-form-group{{ " govuk-form-group--error" if field.errorMessage }}">
         {% call govukFieldset({
           legend: {
-            text: field.legend,
+            html: headingHtml(field.legend, field, sectionCaption) if field.legend,
             isPageHeading: field.legendIsPageHeading,
             classes: "govuk-fieldset__legend--l"
           },
@@ -155,7 +164,7 @@
         autocomplete: field.autocomplete,
         spellcheck: false if field.type == "email" or field.type == "tel",
         label: {
-          text: field.label,
+          html: headingHtml(field.label, field, sectionCaption) if field.label,
           isPageHeading: field.legendIsPageHeading,
           classes: "govuk-label--l" if field.legendIsPageHeading else ""
         },

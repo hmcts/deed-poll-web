@@ -15,7 +15,16 @@ import { expect, type Page, test } from "@playwright/test";
 import { expectNoAccessibilityViolations } from "./accessibility.js";
 import { refuseNextUpload, useMockScenario } from "./mock-api.js";
 import { signIn } from "./sign-in.js";
-import { attach, CHECK_ANSWERS_PATH, expectReadyToSubmit, payAndReturn, REFERENCE_PATTERN, walkToCheckAnswers } from "./walk-journey.js";
+import {
+  attach,
+  CHECK_ANSWERS_PATH,
+  expectReadyToSubmit,
+  FIRST_PAGE_HEADING,
+  FIRST_PAGE_HEADING_CY,
+  payAndReturn,
+  REFERENCE_PATTERN,
+  walkToCheckAnswers
+} from "./walk-journey.js";
 
 test.describe.configure({ mode: "serial" });
 
@@ -64,7 +73,7 @@ test.describe("Adult own-name deed poll journey", () => {
     // shared machine.
     await page.getByRole("button", { name: "Make another application", exact: true }).click();
     await expect(page).toHaveURL("/journeytype");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Are you changing the name of an adult or a minor?");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(FIRST_PAGE_HEADING);
   });
 
   test("should hold a citizen on the checking page while the payment is still pending", async ({ page }) => {
@@ -168,10 +177,10 @@ async function expectWelshIsOffered(page: Page): Promise<void> {
   const languageToggle = page.locator(".language");
 
   await languageToggle.click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A ydych yn newid enw oedolyn neu blentyn dan oed?");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(FIRST_PAGE_HEADING_CY);
 
   await languageToggle.click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Are you changing the name of an adult or a minor?");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(FIRST_PAGE_HEADING);
 }
 
 /**

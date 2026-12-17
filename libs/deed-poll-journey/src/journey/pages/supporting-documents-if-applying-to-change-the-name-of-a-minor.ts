@@ -10,6 +10,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const supportingDocumentsForMinor: PageDefinition = {
   id: "supporting-documents-if-applying-to-change-the-name-of-a-minor",
   path: "/supporting-documents-if-applying-to-change-the-name-of-a-minor",
+  section: 5,
   backLink: "/onbehalfofminordeclaration",
   fields: [],
   next: () => "/ajuploadsupporting"
