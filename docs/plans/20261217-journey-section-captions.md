@@ -105,8 +105,8 @@ git diff --check
   and 6.
 
 ### Task 2: The caption in web
-- [ ] Decision 2's section-name copy (`en`, and `cy` per decision 5) and decision 3's caption in the shared templates.
-- [ ] Tests: a single-question page (label as h1), a fieldset page (legend as h1), a page whose title is the h1, an
+- [x] Decision 2's section-name copy (`en`, and `cy` per decision 5) and decision 3's caption in the shared templates.
+- [x] Tests: a single-question page (label as h1), a fieldset page (legend as h1), a page whose title is the h1, an
   upload page and a minor-copy page each show the right caption once, above the heading; `check-answers` and a
   payment page show none; the Welsh page renders the placeholder and boots (the mirror check passes).
 

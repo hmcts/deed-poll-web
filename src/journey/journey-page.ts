@@ -44,6 +44,7 @@ import { respondToDraftFailure } from "./draft-failure.js";
 import { type DraftOutcome, isPostedForAnotherDraft, openDraft, saveDraftPage, showDraftRevision } from "./draft-session.js";
 import { assertMirroredCopy, assertOverridesBase, type CopyOverride, type LocalisedCopy, localeCopy, withOverride } from "./page-copy.js";
 import { isSaveAndSignOut, showSavedUntil } from "./saved-until.js";
+import { sectionCaption } from "./section-caption.js";
 
 /**
  * Handlers for one journey page. `id` is both the registry id and the template name.
@@ -233,6 +234,8 @@ function render(res: Response, view: string, model: PageViewModel, extra: Record
     title: model.page.title,
     backLink: model.backLink,
     errors: model.errors,
+    // Shown above the h1 by the shared templates, so no page template writes it (and none can forget it).
+    sectionCaption: sectionCaption(model.section, res),
     // Derived from the fields, so the form's `enctype` cannot disagree with what it contains — a
     // multipart form missing the attribute posts an empty body with no error at all.
     hasUpload: model.page.hasUpload === true,

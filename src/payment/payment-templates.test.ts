@@ -59,6 +59,12 @@ describe("payment templates", () => {
     expect(html).toContain('href="/payment-return/app-1"');
   });
 
+  it("should render no section caption on a payment page, which is outside the journey's sections", () => {
+    const html = render("payment-failed", { body: "Body", tryAgain: "Try again", tryAgainAction: "/pay" });
+
+    expect(html).not.toContain("govuk-caption-l");
+  });
+
   it("should render the unavailable page with no form", () => {
     const html = render("payment-unavailable", { body: "Body" });
 

@@ -100,6 +100,14 @@ describe("ajnationality page", () => {
 });
 
 describe("ajnationality page on a minor's journey", () => {
+  it("should caption the minor's page with the nationality section, as the adult's is", async () => {
+    const { req, res, render } = minorContext();
+
+    await GET(req, res, vi.fn());
+
+    expect(model(render).sectionCaption).toBe("Section 4 of 6: Nationality");
+  });
+
   it("should ask the minor's nationality and name no applicant when the journey is a minor's", async () => {
     const { req, res, render } = minorContext();
 
@@ -173,6 +181,7 @@ function renderedText(render: ReturnType<typeof vi.fn>): string {
 
 interface ViewModel {
   title: string;
+  sectionCaption?: string;
   backLink: string | null;
   errors: { text: string; href: string }[];
   fields: {
