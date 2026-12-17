@@ -111,7 +111,7 @@ git diff --check
   payment page show none; the Welsh page renders the placeholder and boots (the mirror check passes).
 
 ### Task 3: e2e and docs
-- [ ] Extend an existing journey e2e spec in `e2e-tests/` to see the caption on the first page ("Section 1 of 6: About
+- [x] Extend an existing journey e2e spec in `e2e-tests/` to see the caption on the first page ("Section 1 of 6: About
   the application") and on the contact telephone page ("Section 6 of 6: Contact details"). Run `yarn test:e2e
   --workers=1` by hand and record the result here. Check ports 3000 and 3200 first: if 3200 is held by another
   worktree's mock, run this worktree's mock on 3201 (`DEED_POLL_API_MOCK_PORT=3201 yarn mock:api`), start the app with
@@ -119,7 +119,11 @@ git diff --check
   `AZURE_CONFIG_DIR` set to an empty directory (`docs/PIPELINES.md`), run the suite with
   `DEED_POLL_API_MOCK_URL=http://127.0.0.1:3201`, and stop every server you started afterwards. Never stop a server you
   did not start.
-- [ ] Decision 5's Welsh list, and a short note in the journey's docs (wherever the journey's page list is described)
+  Result (2026-12-17): `yarn test:e2e --workers=1` 34 passed, against this worktree's mock on 3200 (both ports free).
+  The caption sits inside the label or legend on a one-question page, so it is now part of that h1's text and of the
+  field's accessible name. The walk's exact label match and the exact h1 checks on `/journeytype` failed until
+  `walk-journey.ts` allowed for it (`SECTION_CAPTION_PREFIX`, `FIRST_PAGE_HEADING`); no assertion was dropped.
+- [x] Decision 5's Welsh list, and a short note in the journey's docs (wherever the journey's page list is described)
   that a new page must be given a section, and why the count is of sections, not questions.
 
 ## Success criteria

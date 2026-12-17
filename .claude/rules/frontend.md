@@ -103,6 +103,13 @@ They are data plus copy:
 
 1. **Page definition** in `libs/deed-poll-journey/src/journey/pages/<id>.ts` — field names, types,
    `required`, options, and a `next(answers)` returning a URL path. **No citizen-facing copy.**
+   It also needs a `section` (1 to `SECTION_COUNT`), which puts "Section N of 6: {name}" above its heading;
+   `page-registry.test.ts` fails a registered page without one, and fails any route on which the section
+   goes down. The count is of sections, not questions, because the journey branches (a representative, a
+   second parent, naturalisation, a 16 or 17 year old's consent letter) so the number of questions changes
+   with the answers, while every route passes through the same six sections in the same order. The section
+   names are copy, in `src/journey/section-caption.ts`, not in the page file
+   (plan `docs/plans/20261217-journey-section-captions.md`).
 2. **Register it** in `libs/deed-poll-journey/src/journey/page-registry.ts`.
 3. **Thin route file** `src/pages/(journey)/<id>.ts`, which is only its `en`/`cy` copy plus
    `export const { GET, POST } = createJourneyPage("<id>", { en, cy })`. No validation, no branching.
