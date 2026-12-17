@@ -10,6 +10,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const minorsnewname: PageDefinition = {
   id: "minorsnewname",
   path: "/minorsnewname",
+  section: 2,
   // The route walk gives `/additionalparentdetails` when there is a second parent; this is only the
   // fallback for a deep link.
   backLink: "/parentsdetails",

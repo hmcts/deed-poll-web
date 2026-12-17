@@ -16,6 +16,7 @@ export const ONBEHALFOFMINOR_DECLARATION = "By ticking this box I/we hereby decl
 export const onbehalfofminordeclaration: PageDefinition = {
   id: "onbehalfofminordeclaration",
   path: "/onbehalfofminordeclaration",
+  section: 5,
   backLink: "/citizenshipsection",
   fields: [
     {

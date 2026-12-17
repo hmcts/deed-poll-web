@@ -13,6 +13,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const parentsdetails: PageDefinition = {
   id: "parentsdetails",
   path: "/parentsdetails",
+  section: 1,
   backLink: "/journeytype",
   fields: [
     { name: "parentsdetails_text_5", type: "text", required: true, autocomplete: "given-name" },

@@ -10,6 +10,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const consentlettertolodgeonbehalfofanadult: PageDefinition = {
   id: "consentlettertolodgeonbehalfofanadult",
   path: "/consentlettertolodgeonbehalfofanadult",
+  section: 1,
   backLink: "/ajyourself",
   fields: [{ name: "consentlettertolodgeonbehalfofanadult_multiupload_1", type: "multiupload", required: true }],
   next: () => "/legalrepresentative"

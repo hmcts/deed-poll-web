@@ -20,6 +20,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const contacttelephonenumber: PageDefinition = {
   id: "contacttelephonenumber",
   path: "/contacttelephonenumber",
+  section: 6,
   backLink: "/submittersemailaddress",
   fields: [
     {

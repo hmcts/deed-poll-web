@@ -8,7 +8,7 @@ import type { Session } from "express-session";
 import { type Answers, applyAnswers, getJourney, type JourneyState, markVisited, readPostedAnswers, takeReturnTo } from "./answer-store.js";
 import { refreshCitizenshipRecord } from "./citizenship-derivation.js";
 import { JOURNEY_START_PATH } from "./journey-paths.js";
-import { fieldNames, listCheckboxes, narrowComposites, type PageDefinition } from "./page-definition.js";
+import { fieldNames, type JourneySection, listCheckboxes, narrowComposites, type PageDefinition } from "./page-definition.js";
 import { pageForPath } from "./page-registry.js";
 import { type ErrorEntry, type ErrorMessage, validatePage } from "./page-validation.js";
 import { heldUploadCounts } from "./uploads.js";
@@ -25,6 +25,7 @@ export function getPageData(page: PageDefinition, session: Session): PageViewMod
 
   return {
     page,
+    section: page.section ?? null,
     values: answersForPage(page, state),
     backLink: getPreviousPage(page, session),
     errors: [],
@@ -62,6 +63,7 @@ export function submitPage(page: PageDefinition, session: Session, body: Record<
     return {
       valid: false,
       page,
+      section: page.section ?? null,
       values: posted,
       backLink: getPreviousPage(page, session),
       errors: result.errors,
@@ -148,6 +150,8 @@ function answersForPage(page: PageDefinition, state: JourneyState): Answers {
 
 export interface PageViewModel {
   page: PageDefinition;
+  /** The section the page belongs to, for its caption, or null on a page outside every section. */
+  section: JourneySection | null;
   /** Current answers for this page's fields, keyed by spec field name. */
   values: Answers;
   backLink: string | null;

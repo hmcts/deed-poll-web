@@ -9,6 +9,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const minorsoldname: PageDefinition = {
   id: "minorsoldname",
   path: "/minorsoldname",
+  section: 2,
   backLink: "/minorsnewname",
   fields: [
     { name: "minorsoldname_text_1", type: "text", required: true },

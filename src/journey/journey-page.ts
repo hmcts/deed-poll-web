@@ -89,6 +89,7 @@ export function createJourneyPage<C extends PageCopy>(id: string, copy: JourneyP
       const base = localiseFor(id, copy, res);
       const posted = {
         page: base.page,
+        section: base.page.section ?? null,
         values: readPostedAnswers(req.body, fieldNames(base.page)),
         backLink: base.page.backLink,
         errors: [],

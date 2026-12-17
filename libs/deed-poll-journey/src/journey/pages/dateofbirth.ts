@@ -14,6 +14,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const dateofbirth: PageDefinition = {
   id: "dateofbirth",
   path: "/dateofbirth",
+  section: 4,
   backLink: "/placeofbirth",
   fields: [{ name: "dateofbirth_date_1", type: "date", required: true, mustBePast: true }],
   next: afterBirthDetails

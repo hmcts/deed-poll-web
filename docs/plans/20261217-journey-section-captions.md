@@ -99,9 +99,9 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: Sections in the journey library
-- [ ] Decision 2's `section` property on every registered page (decision 1's table), the total as one constant, and
+- [x] Decision 2's `section` property on every registered page (decision 1's table), the total as one constant, and
   `section` on the page view model so templates can read it.
-- [ ] Tests: decision 4's route walk, and that every registered page except `check-answers` has a section between 1
+- [x] Tests: decision 4's route walk, and that every registered page except `check-answers` has a section between 1
   and 6.
 
 ### Task 2: The caption in web

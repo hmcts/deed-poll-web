@@ -15,6 +15,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const submittersemailaddress: PageDefinition = {
   id: "submittersemailaddress",
   path: "/submittersemailaddress",
+  section: 6,
   backLink: "/ajconsent",
   fields: [
     {

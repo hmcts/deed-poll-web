@@ -11,6 +11,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const applicantsaddress: PageDefinition = {
   id: "applicantsaddress",
   path: "/applicantsaddress",
+  section: 3,
   backLink: "/ajoldname",
   fields: [{ name: "applicantsaddress_address_1", type: "address", required: true }],
   next: () => "/ajcurrentstatus"

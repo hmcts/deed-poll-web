@@ -56,6 +56,18 @@ describe("getPageData", () => {
 
     expect(getJourney(session).visited).toEqual(["/journeytype", "/ajnewname"]);
   });
+
+  it("should carry the page's section, so its caption can say where the citizen is", () => {
+    const model = getPageData(pageForId("ajnewname"), fakeSession());
+
+    expect(model.section).toBe(2);
+  });
+
+  it("should carry no section for check your answers, which is not part of one", () => {
+    const model = getPageData(pageForId("check-answers"), fakeSession());
+
+    expect(model.section).toBeNull();
+  });
 });
 
 describe("submitPage", () => {
@@ -85,6 +97,12 @@ describe("submitPage", () => {
 
     expect(adult).toEqual({ valid: true, next: "/ajyourself" });
     expect(minor).toEqual({ valid: true, next: "/parentsdetails" });
+  });
+
+  it("should carry the page's section on a rejected submission, so the re-rendered page keeps its caption", () => {
+    const result = submitPage(pageForId("ajnewname"), fakeSession(), {});
+
+    expect(result.valid ? null : result.section).toBe(2);
   });
 
   it("should return per-field errors and store nothing when the submission is invalid", () => {

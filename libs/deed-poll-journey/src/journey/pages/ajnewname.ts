@@ -13,6 +13,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const ajnewname: PageDefinition = {
   id: "ajnewname",
   path: "/ajnewname",
+  section: 2,
   // The own-name branch arrives from /ajyourself and the other two from /legalrepresentative; the
   // visited trail resolves which, and this is only the fallback for a deep link.
   backLink: "/ajyourself",

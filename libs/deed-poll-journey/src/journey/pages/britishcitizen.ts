@@ -11,6 +11,7 @@ import type { PageDefinition } from "../page-definition.js";
 export const britishcitizen: PageDefinition = {
   id: "britishcitizen",
   path: "/britishcitizen",
+  section: 4,
   backLink: "/dateofbirth",
   fields: [
     {

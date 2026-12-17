@@ -25,6 +25,7 @@ export const NATIONALITY_NONE_OF_THESE = "None of these";
 export const ajnationality: PageDefinition = {
   id: "ajnationality",
   path: "/ajnationality",
+  section: 4,
   // The fallback only. The adult route arrives from `/ajcurrentstatus`; the minor route from
   // `/minorsdateofbirthandstatus`, or from `/minorsconsentletter` when the minor is 16 or 17. The route walk
   // (`routePredecessor`) resolves which, so the Back link follows the citizen's own route.
