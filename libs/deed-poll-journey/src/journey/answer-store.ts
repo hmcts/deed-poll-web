@@ -241,13 +241,28 @@ function postedAnswer(raw: unknown): AnswerValue | undefined {
   return value === "" ? undefined : value;
 }
 
+/**
+ * `trim()`, and also every leading or trailing character up to U+0020, which is what Java's `String.trim` removes.
+ *
+ * JavaScript keeps the other C0 controls, so an answer of only U+001C passed as text here and deed-poll-api, trimming it to
+ * nothing, refused the draft at payment start as missing an answer the citizen had been told they gave.
+ */
+function trimLikeTheApi(value: string): string {
+  const trimmed = value.trim();
+  let start = 0;
+  let end = trimmed.length;
+  while (start < end && trimmed.charCodeAt(start) <= 0x20) start++;
+  while (end > start && trimmed.charCodeAt(end - 1) <= 0x20) end--;
+  return trimmed.slice(start, end);
+}
+
 function postedScalar(value: unknown): string {
   switch (typeof value) {
     case "string":
     case "number":
     case "boolean":
     case "bigint":
-      return String(value).trim();
+      return trimLikeTheApi(String(value));
     default:
       return "";
   }

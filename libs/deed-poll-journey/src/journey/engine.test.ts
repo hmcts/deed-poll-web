@@ -36,6 +36,23 @@ const newNamePage = withDerivedFields({
   ]
 } satisfies PageDefinition);
 
+const reasonsPage = withDerivedFields({
+  id: "reasons",
+  path: "/reasons",
+  backLink: null,
+  next: () => "/next",
+  fields: [
+    { name: "reasons_checkboxes_1", type: "checkboxes", required: true, options: [{ value: "Other" }, { value: "None", exclusive: true }] },
+    {
+      name: "reasons_textarea_1",
+      type: "textarea",
+      required: false,
+      requiredWhen: { field: "reasons_checkboxes_1", hasValue: ["Other"] },
+      clearedWhen: { field: "reasons_checkboxes_1", hasValue: ["None"] }
+    }
+  ]
+} satisfies PageDefinition);
+
 describe("getPageData", () => {
   it("should return the answers already stored for this page's fields only", () => {
     const session = fakeSession();
@@ -77,6 +94,34 @@ describe("submitPage", () => {
 
     expect(result).toEqual({ valid: true, next: "/submittersemailaddress" });
     expect(getJourney(session).answers.ajconsent_checkboxes_1).toEqual([AJCONSENT_DECLARATION]);
+  });
+
+  it("should drop a cleared field rather than validate or store it when its trigger holds the clearing value", () => {
+    const session = fakeSession();
+    getJourney(session).answers.reasons_textarea_1 = "Typed before choosing None";
+
+    const result = submitPage(reasonsPage, session, { answers: { reasons_checkboxes_1: "None", reasons_textarea_1: "x".repeat(1001) } });
+
+    expect(result).toEqual({ valid: true, next: "/next" });
+    expect(getJourney(session).answers).toEqual({ reasons_checkboxes_1: ["None"] });
+  });
+
+  it("should keep the posted text for re-display when the page is refused with a cleared field", () => {
+    const session = fakeSession();
+
+    const result = submitPage(reasonsPage, session, { answers: { reasons_checkboxes_1: ["Other", "None"], reasons_textarea_1: "My explanation" } });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.values.reasons_textarea_1).toBe("My explanation");
+    expect(getJourney(session).answers).toEqual({});
+  });
+
+  it("should store the text trimmed when its trigger requires it", () => {
+    const session = fakeSession();
+
+    submitPage(reasonsPage, session, { answers: { reasons_checkboxes_1: "Other", reasons_textarea_1: "  Please consider this  " } });
+
+    expect(getJourney(session).answers).toEqual({ reasons_checkboxes_1: ["Other"], reasons_textarea_1: "Please consider this" });
   });
 
   it("should resolve the branch the answers select", () => {

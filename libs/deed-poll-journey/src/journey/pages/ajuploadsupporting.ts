@@ -20,5 +20,5 @@ export const ajuploadsupporting: PageDefinition = {
   // (`routePredecessor` in `../engine.ts`) resolves which; this is the fallback for a deep link.
   backLink: "/ajuploadsupportinginfo",
   fields: [{ name: "ajuploadsupporting_multiupload_1", type: "multiupload", required: true }],
-  next: () => "/ajconsent"
+  next: () => "/courtconsideration"
 };

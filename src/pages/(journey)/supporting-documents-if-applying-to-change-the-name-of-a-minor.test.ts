@@ -33,14 +33,24 @@ describe("supporting-documents-if-applying-to-change-the-name-of-a-minor page", 
     expect(evidence).toContain("Driving licences will not be accepted.");
   });
 
-  it("should keep the court order and Gazette request as guidance lines, as captured", async () => {
+  it("should keep the court order as a guidance line, as captured", async () => {
     const { req, res, render } = context();
 
     await GET(req, res, vi.fn());
 
-    const documents = model(render).documents.join("\n");
-    expect(documents).toContain("court order from your local family court");
-    expect(documents).toContain("The Gazette");
+    expect(model(render).documents.join("\n")).toContain("court order from your local family court");
+  });
+
+  it("should point a Gazette concern at the later question rather than ask for a written request when the minor is at risk", async () => {
+    const { req, res, render } = context();
+
+    await GET(req, res, vi.fn());
+
+    const documents = model(render).documents;
+    expect(documents).toContain(
+      "if you think publishing the minor's name change in The Gazette will put the minor in danger, you can tell us about it later in this application"
+    );
+    expect(documents.join("\n")).not.toContain("not to be published");
   });
 
   it("should name the minor and never the applicant (D6)", async () => {

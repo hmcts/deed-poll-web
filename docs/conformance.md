@@ -145,6 +145,16 @@ Four are written up under "Minor journey (2026-12-14)" below: the minor's age is
 only; a married minor exits to `/apply-as-an-adult`; the nationality pages are shared with minor copy rather
 than forked; and `/minorsconsentletter` takes the api's five file types.
 
+### `/courtconsideration` and `/courtconsiderationdocuments` are not in the capture
+
+Added by the business on 2026-12-17 (plan `docs/plans/completed/20261218-citizen-court-consideration.md`): both routes ask "Is
+there anything you want the court to consider?" after `/ajuploadsupporting` and before `/ajconsent`, and, when a reason
+is ticked, offer an optional evidence upload. Neither page is in the spec's §3 inventory, so neither earns a parity row;
+their rules are measured by the page tests and `libs/deed-poll-journey/src/journey/page-validation.test.ts`. The
+supporting-documents guidance on `/ajuploadsupportinginfo` and the minor's supporting-documents page no longer asks for
+a written request not to publish; it says the applicant can tell the court later in the application. Details and the
+rows to expect are under "Court consideration (2026-12-18)" below.
+
 ### `C-25` cannot pass: check-answers has nothing to summarise for a new session
 
 `C-25` asserts that `/check-answers` renders at least one summary row, from a **fresh session** that
@@ -419,3 +429,32 @@ as on the adult path.
 
 The captured page also accepts `text/rtf`. This build accepts the same five types as the other upload pages (PDF, JPG,
 PNG, TIFF, Word `.docx`; see "Uploaded evidence is stored by the api" above). No suite moves, and `I-3` still holds.
+
+## Court consideration (2026-12-18)
+
+Plan `docs/plans/completed/20261218-citizen-court-consideration.md` adds the two pages above to both routes and rewords one line
+of guidance on both supporting-documents info pages.
+
+**Measured on 2026-12-18**, serially (`node --test --test-force-exit --test-concurrency=1 …`), mock reset before each
+suite, against this branch's app and mock with `deed-poll-redis` and `deed-poll-idam` running:
+
+| Suite | Before (minor journey) | This branch |
+|---|---|---|
+| Parity | 130/136 | **130/136** |
+| Improvements | 21/29 | **21/29** |
+| Integrity | 31/31 | **31/31** |
+
+No row moved. The six red parity rows are the minor journey's (`C-25`, `E8`, `E11`, `F-32`, `F-34`,
+`O-/minorsdateofbirthandstatus`). The two new pages did not turn any edge or ordering row red, because no captured edge
+names `/ajconsent`'s predecessor and the ordering walks only the spec's pages. The expectations below were written
+before the run and are kept as the reasoning:
+
+- **Edges into `/ajconsent` and the `J-` orderings.** The captured service goes `/ajuploadsupporting` → `/ajconsent`;
+  this build goes through `/courtconsideration` first. An edge or ordering row that expects `/ajconsent` straight after
+  the supporting upload, or a walk whose filler does not answer the new question, would turn red. That would be this
+  divergence, not a regression.
+- **The guidance line.** A parity or composition row that compares the supporting-documents info pages' text would see
+  the reworded Gazette line. Today's parity rows compare reachability, headings and field types, so none moved.
+- **Integrity.** No row probes the new pages. Their server-side rules (nothing ticked, `None` with a reason, an unknown
+  code, a reason with no text, more than 1,000 characters counted as the api counts, `None` clearing the text) are
+  measured by the unit tests, not the harness.

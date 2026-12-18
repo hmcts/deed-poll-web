@@ -46,6 +46,7 @@ const OWN_HEADING = new Set([
   "onbehalfofminordeclaration",
   "consentlettertolodgeonbehalfofanadult",
   "minorsconsentletter",
+  "courtconsiderationdocuments",
   "citizenshipsection",
   "cannot-use-this-service"
 ]);
@@ -93,6 +94,17 @@ const EXTRAS: Record<string, Record<string, unknown>> = {
     wholeLetter: "Whole letter",
     quality: "Quality",
     naming: "Naming",
+    formatsHeading: "Document formats",
+    formats: "Formats",
+    filesHeading: "Files you have added",
+    files: [],
+    remaining: 7,
+    remainingText: "You can add 7 more files",
+    uploadButton: "Upload file",
+    removeButton: "Remove"
+  },
+  courtconsiderationdocuments: {
+    intro: "Intro",
     formatsHeading: "Document formats",
     formats: "Formats",
     filesHeading: "Files you have added",
@@ -160,6 +172,7 @@ describe("journey templates", () => {
     "parentstatusatbirth",
     "britishcitizen",
     "onbehalfofminordeclaration",
+    "courtconsideration",
     "ajconsent",
     "submittersemailaddress",
     "contacttelephonenumber",
@@ -171,6 +184,7 @@ describe("journey templates", () => {
     "ajuploadsupporting",
     "consentlettertolodgeonbehalfofanadult",
     "minorsconsentletter",
+    "courtconsiderationdocuments",
     "citizenshipsection",
     "cannot-use-this-service"
   ];
@@ -223,20 +237,59 @@ describe("journey templates", () => {
   });
 });
 
+describe("courtconsideration", () => {
+  const page = pageForId("courtconsideration");
+  const html = env.render("courtconsideration.njk", {
+    ...model("courtconsideration"),
+    fields: [
+      {
+        name: page.fields[0].name,
+        inputName: `answers[${page.fields[0].name}]`,
+        type: "checkboxes",
+        legend: "A legend",
+        legendIsPageHeading: true,
+        items: [{ value: "Other", text: "Other", checked: false }, { divider: "or" }, { value: "None", text: "None", checked: false, behaviour: "exclusive" }]
+      },
+      {
+        name: page.fields[1].name,
+        inputName: `answers[${page.fields[1].name}]`,
+        type: "textarea",
+        label: "Tell us more",
+        legendIsPageHeading: false,
+        maxLength: 1000
+      }
+    ]
+  });
+
+  it("should render Tell us more as a GOV.UK character count of 1,000", () => {
+    expect(html).toContain('data-module="govuk-character-count"');
+    expect(html).toContain('data-maxlength="1000"');
+    expect(html).toMatch(/<textarea[^>]*name="answers\[courtconsideration_textarea_1\]"/);
+  });
+
+  it("should render the divider and the exclusive behaviour on No, there is nothing else", () => {
+    expect(html).toContain('<div class="govuk-checkboxes__divider">or</div>');
+    expect(html).toMatch(/value="None"[^>]*data-behaviour="exclusive"/);
+  });
+});
+
 /**
  * The held-file list renders only with a file held, so the loop above (`files: []`) never compiles it. Both
  * upload pages share it through `upload-file-list.njk`.
  */
-describe.each(["ajuploadsupporting", "consentlettertolodgeonbehalfofanadult", "minorsconsentletter"])("%s with a file held", (id) => {
-  const html = env.render(`${id}.njk`, { ...model(id), files: [{ id: "file-1", name: "letter.pdf", sizeMb: "0.1" }] });
+describe.each(["ajuploadsupporting", "consentlettertolodgeonbehalfofanadult", "minorsconsentletter", "courtconsiderationdocuments"])(
+  "%s with a file held",
+  (id) => {
+    const html = env.render(`${id}.njk`, { ...model(id), files: [{ id: "file-1", name: "letter.pdf", sizeMb: "0.1" }] });
 
-  it("should list the file with a remove form of its own, each form carrying the CSRF field", () => {
-    expect(html).toContain("letter.pdf");
-    expect(html).toContain('name="remove" value="file-1"');
-    expect(count(html, /<form[^>]*method="post"/gi)).toBe(2);
-    expect(count(html, /name="_csrf"/gi)).toBe(2);
-  });
-});
+    it("should list the file with a remove form of its own, each form carrying the CSRF field", () => {
+      expect(html).toContain("letter.pdf");
+      expect(html).toContain('name="remove" value="file-1"');
+      expect(count(html, /<form[^>]*method="post"/gi)).toBe(2);
+      expect(count(html, /name="_csrf"/gi)).toBe(2);
+    });
+  }
+);
 
 /**
  * `check-answers` is not a question page, so it is outside the loop above. Its one rule worth compiling for: a
@@ -299,13 +352,15 @@ function model(id: string): Record<string, unknown> {
     hasUpload: page.hasUpload === true,
     continue: "Continue",
     csrfToken: "a-token",
-    fields: page.fields.map((field) => ({
+    fields: page.fields.map((field, index) => ({
       name: field.name,
       inputName: `answers[${field.name}]`,
       type: field.type,
       label: field.type === "address" || field.type === "date" ? undefined : "A label",
       legend: "A legend",
-      legendIsPageHeading: !OWN_HEADING.has(id),
+      // Only the first field's legend can be the h1: a page's later fields (`/courtconsideration`'s "Tell us more") are not.
+      legendIsPageHeading: index === 0 && !OWN_HEADING.has(id),
+      maxLength: field.maxLength,
       items: field.options?.map((option) => ({ value: option.value, text: option.value, checked: false })),
       parts: partsFor(field.type, field.name),
       accept: undefined

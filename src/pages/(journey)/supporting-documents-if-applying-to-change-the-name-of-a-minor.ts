@@ -6,8 +6,9 @@ import { createJourneyPage } from "../../journey/journey-page.js";
 // gains the citizenship evidence item, verbatim from `minor-journey-nationality-redesign.md` §4.3 (MIN-5):
 // the service records the minor's citizenship and otherwise asks for nothing to support it.
 //
-// The court order and the Gazette request stay guidance lines, as captured: the journey asks no question
-// about either (D8). The captured double space after "responsibility" is dropped.
+// The court order stays a guidance line, as captured: the journey asks no question about it (D8). The Gazette line
+// points at the court-consideration question instead of asking for a written request. The captured double space
+// after "responsibility" is dropped.
 const en = {
   title: "Supporting documents for a minor",
   intro: "Upload the minor's supporting documents on the next page.",
@@ -18,7 +19,9 @@ const en = {
     "evidence that the minor is a British citizen, a citizen of a British overseas territory, or a Commonwealth citizen. This could be the minor's birth certificate (which you are asked for above), the minor's in-date passport, or the minor's certificate of naturalisation or registration. Driving licences will not be accepted.",
     "adoption documents (if the child is adopted)",
     "if one person with parental responsibility has not provided consent, you must include a court order from your local family court",
-    "if you think publishing the minor's name change in The Gazette will put the minor in danger you should include a request for their details not to be published, explaining why this will put them in danger"
+    // The journey now asks what the court should consider (`docs/plans/completed/20261218-citizen-court-consideration.md`,
+    // decision 8), so this no longer asks for a written request.
+    "if you think publishing the minor's name change in The Gazette will put the minor in danger, you can tell us about it later in this application"
   ],
   statusHeading: "Marital or relationship status of parent",
   statusIntro: "You may also need other documentation depending on your marital or relationship status:",

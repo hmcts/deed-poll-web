@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  dropClearedFields,
   FIELD_BOUNDS,
   fieldByName,
   fieldNames,
@@ -7,6 +8,7 @@ import {
   localisePage,
   narrowComposites,
   type PageDefinition,
+  triggerHolds,
   withDerivedFields
 } from "./page-definition.js";
 import { AJCONSENT_DECLARATION, ajconsent } from "./pages/ajconsent.js";
@@ -154,6 +156,12 @@ describe("listCheckboxes", () => {
     expect(listed.ajconsent_checkboxes_1).toEqual([AJCONSENT_DECLARATION]);
   });
 
+  it("should store ticked boxes posted as an object as the list of their values", () => {
+    const listed = listCheckboxes(ajconsent, { ajconsent_checkboxes_1: { x: AJCONSENT_DECLARATION } });
+
+    expect(listed.ajconsent_checkboxes_1).toEqual([AJCONSENT_DECLARATION]);
+  });
+
   it("should keep a list of ticked boxes as it is", () => {
     const listed = listCheckboxes(ajconsent, { ajconsent_checkboxes_1: [AJCONSENT_DECLARATION] });
 
@@ -181,5 +189,48 @@ describe("fieldNames and fieldByName", () => {
 
   it("should throw for a field the page does not have", () => {
     expect(() => fieldByName(namePage, "nope")).toThrow('Page "ajnewname" has no field "nope"');
+  });
+});
+
+describe("triggerHolds and dropClearedFields", () => {
+  const reasonsPage: PageDefinition = {
+    id: "reasons",
+    path: "/reasons",
+    backLink: null,
+    next: () => "/next",
+    fields: [
+      { name: "reasons_checkboxes_1", type: "checkboxes", required: true, options: [{ value: "Other" }, { value: "None", exclusive: true }] },
+      { name: "reasons_textarea_1", type: "textarea", required: false, clearedWhen: { field: "reasons_checkboxes_1", hasValue: ["None"] } }
+    ]
+  };
+  const NONE = { field: "reasons_checkboxes_1", hasValue: ["None"] };
+
+  it("should hold when a checkboxes trigger on the page lists one of the values", () => {
+    expect(triggerHolds(reasonsPage, NONE, { reasons_checkboxes_1: ["None"] })).toBe(true);
+  });
+
+  it("should hold when the trigger is a bare string of one of the values", () => {
+    expect(triggerHolds(reasonsPage, NONE, { reasons_checkboxes_1: "None" })).toBe(true);
+  });
+
+  it("should not hold when the list holds none of the values", () => {
+    expect(triggerHolds(reasonsPage, NONE, { reasons_checkboxes_1: ["Other"] })).toBe(false);
+  });
+
+  it("should not read a list when the trigger is not a checkboxes field on the page", () => {
+    expect(triggerHolds(reasonsPage, { field: "earlier_radios_1", hasValue: ["Yes"] }, { earlier_radios_1: ["Yes"] })).toBe(false);
+  });
+
+  it("should drop the cleared field and keep the rest when the trigger holds", () => {
+    const answers = { reasons_checkboxes_1: ["None"], reasons_textarea_1: "Text", other_text_1: "Kept" };
+
+    expect(dropClearedFields(reasonsPage, answers)).toEqual({ reasons_checkboxes_1: ["None"], other_text_1: "Kept" });
+    expect(answers.reasons_textarea_1).toBe("Text");
+  });
+
+  it("should keep the field when the trigger does not hold", () => {
+    const answers = { reasons_checkboxes_1: ["Other"], reasons_textarea_1: "Text" };
+
+    expect(dropClearedFields(reasonsPage, answers)).toEqual(answers);
   });
 });

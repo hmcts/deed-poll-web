@@ -277,21 +277,26 @@ function fieldView(field: FieldDefinition, model: PageViewModel): FieldView {
  * `checked` and `selected` are both set because the radios and select macros read different keys;
  * setting only one silently loses the applicant's answer on the other component.
  */
-function itemsFor(field: FieldDefinition, value: AnswerValue | undefined): OptionItem[] | undefined {
+function itemsFor(field: FieldDefinition, value: AnswerValue | undefined): (OptionItem | DividerItem)[] | undefined {
   if (!field.options) return undefined;
   let chosen: string[] = [];
   if (typeof value === "string") chosen = [value];
   else if (Array.isArray(value)) chosen = value;
 
-  const items = field.options.map((option) => ({
-    value: option.value,
-    text: option.text ?? option.value,
-    hint: option.hint ? { text: option.hint } : undefined,
-    // `checked` for radios and checkboxes, `selected` for a select: the two macros read different
-    // keys, and `selected` is set only where it is read so a radio item's shape stays minimal.
-    checked: chosen.includes(option.value),
-    ...(field.type === "select" ? { selected: chosen.includes(option.value) } : {})
-  }));
+  const items = field.options.flatMap((option): (OptionItem | DividerItem)[] => {
+    const item: OptionItem = {
+      value: option.value,
+      text: option.text ?? option.value,
+      hint: option.hint ? { text: option.hint } : undefined,
+      // `checked` for radios and checkboxes, `selected` for a select: the two macros read different
+      // keys, and `selected` is set only where it is read so a radio item's shape stays minimal.
+      checked: chosen.includes(option.value),
+      ...(field.type === "select" ? { selected: chosen.includes(option.value) } : {}),
+      // GOV.UK's exclusive behaviour unticks the others with JavaScript; the validator is the rule.
+      ...(option.exclusive ? { behaviour: "exclusive" as const } : {})
+    };
+    return option.exclusive && field.divider ? [{ divider: field.divider }, item] : [item];
+  });
 
   // A select opens on its first option, so without an empty one in front an applicant who skips the
   // question submits the first country in the register without ever choosing it. Radios have no
@@ -390,6 +395,13 @@ interface OptionItem {
   checked: boolean;
   /** Set only on a `select`'s items — the radios and checkboxes macros read `checked`. */
   selected?: boolean;
+  /** Set only on an exclusive checkbox, such as "No, there is nothing else". */
+  behaviour?: "exclusive";
+}
+
+/** The "or" GOV.UK renders between the options and an exclusive one. */
+interface DividerItem {
+  divider: string;
 }
 
 /** One input of a composite field. */
@@ -425,7 +437,7 @@ interface FieldView {
   maxLength?: number;
   value?: AnswerValue;
   errorMessage?: ErrorMessage;
-  items?: OptionItem[];
+  items?: (OptionItem | DividerItem)[];
   /** Text of a `select`'s empty leading option. */
   defaultOption?: string;
   parts?: PartView[];

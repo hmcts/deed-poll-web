@@ -18,6 +18,8 @@ const NEXT_URL = "https://card.test/pay/RC-1";
 const ENV = { ...process.env };
 const MINOR_CONSENT_FIELD = "minorsconsentletter_multiupload_1";
 const MINOR_CONSENT_FILE = { id: "doc-3", documentId: "doc-3", name: "minor-consent.pdf", mimeType: "application/pdf", size: 1024 };
+const COURT_EVIDENCE_FIELD = "courtconsiderationdocuments_multiupload_1";
+const COURT_EVIDENCE_FILE = { id: "doc-4", documentId: "doc-4", name: "police-report.pdf", mimeType: "application/pdf", size: 1024 };
 
 describe("payForJourney", () => {
   beforeEach(() => {
@@ -246,6 +248,31 @@ describe("payForJourney", () => {
     expect(Object.keys(state.uploads ?? {})).toEqual(["ajuploadsupporting_multiupload_1"]);
   });
 
+  it("should delete the court-consideration evidence at the api before paying when the answer was changed to None", async () => {
+    const state = { ...completeJourney(), applicationId: "app-1" };
+    state.uploads = { ...state.uploads, [COURT_EVIDENCE_FIELD]: [COURT_EVIDENCE_FILE] };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+    expect(deleteDocument).toHaveBeenCalledTimes(1);
+    expect(deleteDocument).toHaveBeenCalledWith("app-1", "doc-4", TOKEN, CONFIG);
+    expect(vi.mocked(deleteDocument).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(startPayment).mock.invocationCallOrder[0] ?? 0);
+    expect(state.uploads?.[COURT_EVIDENCE_FIELD]).toBeUndefined();
+  });
+
+  it("should keep the court-consideration evidence when a reason is ticked", async () => {
+    const state = { ...completeJourney(), applicationId: "app-1" };
+    state.answers = { ...state.answers, courtconsideration_checkboxes_1: ["NonPublication"], courtconsideration_textarea_1: "Please do not publish" };
+    state.uploads = { ...state.uploads, [COURT_EVIDENCE_FIELD]: [COURT_EVIDENCE_FILE] };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+    expect(deleteDocument).not.toHaveBeenCalled();
+    expect(state.uploads?.[COURT_EVIDENCE_FIELD]).toEqual([COURT_EVIDENCE_FILE]);
+  });
+
   it("should count an abandoned file the api no longer holds as deleted", async () => {
     vi.mocked(deleteDocument).mockResolvedValue({ ok: false, error: { kind: "not-found", message: "gone" } });
     const state = { ...completeJourney(), applicationId: "app-1" };
@@ -396,6 +423,7 @@ function completeJourney(): JourneyState {
       ajcurrentstatus_radios_1: "Widowed",
       ajnationality_radios_1: "British citizen",
       naturalisation_radios_1: "Yes",
+      courtconsideration_checkboxes_1: ["None"],
       ajconsent_checkboxes_1: ["By ticking this box, I declare that all the information provided is true and documents provided are genuine"],
       submittersemailaddress_email_1: "applicant@example.com",
       contacttelephonenumber_number_1: "01632 960001"
@@ -427,6 +455,7 @@ function minorJourney(year: string): JourneyState {
       ajnationality_radios_1: "British citizen",
       naturalisation_radios_1: "Yes",
       onbehalfofminordeclaration_checkboxes_1: [ONBEHALFOFMINOR_DECLARATION],
+      courtconsideration_checkboxes_1: ["None"],
       ajconsent_checkboxes_1: [AJCONSENT_DECLARATION],
       submittersemailaddress_email_1: "parent@example.com",
       contacttelephonenumber_number_1: "01632 960001"

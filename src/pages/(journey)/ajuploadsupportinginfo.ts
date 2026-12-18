@@ -19,7 +19,9 @@ const en = {
     "adoption documents (if adopted)",
     "a copy of divorce papers (decree absolute or final order) (if divorced)",
     "a copy of a certified death certificate (if widowed)",
-    "if you think publishing your name change in The Gazette will put you in danger you should include a request for your details not to be published, explaining why this will put you in danger"
+    // The journey now asks what the court should consider, so this no longer asks for a written request
+    // (`docs/plans/completed/20261218-citizen-court-consideration.md`, decision 8).
+    "if you think publishing your name change in The Gazette will put you in danger, you can tell us about it later in this application"
   ],
   translationsHeading: "Translations",
   translations:
@@ -40,7 +42,8 @@ const cy: typeof en = {
     "dogfennau mabwysiadu (os cafodd ei fabwysiadu)",
     "copi o bapurau ysgariad (archddyfarniad absoliwt neu orchymyn terfynol) (os yw wedi ysgaru)",
     "copi o dystysgrif marwolaeth ardystiedig (os yw'n weddw)",
-    "os ydych yn meddwl y bydd cyhoeddi eich newid enw yn The Gazette yn eich rhoi mewn perygl, dylech gynnwys cais i beidio â chyhoeddi eich manylion, gan egluro pam y bydd hyn yn eich rhoi mewn perygl"
+    // TODO(welsh): English placeholder until translated.
+    "if you think publishing your name change in The Gazette will put you in danger, you can tell us about it later in this application"
   ],
   translationsHeading: "Cyfieithiadau",
   translations:

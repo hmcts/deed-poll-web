@@ -60,6 +60,9 @@ const COPY: SummaryCopy = {
     britishcitizen_radios_1: "British citizen",
     [CITIZENSHIP_SECTION_ROW]: "Act section",
     ajuploadsupporting_multiupload_1: "Documents",
+    courtconsideration_checkboxes_1: "Anything for the court to consider",
+    courtconsideration_textarea_1: "What you want the court to consider",
+    courtconsiderationdocuments_multiupload_1: "Evidence for the court",
     ajconsent_checkboxes_1: "Declaration that the information given is true",
     onbehalfofminordeclaration_checkboxes_1: "Declaration made on behalf of the minor",
     submittersemailaddress_email_1: "Email address for correspondence",
@@ -224,6 +227,132 @@ describe("the minor's consent letter", () => {
   });
 });
 
+describe("the court-consideration evidence", () => {
+  const EVIDENCE_FIELD = "courtconsiderationdocuments_multiupload_1";
+  const EVIDENCE_FILE = { id: "4", name: "police-report.pdf", mimeType: "application/pdf", size: 1024, documentId: "doc-4" };
+
+  it("should stop the route at /courtconsiderationdocuments when a reason is ticked and the page has not been reached", () => {
+    const state = withReason(ownNameJourney());
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/courtconsiderationdocuments" });
+  });
+
+  it("should count /courtconsiderationdocuments answered once the citizen continued past it with no files", () => {
+    const state = withReason(ownNameJourney());
+    state.visited = ["/courtconsiderationdocuments"];
+
+    expect(journeyStatus(state)).toEqual({ complete: true, nextPage: null });
+    expect(unstoredEvidencePage(state)).toBeNull();
+  });
+
+  it("should send its files and name it as unstored evidence when a file on the route is not stored", () => {
+    const state = withReason(ownNameJourney());
+    state.uploads = { ...state.uploads, [EVIDENCE_FIELD]: [EVIDENCE_FILE] };
+
+    expect(journeyStatus(state)).toEqual({ complete: true, nextPage: null });
+    expect(onRouteUploads(state)[EVIDENCE_FIELD]).toEqual([EVIDENCE_FILE]);
+
+    state.uploads = { ...state.uploads, [EVIDENCE_FIELD]: [{ ...EVIDENCE_FILE, documentId: undefined }] };
+    expect(unstoredEvidencePage(state)).toBe("/courtconsiderationdocuments");
+  });
+
+  it("should neither block on nor send its files when the answer is None", () => {
+    const state = ownNameJourney();
+    state.uploads = { ...state.uploads, [EVIDENCE_FIELD]: [{ ...EVIDENCE_FILE, documentId: undefined }] };
+
+    expect(unstoredEvidencePage(state)).toBeNull();
+    expect(onRouteUploads(state)[EVIDENCE_FIELD]).toBeUndefined();
+    expect(journeyStatus(state)).toEqual({ complete: true, nextPage: null });
+  });
+
+  describe("on the summary", () => {
+    const VALUES_COPY: SummaryCopy = {
+      ...COPY,
+      values: { courtconsideration_checkboxes_1: { NonPublication: "Do not publish", Other: "Something <else>", None: "Nothing else" } }
+    };
+
+    it("should show the ticked options' text one per line, escaped, rather than their codes when the copy names them", () => {
+      const state = withReason(ownNameJourney());
+      state.answers.courtconsideration_checkboxes_1 = ["NonPublication", "Other"];
+
+      const row = summaryRow(state, "Anything for the court to consider");
+
+      expect(row?.value).toEqual({ html: "Do not publish<br>Something &lt;else&gt;" });
+    });
+
+    it("should show a single ticked option posted as a bare string as its text", () => {
+      const state = ownNameJourney();
+      state.answers.courtconsideration_checkboxes_1 = "None";
+
+      expect(summaryRow(state, "Anything for the court to consider")?.value).toEqual({ html: "Nothing else" });
+    });
+
+    it("should place the three rows after the supporting documents and before the declaration when a reason is ticked", () => {
+      const state = withReason(ownNameJourney());
+      state.uploads = { ...state.uploads, [EVIDENCE_FIELD]: [EVIDENCE_FILE] };
+
+      const labels = summaryLabels(state);
+      const documents = labels.indexOf("Documents");
+
+      expect(labels.slice(documents, documents + 5)).toEqual([
+        "Documents",
+        "Anything for the court to consider",
+        "What you want the court to consider",
+        "Evidence for the court",
+        "Declaration that the information given is true"
+      ]);
+      expect(summaryRow(state, "What you want the court to consider")?.value).toEqual({ text: "Please do not publish" });
+      expect(summaryRow(state, "Evidence for the court")?.value).toEqual({ text: "police-report.pdf" });
+      expect(summaryRow(state, "Evidence for the court")?.actions.items[0].href).toBe("/courtconsiderationdocuments?change=1");
+    });
+
+    it("should show no text or evidence row when the answer is None, whatever was held before", () => {
+      const state = ownNameJourney();
+      state.answers.courtconsideration_textarea_1 = "Typed before choosing No";
+      state.uploads = { ...state.uploads, [EVIDENCE_FIELD]: [EVIDENCE_FILE] };
+
+      const labels = summaryLabels(state);
+
+      expect(labels).toContain("Anything for the court to consider");
+      expect(labels).not.toContain("What you want the court to consider");
+      expect(labels).not.toContain("Evidence for the court");
+    });
+
+    function summaryRow(state: JourneyState, label: string) {
+      return answerGroups(state, VALUES_COPY)
+        .flatMap((group) => group.rows)
+        .find((row) => row.key.text === label);
+    }
+
+    function summaryLabels(state: JourneyState): string[] {
+      return answerGroups(state, VALUES_COPY).flatMap((group) => group.rows.map((row) => row.key.text));
+    }
+  });
+
+  it("should send the citizen back to /courtconsideration when only its explanation is left", () => {
+    const state = ownNameJourney();
+    delete state.answers.courtconsideration_checkboxes_1;
+    state.answers.courtconsideration_textarea_1 = "A leftover explanation";
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/courtconsideration" });
+  });
+
+  it("should not send an explanation the answer No has cleared, so payment start clears it from the draft", () => {
+    const state = ownNameJourney();
+    state.answers.courtconsideration_textarea_1 = "Typed before choosing No";
+
+    expect(onRouteAnswers(state).courtconsideration_textarea_1).toBeUndefined();
+    expect(onRouteAnswers(state).courtconsideration_checkboxes_1).toEqual(["None"]);
+  });
+
+  function withReason(state: JourneyState): JourneyState {
+    return {
+      ...state,
+      answers: { ...state.answers, courtconsideration_checkboxes_1: ["NonPublication"], courtconsideration_textarea_1: "Please do not publish" }
+    };
+  }
+});
+
 describe("the minor through the citizenship chain", () => {
   const CHAIN_END = "/onbehalfofminordeclaration";
 
@@ -369,10 +498,24 @@ describe("answerGroups", () => {
       "Naturalisation",
       "Act section",
       "Documents",
+      // "Tell us more" was cleared by "No, there is nothing else", so it has no row.
+      "Anything for the court to consider",
       "Declaration that the information given is true",
       "Email address for correspondence",
       "Contact number"
     ]);
+  });
+
+  it("should show what the citizen wants the court to consider when a reason is ticked", () => {
+    const state = ownNameJourney();
+    state.answers.courtconsideration_checkboxes_1 = ["NonPublication"];
+    state.answers.courtconsideration_textarea_1 = "Please do not publish";
+
+    const labels = answerGroups(state, COPY)
+      .flatMap((group) => group.rows)
+      .map((row) => row.key.text);
+
+    expect(labels).toEqual(expect.arrayContaining(["Anything for the court to consider", "What you want the court to consider"]));
   });
 
   it("should leave out questions from a branch the applicant abandoned", () => {
@@ -512,6 +655,7 @@ describe("the legal-representative and on-behalf branches", () => {
     "/ajnationality",
     "/naturalisation",
     "/ajuploadsupporting",
+    "/courtconsideration",
     "/ajconsent",
     "/submittersemailaddress",
     "/contacttelephonenumber"
@@ -591,6 +735,7 @@ describe("the complete minor journey", () => {
     "/naturalisation",
     "/onbehalfofminordeclaration",
     "/ajuploadsupporting",
+    "/courtconsideration",
     "/ajconsent",
     "/submittersemailaddress",
     "/contacttelephonenumber"
@@ -642,6 +787,7 @@ describe("the complete minor journey", () => {
       [null, ["Act section"]],
       ["Minor declaration", ["Declaration made on behalf of the minor"]],
       [null, ["Documents"]],
+      [null, ["Anything for the court to consider"]],
       [null, ["Declaration that the information given is true"]],
       [null, ["Email address for correspondence"]],
       [null, ["Contact number"]]
@@ -789,6 +935,7 @@ function ownNameJourney(): JourneyState {
       ajcurrentstatus_radios_1: "Widowed",
       ajnationality_radios_1: "British citizen",
       naturalisation_radios_1: "Yes",
+      courtconsideration_checkboxes_1: ["None"],
       ajconsent_checkboxes_1: ["By ticking this box, I declare that all the information provided is true and documents provided are genuine"],
       submittersemailaddress_email_1: "applicant@example.com",
       contacttelephonenumber_number_1: "01632 960001"
@@ -854,6 +1001,7 @@ function completeMinorJourney(): JourneyState {
       minorsnewname_text_2: "",
       minorsoldname_text_2: "",
       onbehalfofminordeclaration_checkboxes_1: [ONBEHALFOFMINOR_DECLARATION],
+      courtconsideration_checkboxes_1: ["None"],
       ajconsent_checkboxes_1: [AJCONSENT_DECLARATION],
       submittersemailaddress_email_1: "parent@example.com",
       contacttelephonenumber_number_1: "01632 960001"

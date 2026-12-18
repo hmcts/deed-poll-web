@@ -13,12 +13,15 @@
  */
 import type { Answers, AnswerValue, JourneyState } from "./answer-store.js";
 import { CHECK_ANSWERS_PATH, JOURNEY_START_PATH } from "./journey-paths.js";
-import { ADDRESS_PARTS, type FieldDefinition, type PageDefinition } from "./page-definition.js";
+import { ADDRESS_PARTS, type FieldDefinition, type PageDefinition, triggerHolds } from "./page-definition.js";
 import { PAGES } from "./page-registry.js";
+import { isOptionalPage } from "./page-validation.js";
 import { type HeldFile, heldUploads, isStored } from "./uploads.js";
 
 /** The synthetic row for the section the service derived, keyed like a field so copy can name it. */
 export const CITIZENSHIP_SECTION_ROW = "citizenship_section";
+
+const HTML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
 /**
  * The summary, grouped as the captured page groups it.
@@ -58,6 +61,8 @@ export function onRouteAnswers(state: JourneyState): Answers {
 
   for (const page of journeyRoute(state).pages) {
     for (const field of page.fields) {
+      // A cleared field has no summary row, so it is not sent either; payment start then clears it from the draft.
+      if (field.clearedWhen && triggerHolds(page, field.clearedWhen, state.answers)) continue;
       const value = state.answers[field.name];
       if (value !== undefined) answers[field.name] = value;
     }
@@ -177,8 +182,16 @@ function journeyRoute(state: JourneyState): { pages: PageDefinition[]; firstUnan
  * `state.answers` — files accumulate across requests where every other answer replaces its
  * predecessor. Reading only `answers` leaves every upload page permanently unanswered, which reads as
  * "you still have questions to answer" to an applicant who has answered all of them.
+ *
+ * A page whose fields are all optional is answered once visited, so an upload the citizen chose to skip does not stop
+ * the route short of check your answers.
  */
 function isAnswered(page: PageDefinition, state: JourneyState): boolean {
+  // A page that requires nothing has no value to prove it was answered; continuing past it is the answer.
+  if (isOptionalPage(page, state.answers) && state.visited.includes(page.path)) return true;
+  // A page always saves its required answers together, so one missing means the page was not answered, whatever else
+  // the draft holds: a leftover explanation must not stand in for the question it explains.
+  if (page.fields.some((field) => field.required && field.type !== "multiupload" && state.answers[field.name] === undefined)) return false;
   return page.fields.some((field) => (field.type === "multiupload" ? heldUploads(state, field.name).length > 0 : state.answers[field.name] !== undefined));
 }
 
@@ -191,7 +204,9 @@ function isAnswered(page: PageDefinition, state: JourneyState): boolean {
  * not an absence worth hiding.
  */
 function answeredRows(page: PageDefinition, state: JourneyState, copy: SummaryCopy): SummaryRow[] {
-  return page.fields.map((field) => {
+  // A field the answers cleared is not part of the application, so it has no row: "Not provided" would read as a gap.
+  const shown = page.fields.filter((field) => !(field.clearedWhen && triggerHolds(page, field.clearedWhen, state.answers)));
+  return shown.map((field) => {
     const value = field.type === "multiupload" ? filenames(state, field.name) : state.answers[field.name];
     return row(copy, field.name, formatValue(field, value, copy), page.path);
   });
@@ -211,12 +226,13 @@ function derivedSectionRows(state: JourneyState, copy: SummaryCopy): SummaryRow[
   return [row(copy, CITIZENSHIP_SECTION_ROW, state.citizenship.section ?? copy.undeterminedSection, "/naturalisation")];
 }
 
-function row(copy: SummaryCopy, name: string, value: string, path: string): SummaryRow {
+function row(copy: SummaryCopy, name: string, value: string | string[], path: string): SummaryRow {
   const label = copy.rows[name] ?? name;
 
   return {
     key: { text: label },
-    value: { text: value },
+    // A list is one entry per line, which needs `html`; each entry is escaped, so nothing in it becomes markup.
+    value: Array.isArray(value) ? { html: value.map(escapeHtml).join("<br>") } : { text: value },
     actions: {
       items: [
         {
@@ -234,14 +250,24 @@ function row(copy: SummaryCopy, name: string, value: string, path: string): Summ
   };
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (character) => HTML_ESCAPES[character] ?? character);
+}
+
 /** The names of the files held for an upload field, or undefined when it holds none. */
 function filenames(state: JourneyState, field: string): string[] | undefined {
   const names = heldUploads(state, field).map((file) => file.name);
   return names.length ? names : undefined;
 }
 
-function formatValue(field: FieldDefinition, value: AnswerValue | undefined, copy: SummaryCopy): string {
+function formatValue(field: FieldDefinition, value: AnswerValue | undefined, copy: SummaryCopy): string | string[] {
   if (value === undefined) return copy.notProvided;
+
+  // A field whose values are codes reads as the text the citizen ticked, one per line, never as the codes.
+  const valueText = copy.values?.[field.name];
+  if (valueText && (typeof value === "string" || Array.isArray(value))) {
+    return (Array.isArray(value) ? value : [value]).map((code) => valueText[code] ?? code);
+  }
 
   // A ticked declaration reads better as "Confirmed" than as the legal sentence repeated back at
   // someone who has just agreed to it. Decided by the field having ONE option rather than by the value
@@ -296,6 +322,8 @@ function formatDate(parts: Record<string, string>, copy: SummaryCopy): string {
 export interface SummaryCopy {
   /** Row label per field name, plus `CITIZENSHIP_SECTION_ROW` for the derived section. */
   rows: Record<string, string>;
+  /** The text shown for each value of a field whose values are codes, per field name. Such a field is listed one per line. */
+  values?: Record<string, Record<string, string>>;
   /** Section headings per page id. A page with no entry contributes rows under no heading. */
   sections?: Record<string, string>;
   change: string;
@@ -313,7 +341,8 @@ export interface SummaryCopy {
 /** One row of a GOV.UK summary list, in the shape `govukSummaryList` expects. */
 export interface SummaryRow {
   key: { text: string };
-  value: { text: string };
+  /** `html` only for a list, whose entries are escaped before they are joined. */
+  value: { text?: string; html?: string };
   actions: { items: { href: string; text: string; visuallyHiddenText: string }[] };
 }
 

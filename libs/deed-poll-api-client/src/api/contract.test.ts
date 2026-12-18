@@ -133,7 +133,8 @@ describe("openapi.yaml and the wire schemas", () => {
       expect(body?.properties.field.enum).toEqual([
         "ajuploadsupporting_multiupload_1",
         "consentlettertolodgeonbehalfofanadult_multiupload_1",
-        "minorsconsentletter_multiupload_1"
+        "minorsconsentletter_multiupload_1",
+        "courtconsiderationdocuments_multiupload_1"
       ]);
     });
 

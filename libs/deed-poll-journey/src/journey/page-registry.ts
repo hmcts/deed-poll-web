@@ -6,7 +6,7 @@
  * must fail on the first request, not produce a form with no fields.
  *
  * Every journey of the spec is registered, the minor journey last
- * (`docs/plans/20261214-citizen-minor-journey.md`): 31 pages. `PageDefinition.next` returns a URL
+ * (`docs/plans/20261214-citizen-minor-journey.md`): 33 pages. `PageDefinition.next` returns a URL
  * path, not an id, so a branch may point at a page that is not a journey page: `/minorsmaritalstatus`
  * = Yes goes to `/apply-as-an-adult`, a controller page, and `journeyRoute` stops there, so that
  * journey can never reach payment.
@@ -17,6 +17,10 @@
  * applicant to classify themselves under the British Nationality Act 1981 unaided. NAT-1 forbids
  * that, so `/ajnationalityact` is consciously not served and its parity row stays red; the
  * improvements suite owns what replaced it. See `docs/conformance.md`.
+ *
+ * Two more are not in the spec: `/courtconsideration` and `/courtconsiderationdocuments`, asked after
+ * `/ajuploadsupporting` on both routes at the business's request
+ * (`docs/plans/completed/20261218-citizen-court-consideration.md`).
  */
 import { type PageDefinition, withDerivedFields } from "./page-definition.js";
 import { additionalparentdetails } from "./pages/additionalparentdetails.js";
@@ -35,6 +39,8 @@ import { checkAnswers } from "./pages/check-answers.js";
 import { citizenshipsection } from "./pages/citizenshipsection.js";
 import { consentlettertolodgeonbehalfofanadult } from "./pages/consentlettertolodgeonbehalfofanadult.js";
 import { contacttelephonenumber } from "./pages/contacttelephonenumber.js";
+import { courtconsideration } from "./pages/courtconsideration.js";
+import { courtconsiderationdocuments } from "./pages/courtconsiderationdocuments.js";
 import { dateofbirth } from "./pages/dateofbirth.js";
 import { journeytype } from "./pages/journeytype.js";
 import { legalrepresentative } from "./pages/legalrepresentative.js";
@@ -79,6 +85,8 @@ const DEFINITIONS: readonly PageDefinition[] = [
   ajuploadsupportinginfo,
   supportingDocumentsForMinor,
   ajuploadsupporting,
+  courtconsideration,
+  courtconsiderationdocuments,
   ajconsent,
   submittersemailaddress,
   contacttelephonenumber,

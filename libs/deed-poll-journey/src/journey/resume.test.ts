@@ -14,6 +14,14 @@ describe("nextUnansweredPath", () => {
     expect(result).toBe("/ajyourself");
   });
 
+  it("should land on a page whose required answer is missing, whatever else the draft holds for it", () => {
+    const answers = { journeytype_radios_1: "Adult", ajyourself_radios_1: "Yes, I am changing my own name", ajnewname_text_2: "Ada" };
+
+    const result = nextUnansweredPath(answers, ["/journeytype", "/ajyourself"]);
+
+    expect(result).toBe("/ajnewname");
+  });
+
   it("should follow the branch the answers chose", () => {
     const adult = nextUnansweredPath({ journeytype_radios_1: "Adult" }, []);
     const minor = nextUnansweredPath({ journeytype_radios_1: "Minor" }, []);
