@@ -21,6 +21,8 @@ import { type HeldFile, heldUploads, isStored } from "./uploads.js";
 /** The synthetic row for the section the service derived, keyed like a field so copy can name it. */
 export const CITIZENSHIP_SECTION_ROW = "citizenship_section";
 
+const HTML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
 /**
  * The summary, grouped as the captured page groups it.
  *
@@ -219,12 +221,13 @@ function derivedSectionRows(state: JourneyState, copy: SummaryCopy): SummaryRow[
   return [row(copy, CITIZENSHIP_SECTION_ROW, state.citizenship.section ?? copy.undeterminedSection, "/naturalisation")];
 }
 
-function row(copy: SummaryCopy, name: string, value: string, path: string): SummaryRow {
+function row(copy: SummaryCopy, name: string, value: string | string[], path: string): SummaryRow {
   const label = copy.rows[name] ?? name;
 
   return {
     key: { text: label },
-    value: { text: value },
+    // A list is one entry per line, which needs `html`; each entry is escaped, so nothing in it becomes markup.
+    value: Array.isArray(value) ? { html: value.map(escapeHtml).join("<br>") } : { text: value },
     actions: {
       items: [
         {
@@ -242,14 +245,24 @@ function row(copy: SummaryCopy, name: string, value: string, path: string): Summ
   };
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (character) => HTML_ESCAPES[character] ?? character);
+}
+
 /** The names of the files held for an upload field, or undefined when it holds none. */
 function filenames(state: JourneyState, field: string): string[] | undefined {
   const names = heldUploads(state, field).map((file) => file.name);
   return names.length ? names : undefined;
 }
 
-function formatValue(field: FieldDefinition, value: AnswerValue | undefined, copy: SummaryCopy): string {
+function formatValue(field: FieldDefinition, value: AnswerValue | undefined, copy: SummaryCopy): string | string[] {
   if (value === undefined) return copy.notProvided;
+
+  // A field whose values are codes reads as the text the citizen ticked, one per line, never as the codes.
+  const valueText = copy.values?.[field.name];
+  if (valueText && (typeof value === "string" || Array.isArray(value))) {
+    return (Array.isArray(value) ? value : [value]).map((code) => valueText[code] ?? code);
+  }
 
   // A ticked declaration reads better as "Confirmed" than as the legal sentence repeated back at
   // someone who has just agreed to it. Decided by the field having ONE option rather than by the value
@@ -304,6 +317,8 @@ function formatDate(parts: Record<string, string>, copy: SummaryCopy): string {
 export interface SummaryCopy {
   /** Row label per field name, plus `CITIZENSHIP_SECTION_ROW` for the derived section. */
   rows: Record<string, string>;
+  /** The text shown for each value of a field whose values are codes, per field name. Such a field is listed one per line. */
+  values?: Record<string, Record<string, string>>;
   /** Section headings per page id. A page with no entry contributes rows under no heading. */
   sections?: Record<string, string>;
   change: string;
@@ -321,7 +336,8 @@ export interface SummaryCopy {
 /** One row of a GOV.UK summary list, in the shape `govukSummaryList` expects. */
 export interface SummaryRow {
   key: { text: string };
-  value: { text: string };
+  /** `html` only for a list, whose entries are escaped before they are joined. */
+  value: { text?: string; html?: string };
   actions: { items: { href: string; text: string; visuallyHiddenText: string }[] };
 }
 

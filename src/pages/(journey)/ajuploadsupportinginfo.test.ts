@@ -21,6 +21,18 @@ describe("ajuploadsupportinginfo page", () => {
     expect(view.documents[0]).toContain("driving licences will not be accepted");
   });
 
+  it.each(["en", "cy"])("should point a Gazette concern at the later question rather than ask for a written request in %s", async (locale) => {
+    const { req, res, render } = context({ locale });
+
+    await GET(req, res, vi.fn());
+
+    const documents = model(render).documents;
+    expect(documents.at(-1)).toBe(
+      "if you think publishing your name change in The Gazette will put you in danger, you can tell us about it later in this application"
+    );
+    expect(documents.join("\n")).not.toContain("not to be published");
+  });
+
   it("should ask for a certified translation of any document not in English or Welsh", async () => {
     const { req, res, render } = context();
 

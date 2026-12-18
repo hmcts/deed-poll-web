@@ -538,6 +538,70 @@ describe("check-answers page on a minor journey", () => {
     expect(rows(render).find((row) => row.key.text === "Minor's letter of consent")?.value.text).toBe("minor-consent.pdf");
   });
 
+  describe("the court-consideration rows", () => {
+    const LABELS = ["Anything for the court to consider", "What you want the court to consider", "Evidence for the court"];
+    const EVIDENCE_FILE = { ...HELD_FILE, id: "4", name: "police-report.pdf", documentId: "doc-4" };
+
+    it("should show the ticked reasons' text, the text and the evidence between the supporting documents and the declaration", async () => {
+      const { req, res, render } = context(withReasons(completeJourney()));
+
+      await GET(req, res, vi.fn());
+
+      const labels = rows(render).map((row) => row.key.text);
+      const start = labels.indexOf("Supporting documents");
+      expect(labels.slice(start, start + 5)).toEqual(["Supporting documents", ...LABELS, "Declaration that the information given is true"]);
+      expect(row(render, LABELS[0])?.value).toEqual({
+        html: "The applicant does not want their change of name published in The Gazette<br>Something else"
+      });
+      expect(row(render, LABELS[1])?.value).toEqual({ text: "Please do not publish" });
+      expect(row(render, LABELS[2])?.value).toEqual({ text: "police-report.pdf" });
+    });
+
+    it("should show the minor's wording of a reason on the minor route", async () => {
+      const { req, res, render } = context(withReasons(minorJourney()));
+
+      await GET(req, res, vi.fn());
+
+      expect(row(render, LABELS[0])?.value).toEqual({ html: "I do not want the minor&#39;s change of name published in The Gazette<br>Something else" });
+      expect(rows(render).map((summary) => summary.key.text)).toEqual(expect.arrayContaining(LABELS));
+    });
+
+    it("should show No, and no text or evidence rows, when the answer is None", async () => {
+      const state = completeJourney();
+      state.answers.courtconsideration_textarea_1 = "Typed before choosing No";
+      state.uploads = { ...state.uploads, courtconsiderationdocuments_multiupload_1: [EVIDENCE_FILE] };
+      const { req, res, render } = context(state);
+
+      await GET(req, res, vi.fn());
+
+      expect(row(render, LABELS[0])?.value).toEqual({ html: "No, there is nothing else" });
+      expect(row(render, LABELS[1])).toBeUndefined();
+      expect(row(render, LABELS[2])).toBeUndefined();
+    });
+
+    it("should label the three rows in Welsh copy when the locale is cy", async () => {
+      const { req, res, render } = context(withReasons(completeJourney()), { locale: "cy" });
+
+      await GET(req, res, vi.fn());
+
+      expect(rows(render).filter((summary) => /_\d$/.test(summary.key.text))).toEqual([]);
+      expect(row(render, LABELS[2])?.actions.items[0].text).toBe("Newid");
+    });
+
+    function withReasons(state: JourneyState): JourneyState {
+      return {
+        ...state,
+        answers: { ...state.answers, courtconsideration_checkboxes_1: ["NonPublication", "Other"], courtconsideration_textarea_1: "Please do not publish" },
+        visited: [...state.visited, "/courtconsiderationdocuments"],
+        uploads: { ...state.uploads, courtconsiderationdocuments_multiupload_1: [EVIDENCE_FILE] }
+      };
+    }
+
+    function row(render: ReturnType<typeof vi.fn>, label: string): SummaryRow | undefined {
+      return rows(render).find((summary) => summary.key.text === label);
+    }
+  });
+
   it("should keep the adult's rows naming the applicant when the journey is not a minor's", async () => {
     const { req, res, render } = context(completeJourney());
 
@@ -669,7 +733,7 @@ function rows(render: ReturnType<typeof vi.fn>): SummaryRow[] {
 
 interface SummaryRow {
   key: { text: string };
-  value: { text: string };
+  value: { text?: string; html?: string };
   actions: { items: { href: string; text: string; visuallyHiddenText: string }[] };
 }
 

@@ -270,9 +270,25 @@ pages' Welsh. Test counts: deed-poll-journey 516 → 524 (44 → 45 files); deed
 8 skipped (102 → 103 files + 1 skipped); other workspaces unchanged.
 
 ### Task 4: Check your answers, and the guidance line
-- [ ] Decision 4's three rows (en/cy labels, the options' text not the codes), in the right place on both routes; no
+- [x] Decision 4's three rows (en/cy labels, the options' text not the codes), in the right place on both routes; no
   rows for the documents page when it was skipped.
-- [ ] Decision 8's guidance change on both info pages, with their tests updated.
+- [x] Decision 8's guidance change on both info pages, with their tests updated.
+
+Done as: the lib's `SummaryCopy` gains an optional `values` (field → code → text). A field with an entry is shown as
+its options' text, one per line: `SummaryRow.value` is now `{ text?, html? }`, and only such a list carries `html`, each
+entry escaped and joined with `<br>`. Every other row is unchanged (`text`; files and other lists still comma-joined),
+so the evidence row reads its file names as the supporting documents row does. The option text moved to
+`src/journey/court-consideration-options.ts` (en, cy, and the minor's three overrides), read by both
+`/courtconsideration` (through `optionCopy`) and `/check-answers` (its `values`, with the minor's in `minorEn`/`minorCy`),
+so the summary cannot drift from what was ticked; a co-located test pins its codes to the page definition's. Row label
+"Evidence for the court" added (en, and cy as a placeholder). "Skipped" is read as "off the route": under `None` there is
+no text or evidence row; a reason with the documents page visited and no files shows "Evidence for the court: Not
+provided", like every unanswered optional field, which keeps its Change link. Order comes from the route walk, so the
+three rows sit between "Supporting documents" and the declaration on both routes. Decision 8 as written on both info
+pages; the adult page's real Welsh line is replaced by the English placeholder. `// TODO(welsh)` added: the shared
+module's `cy` and minor `cy` (the same English placeholders that were in the page file), the `cy` evidence row label,
+and the adult info page's `cy` Gazette line (the minor page's `cy` already reuses `en.documents`). Test counts:
+deed-poll-journey 524 → 528; web 1386 → 1396 + 8 skipped (103 → 104 files + 1 skipped); other workspaces unchanged.
 
 ### Task 5: e2e
 - [ ] `walk-journey.ts`: the shared tail answers `/courtconsideration` with "No, there is nothing else", so every

@@ -62,6 +62,7 @@ const COPY: SummaryCopy = {
     ajuploadsupporting_multiupload_1: "Documents",
     courtconsideration_checkboxes_1: "Anything for the court to consider",
     courtconsideration_textarea_1: "What you want the court to consider",
+    courtconsiderationdocuments_multiupload_1: "Evidence for the court",
     ajconsent_checkboxes_1: "Declaration that the information given is true",
     onbehalfofminordeclaration_checkboxes_1: "Declaration made on behalf of the minor",
     submittersemailaddress_email_1: "Email address for correspondence",
@@ -262,6 +263,70 @@ describe("the court-consideration evidence", () => {
     expect(unstoredEvidencePage(state)).toBeNull();
     expect(onRouteUploads(state)[EVIDENCE_FIELD]).toBeUndefined();
     expect(journeyStatus(state)).toEqual({ complete: true, nextPage: null });
+  });
+
+  describe("on the summary", () => {
+    const VALUES_COPY: SummaryCopy = {
+      ...COPY,
+      values: { courtconsideration_checkboxes_1: { NonPublication: "Do not publish", Other: "Something <else>", None: "Nothing else" } }
+    };
+
+    it("should show the ticked options' text one per line, escaped, rather than their codes when the copy names them", () => {
+      const state = withReason(ownNameJourney());
+      state.answers.courtconsideration_checkboxes_1 = ["NonPublication", "Other"];
+
+      const row = summaryRow(state, "Anything for the court to consider");
+
+      expect(row?.value).toEqual({ html: "Do not publish<br>Something &lt;else&gt;" });
+    });
+
+    it("should show a single ticked option posted as a bare string as its text", () => {
+      const state = ownNameJourney();
+      state.answers.courtconsideration_checkboxes_1 = "None";
+
+      expect(summaryRow(state, "Anything for the court to consider")?.value).toEqual({ html: "Nothing else" });
+    });
+
+    it("should place the three rows after the supporting documents and before the declaration when a reason is ticked", () => {
+      const state = withReason(ownNameJourney());
+      state.uploads = { ...state.uploads, [EVIDENCE_FIELD]: [EVIDENCE_FILE] };
+
+      const labels = summaryLabels(state);
+      const documents = labels.indexOf("Documents");
+
+      expect(labels.slice(documents, documents + 5)).toEqual([
+        "Documents",
+        "Anything for the court to consider",
+        "What you want the court to consider",
+        "Evidence for the court",
+        "Declaration that the information given is true"
+      ]);
+      expect(summaryRow(state, "What you want the court to consider")?.value).toEqual({ text: "Please do not publish" });
+      expect(summaryRow(state, "Evidence for the court")?.value).toEqual({ text: "police-report.pdf" });
+      expect(summaryRow(state, "Evidence for the court")?.actions.items[0].href).toBe("/courtconsiderationdocuments?change=1");
+    });
+
+    it("should show no text or evidence row when the answer is None, whatever was held before", () => {
+      const state = ownNameJourney();
+      state.answers.courtconsideration_textarea_1 = "Typed before choosing No";
+      state.uploads = { ...state.uploads, [EVIDENCE_FIELD]: [EVIDENCE_FILE] };
+
+      const labels = summaryLabels(state);
+
+      expect(labels).toContain("Anything for the court to consider");
+      expect(labels).not.toContain("What you want the court to consider");
+      expect(labels).not.toContain("Evidence for the court");
+    });
+
+    function summaryRow(state: JourneyState, label: string) {
+      return answerGroups(state, VALUES_COPY)
+        .flatMap((group) => group.rows)
+        .find((row) => row.key.text === label);
+    }
+
+    function summaryLabels(state: JourneyState): string[] {
+      return answerGroups(state, VALUES_COPY).flatMap((group) => group.rows.map((row) => row.key.text));
+    }
   });
 
   function withReason(state: JourneyState): JourneyState {

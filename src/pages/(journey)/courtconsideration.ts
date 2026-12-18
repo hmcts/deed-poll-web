@@ -1,7 +1,8 @@
+import { COURT_CONSIDERATION_OPTIONS, MINOR_COURT_CONSIDERATION_OPTIONS, optionCopy } from "../../journey/court-consideration-options.js";
 import { createJourneyPage } from "../../journey/journey-page.js";
 
 // A first version of the copy for the business to review (`docs/plans/20261218-citizen-court-consideration.md`,
-// decision 4). The option keys are the api's codes and never change; only their text does.
+// decision 4). The options' text is shared with `/check-answers`; the keys are the api's codes and never change.
 const en = {
   title: "Is there anything you want the court to consider?",
   fields: {
@@ -12,14 +13,7 @@ const en = {
       divider: "or",
       errorMessage: "Select if there is anything you want the court to consider, or select 'No, there is nothing else'",
       errors: { exclusive: "Select 'No, there is nothing else' on its own, or untick it" },
-      options: {
-        NonPublication: { text: "The applicant does not want their change of name published in The Gazette" },
-        DomesticAbuse: { text: "There are domestic abuse concerns" },
-        SeparatedOrEstranged: { text: "The applicant is separated or estranged from their family" },
-        DeclarantRequirementsNotMet: { text: "The applicant has not known anyone for 10 years who can make the statutory declaration" },
-        Other: { text: "Something else" },
-        None: { text: "No, there is nothing else" }
-      }
+      options: optionCopy(COURT_CONSIDERATION_OPTIONS.en)
     },
     courtconsideration_textarea_1: {
       label: "Tell us more",
@@ -41,14 +35,7 @@ const cy = {
       divider: "or",
       errorMessage: "Select if there is anything you want the court to consider, or select 'No, there is nothing else'",
       errors: { exclusive: "Select 'No, there is nothing else' on its own, or untick it" },
-      options: {
-        NonPublication: { text: "The applicant does not want their change of name published in The Gazette" },
-        DomesticAbuse: { text: "There are domestic abuse concerns" },
-        SeparatedOrEstranged: { text: "The applicant is separated or estranged from their family" },
-        DeclarantRequirementsNotMet: { text: "The applicant has not known anyone for 10 years who can make the statutory declaration" },
-        Other: { text: "Something else" },
-        None: { text: "No, there is nothing else" }
-      }
+      options: optionCopy(COURT_CONSIDERATION_OPTIONS.cy)
     },
     courtconsideration_textarea_1: {
       label: "Tell us more",
@@ -63,11 +50,7 @@ const cy = {
 const minorEn = {
   fields: {
     courtconsideration_checkboxes_1: {
-      options: {
-        NonPublication: { text: "I do not want the minor's change of name published in The Gazette" },
-        SeparatedOrEstranged: { text: "The minor's parents are separated or estranged" },
-        DeclarantRequirementsNotMet: { text: "I have not known anyone for 10 years who can make the statutory declaration" }
-      }
+      options: optionCopy(MINOR_COURT_CONSIDERATION_OPTIONS.en)
     }
   }
 };
@@ -76,11 +59,7 @@ const minorEn = {
 const minorCy = {
   fields: {
     courtconsideration_checkboxes_1: {
-      options: {
-        NonPublication: { text: "I do not want the minor's change of name published in The Gazette" },
-        SeparatedOrEstranged: { text: "The minor's parents are separated or estranged" },
-        DeclarantRequirementsNotMet: { text: "I have not known anyone for 10 years who can make the statutory declaration" }
-      }
+      options: optionCopy(MINOR_COURT_CONSIDERATION_OPTIONS.cy)
     }
   }
 };

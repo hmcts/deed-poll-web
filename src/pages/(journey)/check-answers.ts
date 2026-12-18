@@ -9,6 +9,7 @@ import {
   unstoredEvidencePage
 } from "@hmcts/deed-poll-journey";
 import { endAndLandOnTimedOut } from "../../auth/session-lifetime.js";
+import { COURT_CONSIDERATION_OPTIONS, MINOR_COURT_CONSIDERATION_OPTIONS } from "../../journey/court-consideration-options.js";
 import { isPostedRevisionStale, openDraftUploads } from "../../journey/draft-session.js";
 import { createJourneyPage, renderJourneyPage } from "../../journey/journey-page.js";
 import { payForJourney } from "../../payment/pay-for-application.js";
@@ -83,6 +84,7 @@ const en = {
     ajuploadsupporting_multiupload_1: "Supporting documents",
     courtconsideration_checkboxes_1: "Anything for the court to consider",
     courtconsideration_textarea_1: "What you want the court to consider",
+    courtconsiderationdocuments_multiupload_1: "Evidence for the court",
     // D9: each declaration says what it declares, so the two cannot be confused on a minor application.
     ajconsent_checkboxes_1: "Declaration that the information given is true",
     onbehalfofminordeclaration_checkboxes_1: "Declaration made on behalf of the minor",
@@ -92,6 +94,8 @@ const en = {
     legalrepresentative_email_1: "Your email address, for queries about the application",
     contacttelephonenumber_number_1: "Contact number"
   },
+  // The court-consideration answer is saved as codes; the summary shows the words the citizen ticked.
+  values: { courtconsideration_checkboxes_1: COURT_CONSIDERATION_OPTIONS.en },
   // `<h2>` groupings exactly as the captured summary has them: most pages get none, which is why early
   // rows sit under no heading at all. Faithful rather than tidied — the grouping is not a listed defect.
   sections: {
@@ -197,15 +201,17 @@ const cy: typeof en = {
     britishcitizen_radios_1: "Dinasyddiaeth Brydeinig",
     [CITIZENSHIP_SECTION_ROW]: "Adran o Ddeddf Cenedligrwydd Prydeinig 1981",
     ajuploadsupporting_multiupload_1: "Dogfennau ategol",
-    // TODO(welsh): the next two are English placeholders until translated.
+    // TODO(welsh): the next three are English placeholders until translated.
     courtconsideration_checkboxes_1: "Anything for the court to consider",
     courtconsideration_textarea_1: "What you want the court to consider",
+    courtconsiderationdocuments_multiupload_1: "Evidence for the court",
     ajconsent_checkboxes_1: "Datganiad bod yr wybodaeth a roddwyd yn wir",
     onbehalfofminordeclaration_checkboxes_1: "Datganiad a wnaed ar ran y plentyn dan oed",
     submittersemailaddress_email_1: "Cyfeiriad e-bost ar gyfer gohebiaeth",
     legalrepresentative_email_1: "Eich cyfeiriad e-bost, ar gyfer ymholiadau am y cais",
     contacttelephonenumber_number_1: "Rhif cyswllt"
   },
+  values: { courtconsideration_checkboxes_1: COURT_CONSIDERATION_OPTIONS.cy },
   sections: {
     // TODO(welsh): English placeholder until translated.
     legalrepresentative: "Your details",
@@ -269,6 +275,7 @@ const minorEn = {
     placeofbirth_select_1: "Minor's country of birth",
     parentstatusatbirth_radios_1: "Parent's status when the minor was born"
   },
+  values: { courtconsideration_checkboxes_1: MINOR_COURT_CONSIDERATION_OPTIONS.en },
   sections: { ajnationality: "Minor's nationality" },
   blockers: {
     "no-citizenship-section":
@@ -284,6 +291,7 @@ const minorCy = {
     placeofbirth_select_1: "Minor's country of birth",
     parentstatusatbirth_radios_1: "Parent's status when the minor was born"
   },
+  values: { courtconsideration_checkboxes_1: MINOR_COURT_CONSIDERATION_OPTIONS.cy },
   sections: { ajnationality: "Minor's nationality" },
   blockers: {
     "no-citizenship-section":
