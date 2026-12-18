@@ -189,8 +189,14 @@ servers; they are run by hand at Task 5 and Task 6, not as validation commands.
 ## Implementation Steps
 
 ### Task 0: Baseline
-- [ ] On this worktree (fresh `origin/master` plus the plan commit), run every validation command and record that each
+- [x] On this worktree (fresh `origin/master` plus the plan commit), run every validation command and record that each
   is green and the `yarn test` counts. If any is red, stop and report it: a plan must not start from red.
+
+Done as: every validation command green on 2026-12-18 at 341f292 (`yarn install --immutable`, `yarn lint` (1 info, no
+fixes), `yarn build`, `yarn test`, `yarn test:conformance:spec` 13/13, `git diff --check` clean). Baseline `yarn test`
+counts: web 1340 passed + 8 skipped (101 files + 1 skipped); deed-poll-journey 470 (42 files); deed-poll-api-client 251
+(3); express-govuk-starter 145 (13); cloud-native-platform 143 (12); simple-router 43 (4); express-session-postgres 40
+(2); express-session-redis 7 (1). No code changed.
 
 ### Task 1: The library: textarea, exclusive options, list triggers, cleared fields, optional pages
 - [ ] Decision 6 in `page-definition.ts`, `page-validation.ts` and `check-answers.ts` (`isAnswered`), with tests for
