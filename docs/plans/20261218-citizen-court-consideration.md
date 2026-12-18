@@ -326,15 +326,26 @@ type-checked by any stage). No `// TODO(welsh)` added. Unit test counts unchange
 skipped; deed-poll-journey 528, 45 files).
 
 ### Task 6: Conformance notes and docs
-- [ ] Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 5 app, serially
+- [x] (not run: Redis and the IDAM simulator were stopped, see Done as) Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 5 app, serially
   (`node --test --test-concurrency=1 …`, mock reset first), and record per-suite numbers and which rows changed. Never
   quote a blended score. A row that turns red because the route now passes two pages the spec does not have is
   expected; record it rather than changing the harness.
-- [ ] `docs/conformance.md`: under "Deliberate divergences", the two pages (not in the captured service; added by the
+- [x] `docs/conformance.md`: under "Deliberate divergences", the two pages (not in the captured service; added by the
   business, 2026-12-17) and the reworded guidance line.
-- [ ] `docs/external-dependencies.md`: a deed-poll-api row (blocking merge: api#319 on AAT and demo) and the Welsh
+- [x] `docs/external-dependencies.md`: a deed-poll-api row (blocking merge: api#319 on AAT and demo) and the Welsh
   table for this plan's placeholders.
-- [ ] `.claude/rules/frontend.md` and the `page-registry.ts` header: the page count.
+- [x] `.claude/rules/frontend.md` and the `page-registry.ts` header: the page count.
+
+Done as: the parity, improvements and integrity suites were **not run** on 2026-12-18: the app needs Redis and the
+IDAM simulator, and `deed-poll-redis` and `deed-poll-idam` were stopped (the plan does not start containers). Run them
+serially, mock reset first, with e2e before merging, and record the numbers under "Court consideration (2026-12-18)" in
+`docs/conformance.md`, which lists the rows to expect to move (edges into `/ajconsent` and the `J-` orderings). Docs:
+`docs/conformance.md` gains a "Deliberate divergences" entry for the two pages and the guidance line, and that dated
+section; `docs/external-dependencies.md` gains a "Court consideration" row in the deed-poll-api table (blocking merge:
+api#319 on AAT and demo) and a "Welsh strings awaiting translation (court consideration)" table covering the 16
+`// TODO(welsh)` markers this plan added; `.claude/rules/frontend.md` and the `page-registry.ts` header say 33 pages
+(the header also names the two pages as not in the spec). No code or test changed; validation green, test counts as
+Task 5.
 
 ## Success criteria
 
