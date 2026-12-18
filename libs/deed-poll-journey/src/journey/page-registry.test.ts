@@ -55,4 +55,11 @@ describe("pageForId", () => {
       "ajuploadsupporting"
     ]);
   });
+
+  it("should hold the court-consideration question between the supporting documents and the declaration", () => {
+    const ids = PAGES.map((page) => page.id);
+    const start = ids.indexOf("ajuploadsupporting");
+
+    expect(ids.slice(start, start + 3)).toEqual(["ajuploadsupporting", "courtconsideration", "ajconsent"]);
+  });
 });

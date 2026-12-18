@@ -211,7 +211,7 @@ describe("ajuploadsupporting page", () => {
     expect(model(render).errors).toEqual([{ text: "Select a file to upload", href: `#${FIELD}` }]);
   });
 
-  it("should continue to the declaration once a file is held, though the POST carries none", async () => {
+  it("should continue to the court-consideration question once a file is held, though the POST carries none", async () => {
     const { req, res, redirect } = context();
     withFile(req, PDF);
     await POST(req, res, vi.fn());
@@ -219,7 +219,7 @@ describe("ajuploadsupporting page", () => {
 
     await POST(req, res, vi.fn());
 
-    expect(redirect).toHaveBeenLastCalledWith("/ajconsent");
+    expect(redirect).toHaveBeenLastCalledWith("/courtconsideration");
   });
 
   it("should keep the change marker on the redirect, so a summary change link still returns to the summary", async () => {

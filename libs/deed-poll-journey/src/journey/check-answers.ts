@@ -13,7 +13,7 @@
  */
 import type { Answers, AnswerValue, JourneyState } from "./answer-store.js";
 import { CHECK_ANSWERS_PATH, JOURNEY_START_PATH } from "./journey-paths.js";
-import { ADDRESS_PARTS, type FieldDefinition, type PageDefinition } from "./page-definition.js";
+import { ADDRESS_PARTS, type FieldDefinition, type PageDefinition, triggerHolds } from "./page-definition.js";
 import { PAGES } from "./page-registry.js";
 import { isOptionalPage } from "./page-validation.js";
 import { type HeldFile, heldUploads, isStored } from "./uploads.js";
@@ -197,7 +197,9 @@ function isAnswered(page: PageDefinition, state: JourneyState): boolean {
  * not an absence worth hiding.
  */
 function answeredRows(page: PageDefinition, state: JourneyState, copy: SummaryCopy): SummaryRow[] {
-  return page.fields.map((field) => {
+  // A field the answers cleared is not part of the application, so it has no row: "Not provided" would read as a gap.
+  const shown = page.fields.filter((field) => !(field.clearedWhen && triggerHolds(page, field.clearedWhen, state.answers)));
+  return shown.map((field) => {
     const value = field.type === "multiupload" ? filenames(state, field.name) : state.answers[field.name];
     return row(copy, field.name, formatValue(field, value, copy), page.path);
   });

@@ -35,6 +35,7 @@ import { checkAnswers } from "./pages/check-answers.js";
 import { citizenshipsection } from "./pages/citizenshipsection.js";
 import { consentlettertolodgeonbehalfofanadult } from "./pages/consentlettertolodgeonbehalfofanadult.js";
 import { contacttelephonenumber } from "./pages/contacttelephonenumber.js";
+import { courtconsideration } from "./pages/courtconsideration.js";
 import { dateofbirth } from "./pages/dateofbirth.js";
 import { journeytype } from "./pages/journeytype.js";
 import { legalrepresentative } from "./pages/legalrepresentative.js";
@@ -79,6 +80,7 @@ const DEFINITIONS: readonly PageDefinition[] = [
   ajuploadsupportinginfo,
   supportingDocumentsForMinor,
   ajuploadsupporting,
+  courtconsideration,
   ajconsent,
   submittersemailaddress,
   contacttelephonenumber,

@@ -60,6 +60,8 @@ const COPY: SummaryCopy = {
     britishcitizen_radios_1: "British citizen",
     [CITIZENSHIP_SECTION_ROW]: "Act section",
     ajuploadsupporting_multiupload_1: "Documents",
+    courtconsideration_checkboxes_1: "Anything for the court to consider",
+    courtconsideration_textarea_1: "What you want the court to consider",
     ajconsent_checkboxes_1: "Declaration that the information given is true",
     onbehalfofminordeclaration_checkboxes_1: "Declaration made on behalf of the minor",
     submittersemailaddress_email_1: "Email address for correspondence",
@@ -369,10 +371,24 @@ describe("answerGroups", () => {
       "Naturalisation",
       "Act section",
       "Documents",
+      // "Tell us more" was cleared by "No, there is nothing else", so it has no row.
+      "Anything for the court to consider",
       "Declaration that the information given is true",
       "Email address for correspondence",
       "Contact number"
     ]);
+  });
+
+  it("should show what the citizen wants the court to consider when a reason is ticked", () => {
+    const state = ownNameJourney();
+    state.answers.courtconsideration_checkboxes_1 = ["NonPublication"];
+    state.answers.courtconsideration_textarea_1 = "Please do not publish";
+
+    const labels = answerGroups(state, COPY)
+      .flatMap((group) => group.rows)
+      .map((row) => row.key.text);
+
+    expect(labels).toEqual(expect.arrayContaining(["Anything for the court to consider", "What you want the court to consider"]));
   });
 
   it("should leave out questions from a branch the applicant abandoned", () => {
@@ -512,6 +528,7 @@ describe("the legal-representative and on-behalf branches", () => {
     "/ajnationality",
     "/naturalisation",
     "/ajuploadsupporting",
+    "/courtconsideration",
     "/ajconsent",
     "/submittersemailaddress",
     "/contacttelephonenumber"
@@ -591,6 +608,7 @@ describe("the complete minor journey", () => {
     "/naturalisation",
     "/onbehalfofminordeclaration",
     "/ajuploadsupporting",
+    "/courtconsideration",
     "/ajconsent",
     "/submittersemailaddress",
     "/contacttelephonenumber"
@@ -642,6 +660,7 @@ describe("the complete minor journey", () => {
       [null, ["Act section"]],
       ["Minor declaration", ["Declaration made on behalf of the minor"]],
       [null, ["Documents"]],
+      [null, ["Anything for the court to consider"]],
       [null, ["Declaration that the information given is true"]],
       [null, ["Email address for correspondence"]],
       [null, ["Contact number"]]
@@ -789,6 +808,7 @@ function ownNameJourney(): JourneyState {
       ajcurrentstatus_radios_1: "Widowed",
       ajnationality_radios_1: "British citizen",
       naturalisation_radios_1: "Yes",
+      courtconsideration_checkboxes_1: ["None"],
       ajconsent_checkboxes_1: ["By ticking this box, I declare that all the information provided is true and documents provided are genuine"],
       submittersemailaddress_email_1: "applicant@example.com",
       contacttelephonenumber_number_1: "01632 960001"
@@ -854,6 +874,7 @@ function completeMinorJourney(): JourneyState {
       minorsnewname_text_2: "",
       minorsoldname_text_2: "",
       onbehalfofminordeclaration_checkboxes_1: [ONBEHALFOFMINOR_DECLARATION],
+      courtconsideration_checkboxes_1: ["None"],
       ajconsent_checkboxes_1: [AJCONSENT_DECLARATION],
       submittersemailaddress_email_1: "parent@example.com",
       contacttelephonenumber_number_1: "01632 960001"

@@ -32,6 +32,10 @@ describe("ajconsent", () => {
     expect(validatePage(PAGE, { [FIELD]: ["I agree"] }).valid).toBe(false);
   });
 
+  it("should fall back to the court-consideration question for its Back link when there is no trail", () => {
+    expect(ajconsent.backLink).toBe("/courtconsideration");
+  });
+
   it("should continue to the email address page", () => {
     expect(ajconsent.next({})).toBe("/submittersemailaddress");
   });

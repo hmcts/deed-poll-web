@@ -81,6 +81,8 @@ const en = {
     britishcitizen_radios_1: "British citizenship",
     [CITIZENSHIP_SECTION_ROW]: "Section of the British Nationality Act 1981",
     ajuploadsupporting_multiupload_1: "Supporting documents",
+    courtconsideration_checkboxes_1: "Anything for the court to consider",
+    courtconsideration_textarea_1: "What you want the court to consider",
     // D9: each declaration says what it declares, so the two cannot be confused on a minor application.
     ajconsent_checkboxes_1: "Declaration that the information given is true",
     onbehalfofminordeclaration_checkboxes_1: "Declaration made on behalf of the minor",
@@ -195,6 +197,9 @@ const cy: typeof en = {
     britishcitizen_radios_1: "Dinasyddiaeth Brydeinig",
     [CITIZENSHIP_SECTION_ROW]: "Adran o Ddeddf Cenedligrwydd Prydeinig 1981",
     ajuploadsupporting_multiupload_1: "Dogfennau ategol",
+    // TODO(welsh): the next two are English placeholders until translated.
+    courtconsideration_checkboxes_1: "Anything for the court to consider",
+    courtconsideration_textarea_1: "What you want the court to consider",
     ajconsent_checkboxes_1: "Datganiad bod yr wybodaeth a roddwyd yn wir",
     onbehalfofminordeclaration_checkboxes_1: "Datganiad a wnaed ar ran y plentyn dan oed",
     submittersemailaddress_email_1: "Cyfeiriad e-bost ar gyfer gohebiaeth",

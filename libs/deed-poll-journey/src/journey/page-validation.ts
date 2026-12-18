@@ -132,9 +132,13 @@ export function isOptionalPage(page: PageDefinition, answers: Answers): boolean 
   return page.fields.length > 0 && page.fields.every((field) => !isEffectivelyRequired(page, field, answers));
 }
 
-/** Is this field required for THIS submission, counting any `requiredWhen` trigger? */
+/**
+ * Is this field required for THIS submission, counting any `requiredWhen` trigger? A field its `clearedWhen` has cleared
+ * is not: "None" with a reason is refused on the checkboxes, and asking for text the answer also clears contradicts it.
+ */
 function isEffectivelyRequired(page: PageDefinition, field: FieldDefinition, answers: Answers): boolean {
   if (field.required) return true;
+  if (field.clearedWhen && triggerHolds(page, field.clearedWhen, answers)) return false;
   return field.requiredWhen !== undefined && triggerHolds(page, field.requiredWhen, answers);
 }
 

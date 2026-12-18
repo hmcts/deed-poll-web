@@ -50,6 +50,7 @@ describe("check-answers page", () => {
       "Certificate of naturalisation or registration",
       "Section of the British Nationality Act 1981",
       "Supporting documents",
+      "Anything for the court to consider",
       "Declaration that the information given is true",
       "Email address for correspondence",
       "Contact number"
@@ -424,7 +425,7 @@ describe("check-answers page", () => {
 
     await POST(req, res, vi.fn());
 
-    expect(rows(render)).toHaveLength(17);
+    expect(rows(render)).toHaveLength(18);
   });
 
   it("should render Welsh copy when the locale is cy", async () => {
@@ -500,6 +501,7 @@ describe("check-answers page on a minor journey", () => {
       "Section of the British Nationality Act 1981",
       "Declaration made on behalf of the minor",
       "Supporting documents",
+      "Anything for the court to consider",
       "Declaration that the information given is true",
       "Email address for correspondence",
       "Contact number"
@@ -730,6 +732,7 @@ function completeJourney(): JourneyState {
       ajcurrentstatus_radios_1: "Widowed",
       ajnationality_radios_1: "British citizen",
       naturalisation_radios_1: "Yes",
+      courtconsideration_checkboxes_1: ["None"],
       ajconsent_checkboxes_1: ["By ticking this box, I declare that all the information provided is true and documents provided are genuine"],
       submittersemailaddress_email_1: "applicant@example.com",
       contacttelephonenumber_number_1: "01632 960001"
@@ -765,6 +768,7 @@ function minorJourney(): JourneyState {
       placeofbirth_select_1: "England",
       parentstatusatbirth_radios_1: "Yes",
       onbehalfofminordeclaration_checkboxes_1: [ONBEHALFOFMINOR_DECLARATION],
+      courtconsideration_checkboxes_1: ["None"],
       ajconsent_checkboxes_1: [AJCONSENT_DECLARATION],
       submittersemailaddress_email_1: "parent@example.com",
       contacttelephonenumber_number_1: "01632 960001"

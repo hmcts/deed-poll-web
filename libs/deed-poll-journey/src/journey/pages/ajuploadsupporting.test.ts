@@ -30,7 +30,7 @@ describe("ajuploadsupporting", () => {
     expect(validatePage(PAGE, {}, { [FIELD]: 1 }).valid).toBe(true);
   });
 
-  it("should lead to the declaration", () => {
-    expect(ajuploadsupporting.next({})).toBe("/ajconsent");
+  it("should lead to the court-consideration question", () => {
+    expect(ajuploadsupporting.next({})).toBe("/courtconsideration");
   });
 });

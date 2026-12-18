@@ -12,6 +12,7 @@
   A field type not handled here renders nothing. That is caught loudly: the conformance parity
   suite has one generated test per spec field asserting its control exists.
 #}
+{% from "govuk/components/character-count/macro.njk" import govukCharacterCount %}
 {% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
 {% from "govuk/components/date-input/macro.njk" import govukDateInput %}
 {% from "govuk/components/error-message/macro.njk" import govukErrorMessage %}
@@ -134,6 +135,23 @@
           {% endfor %}
         {% endcall %}
       </div>
+
+    {% elif field.type == "textarea" %}
+      {# A character count rather than a bare textarea: the field has a limit the citizen should see before they meet
+         it. `maxlength` here drives the count only; the server counts as the api does, a CRLF as one character. #}
+      {{ govukCharacterCount({
+        id: field.name,
+        name: field.inputName,
+        maxlength: field.maxLength,
+        value: field.value,
+        label: {
+          text: field.label,
+          isPageHeading: field.legendIsPageHeading,
+          classes: "govuk-label--l" if field.legendIsPageHeading else "govuk-label--m"
+        },
+        hint: { text: field.hint } if field.hint,
+        errorMessage: field.errorMessage
+      }) }}
 
     {% elif field.type in ["text", "email", "tel", "number"] %}
       {# `tel` carries no numeric validation, here or on the server — a phone number people type

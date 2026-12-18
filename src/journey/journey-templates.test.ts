@@ -160,6 +160,7 @@ describe("journey templates", () => {
     "parentstatusatbirth",
     "britishcitizen",
     "onbehalfofminordeclaration",
+    "courtconsideration",
     "ajconsent",
     "submittersemailaddress",
     "contacttelephonenumber",
@@ -220,6 +221,42 @@ describe("journey templates", () => {
 
     expect(html).toContain("govuk-error-summary");
     expect(html).toContain('href="#ajnewname_text_1"');
+  });
+});
+
+describe("courtconsideration", () => {
+  const page = pageForId("courtconsideration");
+  const html = env.render("courtconsideration.njk", {
+    ...model("courtconsideration"),
+    fields: [
+      {
+        name: page.fields[0].name,
+        inputName: `answers[${page.fields[0].name}]`,
+        type: "checkboxes",
+        legend: "A legend",
+        legendIsPageHeading: true,
+        items: [{ value: "Other", text: "Other", checked: false }, { divider: "or" }, { value: "None", text: "None", checked: false, behaviour: "exclusive" }]
+      },
+      {
+        name: page.fields[1].name,
+        inputName: `answers[${page.fields[1].name}]`,
+        type: "textarea",
+        label: "Tell us more",
+        legendIsPageHeading: false,
+        maxLength: 1000
+      }
+    ]
+  });
+
+  it("should render Tell us more as a GOV.UK character count of 1,000", () => {
+    expect(html).toContain('data-module="govuk-character-count"');
+    expect(html).toContain('data-maxlength="1000"');
+    expect(html).toMatch(/<textarea[^>]*name="answers\[courtconsideration_textarea_1\]"/);
+  });
+
+  it("should render the divider and the exclusive behaviour on No, there is nothing else", () => {
+    expect(html).toContain('<div class="govuk-checkboxes__divider">or</div>');
+    expect(html).toMatch(/value="None"[^>]*data-behaviour="exclusive"/);
   });
 });
 
@@ -299,13 +336,15 @@ function model(id: string): Record<string, unknown> {
     hasUpload: page.hasUpload === true,
     continue: "Continue",
     csrfToken: "a-token",
-    fields: page.fields.map((field) => ({
+    fields: page.fields.map((field, index) => ({
       name: field.name,
       inputName: `answers[${field.name}]`,
       type: field.type,
       label: field.type === "address" || field.type === "date" ? undefined : "A label",
       legend: "A legend",
-      legendIsPageHeading: !OWN_HEADING.has(id),
+      // Only the first field's legend can be the h1: a page's later fields (`/courtconsideration`'s "Tell us more") are not.
+      legendIsPageHeading: index === 0 && !OWN_HEADING.has(id),
+      maxLength: field.maxLength,
       items: field.options?.map((option) => ({ value: option.value, text: option.value, checked: false })),
       parts: partsFor(field.type, field.name),
       accept: undefined

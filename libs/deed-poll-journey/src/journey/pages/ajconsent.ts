@@ -23,7 +23,8 @@ export const AJCONSENT_DECLARATION = "By ticking this box, I declare that all th
 export const ajconsent: PageDefinition = {
   id: "ajconsent",
   path: "/ajconsent",
-  backLink: "/ajuploadsupporting",
+  // The fallback only: the route walk gives `/courtconsiderationdocuments` when the citizen passed it.
+  backLink: "/courtconsideration",
   fields: [
     {
       name: "ajconsent_checkboxes_1",

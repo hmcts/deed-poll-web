@@ -220,12 +220,29 @@ Rendering in `journey-fields.njk` is Task 2's. No `// TODO(welsh)` added. Test c
 (42 → 43 files); web 1340 + 8 skipped, unchanged; other workspaces unchanged.
 
 ### Task 2: `/courtconsideration`
-- [ ] Definition, registry entry (after `ajuploadsupporting`), route file with en/cy and `minorCopy` (decision 4),
+- [x] Definition, registry entry (after `ajuploadsupporting`), route file with en/cy and `minorCopy` (decision 4),
   template, `journey-fields.njk` rendering for the textarea and the exclusive option, and the save of `null` for "Tell us
   more" under `None` (decision 3) through the existing draft save.
-- [ ] `ajuploadsupporting.next` and `ajconsent.backLink` (decision 1).
-- [ ] Tests: each refusal on both routes; the codes are what is saved, whatever the language; `None` saves the text as
+- [x] `ajuploadsupporting.next` and `ajconsent.backLink` (decision 1).
+- [x] Tests: each refusal on both routes; the codes are what is saved, whatever the language; `None` saves the text as
   `null`; routing to the documents page or `/ajconsent`; the character count's markup; minor copy on the minor route.
+
+Done as: definition `pages/courtconsideration.ts` (codes, `None` exclusive, the textarea with `requiredWhen` on the five
+reasons and `clearedWhen` on `None`), registered after `ajuploadsupporting`; route file with en/cy and `minorCopy` for the
+three options whose wording names the minor; template extends `journey-question.njk` only. `journey-page.ts` now emits
+`behaviour: "exclusive"` on an exclusive option and a `{ divider }` item before it when the field's copy has one;
+`journey-fields.njk` renders `textarea` with `govukCharacterCount` (`maxlength` from the derived 1,000). Two library
+changes the plan did not name: (1) `isEffectivelyRequired` no longer requires a field its `clearedWhen` holds, so a
+crafted `None` + reason post gets only the exclusive error, not also "Tell us what you want the court to consider";
+(2) `answerGroups` gives no row to a field its `clearedWhen` holds, so the summary and `onRouteAnswers` still match under
+`None` (the lib's "carry exactly the fields the summary put rows against" test). Brought forward from Task 4 so the
+"label every row" guard stays green: the two en/cy row labels on `/check-answers` ("Anything for the court to consider",
+"What you want the court to consider"); the option text in place of the codes, and the evidence row, remain Task 4's.
+Complete-journey fixtures in `check-answers.test.ts` (lib and web) and `pay-for-application.test.ts` now answer the
+question with `None`. The template test's view model makes only the first field's legend the h1. web#149 not merged: no
+`section` added; the second to merge adds it. `// TODO(welsh)` added: the page's whole `cy` copy and `minorCopy.cy`
+(English placeholders), and the two `cy` row labels on `/check-answers`. Test counts: deed-poll-journey 500 → 516 (43 → 44
+files); web 1340 → 1370 + 8 skipped (101 → 102 files + 1 skipped); other workspaces unchanged.
 
 ### Task 3: `/courtconsiderationdocuments`
 - [ ] Definition (optional multiupload), registry entry, route with en/cy and `minorCopy`, template with the shared

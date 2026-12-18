@@ -461,6 +461,17 @@ describe("validatePage", () => {
     it("should accept the text when the trigger requires it and it is given", () => {
       expect(validatePage(definition, { reasons_checkboxes_1: ["NonPublication", "Other"], reason_textarea_1: "Please" }).valid).toBe(true);
     });
+
+    it("should not require the text when its clearedWhen also holds, so None with a reason gets only the exclusive error", () => {
+      const cleared = page([
+        { ...definition.fields[0], errors: { exclusive: "Select None on its own" } },
+        { ...definition.fields[1], clearedWhen: { field: "reasons_checkboxes_1", hasValue: ["None"] } }
+      ]);
+
+      const result = validatePage(cleared, { reasons_checkboxes_1: ["None", "Other"] });
+
+      expect(result.errors).toEqual([{ text: "Select None on its own", href: "#reasons_checkboxes_1" }]);
+    });
   });
 
   describe("isOptionalPage", () => {
