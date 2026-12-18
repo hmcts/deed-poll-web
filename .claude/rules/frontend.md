@@ -97,8 +97,7 @@ Components are reusable parts of the user interface.
 
 ## Journey Pages — read this before the Page Controller Pattern below
 
-The 33 pages of the applicant journey (the spec's 25, less `/ajnationalityact`, plus the seven citizenship
-derivation pages and the two court-consideration pages; every page in `page-registry.ts`) do **not** use the hand-written controller pattern below.
+The 33 pages of the applicant journey (every page in `page-registry.ts`) do **not** use the hand-written controller pattern below.
 They are data plus copy:
 
 1. **Page definition** in `libs/deed-poll-journey/src/journey/pages/<id>.ts` — field names, types,
@@ -123,6 +122,13 @@ laid over it when `journeytype_radios_1` is Minor (`withOverride` in `src/journe
 replace whole; option text may change, option values never do. The override must mirror in `cy` and may only name
 paths the base copy has, or `assertOverridesBase` throws at load. Do not fork a page for the minor (there is no
 `/minorsnationality`) or branch on the journey type in a template; see `ajnationality.ts` and `citizenshipsection.ts`.
+
+Field mechanics live in the definition, not the route file (`page-definition.ts`): a `textarea` field is bounded at 1,000
+characters with CRLF counted once, as the api counts it; `exclusive: true` on an option makes it unselectable with others
+(validated server-side, the GOV.UK "or" behaviour is only a hint); `requiredWhen` / `clearedWhen` take a `{ field, hasValue[] }`
+condition on a field of the same page, and a cleared field is saved as `null`; an optional page counts as answered, and its
+evidence row shows only when the route reaches it. Check-answers shows option text through `SummaryCopy.values`, not the code;
+`src/journey/court-consideration-options.ts` is the example.
 
 Shared helpers must live **outside** `pages/` — `simple-router` mounts every `.ts` under `pages/` as a
 URL. `src/journey/` is where they go.

@@ -13,12 +13,12 @@
 import type { Answers } from "../answer-store.js";
 import type { PageDefinition } from "../page-definition.js";
 
-export const COURT_CONSIDERATION_FIELD = "courtconsideration_checkboxes_1";
-export const COURT_CONSIDERATION_TEXT_FIELD = "courtconsideration_textarea_1";
-export const COURT_CONSIDERATION_NONE = "None";
+const COURT_CONSIDERATION_FIELD = "courtconsideration_checkboxes_1";
+const COURT_CONSIDERATION_TEXT_FIELD = "courtconsideration_textarea_1";
+const COURT_CONSIDERATION_NONE = "None";
 
 /** Every code except `None`, in the order the api lists them. */
-export const COURT_CONSIDERATION_REASONS = ["NonPublication", "DomesticAbuse", "SeparatedOrEstranged", "DeclarantRequirementsNotMet", "Other"];
+const COURT_CONSIDERATION_REASONS = ["NonPublication", "DomesticAbuse", "SeparatedOrEstranged", "DeclarantRequirementsNotMet", "Other"];
 
 export const courtconsideration: PageDefinition = {
   id: "courtconsideration",

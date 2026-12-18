@@ -299,7 +299,7 @@ deed-poll-journey 524 → 528; web 1386 → 1396 + 8 skipped (103 → 104 files 
   then changes the answer to "No, there is nothing else" through the change link and sees the documents row gone;
   axe on both new pages; one Welsh check on `/courtconsideration`. The minor's non-publication wording is checked in
   the page test, not here.
-- [x] (not run: Redis and the IDAM simulator were stopped, see Done as) Run `yarn test:e2e --workers=1` by hand and record the result. First check ports 3000 and 3200 (another
+- [ ] (not run: Redis and the IDAM simulator were stopped, see Done as) Run `yarn test:e2e --workers=1` by hand and record the result. First check ports 3000 and 3200 (another
   worktree's mock may hold 3200) and that Redis and the IDAM simulator (`deed-poll-idam`, :5556) are already running;
   **do not start containers**: if either is missing, record that e2e was not run and stop. If 3200 is taken, run this
   worktree's mock on 3201 (`DEED_POLL_API_MOCK_PORT=3201 yarn mock:api`), start the app with
@@ -326,7 +326,7 @@ type-checked by any stage). No `// TODO(welsh)` added. Unit test counts unchange
 skipped; deed-poll-journey 528, 45 files).
 
 ### Task 6: Conformance notes and docs
-- [x] (not run: Redis and the IDAM simulator were stopped, see Done as) Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 5 app, serially
+- [ ] (not run: Redis and the IDAM simulator were stopped, see Done as) Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 5 app, serially
   (`node --test --test-concurrency=1 …`, mock reset first), and record per-suite numbers and which rows changed. Never
   quote a blended score. A row that turns red because the route now passes two pages the spec does not have is
   expected; record it rather than changing the harness.
