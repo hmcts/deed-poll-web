@@ -226,6 +226,52 @@ describe("the minor's consent letter", () => {
   });
 });
 
+describe("the court-consideration evidence", () => {
+  const EVIDENCE_FIELD = "courtconsiderationdocuments_multiupload_1";
+  const EVIDENCE_FILE = { id: "4", name: "police-report.pdf", mimeType: "application/pdf", size: 1024, documentId: "doc-4" };
+
+  it("should stop the route at /courtconsiderationdocuments when a reason is ticked and the page has not been reached", () => {
+    const state = withReason(ownNameJourney());
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/courtconsiderationdocuments" });
+  });
+
+  it("should count /courtconsiderationdocuments answered once the citizen continued past it with no files", () => {
+    const state = withReason(ownNameJourney());
+    state.visited = ["/courtconsiderationdocuments"];
+
+    expect(journeyStatus(state)).toEqual({ complete: true, nextPage: null });
+    expect(unstoredEvidencePage(state)).toBeNull();
+  });
+
+  it("should send its files and name it as unstored evidence when a file on the route is not stored", () => {
+    const state = withReason(ownNameJourney());
+    state.uploads = { ...state.uploads, [EVIDENCE_FIELD]: [EVIDENCE_FILE] };
+
+    expect(journeyStatus(state)).toEqual({ complete: true, nextPage: null });
+    expect(onRouteUploads(state)[EVIDENCE_FIELD]).toEqual([EVIDENCE_FILE]);
+
+    state.uploads = { ...state.uploads, [EVIDENCE_FIELD]: [{ ...EVIDENCE_FILE, documentId: undefined }] };
+    expect(unstoredEvidencePage(state)).toBe("/courtconsiderationdocuments");
+  });
+
+  it("should neither block on nor send its files when the answer is None", () => {
+    const state = ownNameJourney();
+    state.uploads = { ...state.uploads, [EVIDENCE_FIELD]: [{ ...EVIDENCE_FILE, documentId: undefined }] };
+
+    expect(unstoredEvidencePage(state)).toBeNull();
+    expect(onRouteUploads(state)[EVIDENCE_FIELD]).toBeUndefined();
+    expect(journeyStatus(state)).toEqual({ complete: true, nextPage: null });
+  });
+
+  function withReason(state: JourneyState): JourneyState {
+    return {
+      ...state,
+      answers: { ...state.answers, courtconsideration_checkboxes_1: ["NonPublication"], courtconsideration_textarea_1: "Please do not publish" }
+    };
+  }
+});
+
 describe("the minor through the citizenship chain", () => {
   const CHAIN_END = "/onbehalfofminordeclaration";
 

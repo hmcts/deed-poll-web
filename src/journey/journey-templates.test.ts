@@ -46,6 +46,7 @@ const OWN_HEADING = new Set([
   "onbehalfofminordeclaration",
   "consentlettertolodgeonbehalfofanadult",
   "minorsconsentletter",
+  "courtconsiderationdocuments",
   "citizenshipsection",
   "cannot-use-this-service"
 ]);
@@ -93,6 +94,17 @@ const EXTRAS: Record<string, Record<string, unknown>> = {
     wholeLetter: "Whole letter",
     quality: "Quality",
     naming: "Naming",
+    formatsHeading: "Document formats",
+    formats: "Formats",
+    filesHeading: "Files you have added",
+    files: [],
+    remaining: 7,
+    remainingText: "You can add 7 more files",
+    uploadButton: "Upload file",
+    removeButton: "Remove"
+  },
+  courtconsiderationdocuments: {
+    intro: "Intro",
     formatsHeading: "Document formats",
     formats: "Formats",
     filesHeading: "Files you have added",
@@ -172,6 +184,7 @@ describe("journey templates", () => {
     "ajuploadsupporting",
     "consentlettertolodgeonbehalfofanadult",
     "minorsconsentletter",
+    "courtconsiderationdocuments",
     "citizenshipsection",
     "cannot-use-this-service"
   ];
@@ -264,16 +277,19 @@ describe("courtconsideration", () => {
  * The held-file list renders only with a file held, so the loop above (`files: []`) never compiles it. Both
  * upload pages share it through `upload-file-list.njk`.
  */
-describe.each(["ajuploadsupporting", "consentlettertolodgeonbehalfofanadult", "minorsconsentletter"])("%s with a file held", (id) => {
-  const html = env.render(`${id}.njk`, { ...model(id), files: [{ id: "file-1", name: "letter.pdf", sizeMb: "0.1" }] });
+describe.each(["ajuploadsupporting", "consentlettertolodgeonbehalfofanadult", "minorsconsentletter", "courtconsiderationdocuments"])(
+  "%s with a file held",
+  (id) => {
+    const html = env.render(`${id}.njk`, { ...model(id), files: [{ id: "file-1", name: "letter.pdf", sizeMb: "0.1" }] });
 
-  it("should list the file with a remove form of its own, each form carrying the CSRF field", () => {
-    expect(html).toContain("letter.pdf");
-    expect(html).toContain('name="remove" value="file-1"');
-    expect(count(html, /<form[^>]*method="post"/gi)).toBe(2);
-    expect(count(html, /name="_csrf"/gi)).toBe(2);
-  });
-});
+    it("should list the file with a remove form of its own, each form carrying the CSRF field", () => {
+      expect(html).toContain("letter.pdf");
+      expect(html).toContain('name="remove" value="file-1"');
+      expect(count(html, /<form[^>]*method="post"/gi)).toBe(2);
+      expect(count(html, /name="_csrf"/gi)).toBe(2);
+    });
+  }
+);
 
 /**
  * `check-answers` is not a question page, so it is outside the loop above. Its one rule worth compiling for: a

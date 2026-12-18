@@ -36,6 +36,7 @@ import { citizenshipsection } from "./pages/citizenshipsection.js";
 import { consentlettertolodgeonbehalfofanadult } from "./pages/consentlettertolodgeonbehalfofanadult.js";
 import { contacttelephonenumber } from "./pages/contacttelephonenumber.js";
 import { courtconsideration } from "./pages/courtconsideration.js";
+import { courtconsiderationdocuments } from "./pages/courtconsiderationdocuments.js";
 import { dateofbirth } from "./pages/dateofbirth.js";
 import { journeytype } from "./pages/journeytype.js";
 import { legalrepresentative } from "./pages/legalrepresentative.js";
@@ -81,6 +82,7 @@ const DEFINITIONS: readonly PageDefinition[] = [
   supportingDocumentsForMinor,
   ajuploadsupporting,
   courtconsideration,
+  courtconsiderationdocuments,
   ajconsent,
   submittersemailaddress,
   contacttelephonenumber,

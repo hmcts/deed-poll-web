@@ -4,8 +4,8 @@ import { journeyStatus } from "./check-answers.js";
 import type { PageDefinition } from "./page-definition.js";
 import { nextUnansweredPath } from "./resume.js";
 
-// No page in the registry is all-optional until the court-consideration evidence page lands, so the route walk is
-// exercised against a three-page registry: a required page, an optional upload page, then the summary.
+// The route walk is exercised against a small registry, so the rule is tested apart from the real route: a required
+// page, an optional upload page, then the summary.
 vi.mock("./page-registry.js", () => {
   const pages: PageDefinition[] = [
     {

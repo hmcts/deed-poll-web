@@ -805,6 +805,16 @@ describe("the citizen document operations", () => {
     expect(listed).toEqual([expect.objectContaining({ field: MINOR_CONSENT, name: "minor-consent.pdf" })]);
   });
 
+  it("should store and list a file under the court-consideration evidence field", async () => {
+    const id = await draftId();
+
+    const stored = await upload(id, { field: "courtconsiderationdocuments_multiupload_1", name: "police-report.pdf" });
+    const listed = await (await list(id)).json();
+
+    expect(stored.status).toBe(201);
+    expect(listed).toEqual([expect.objectContaining({ field: "courtconsiderationdocuments_multiupload_1", name: "police-report.pdf" })]);
+  });
+
   it("should refuse a submitted application's documents with 404", async () => {
     const id = await paidDraftId();
     await submit(id);

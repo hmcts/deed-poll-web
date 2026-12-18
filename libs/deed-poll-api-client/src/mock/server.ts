@@ -69,7 +69,8 @@ const KINDS: Record<string, "adult" | "minor"> = { Adult: "adult", Minor: "minor
 const DOCUMENT_FIELDS: readonly string[] = [
   "ajuploadsupporting_multiupload_1",
   "consentlettertolodgeonbehalfofanadult_multiupload_1",
-  "minorsconsentletter_multiupload_1"
+  "minorsconsentletter_multiupload_1",
+  "courtconsiderationdocuments_multiupload_1"
 ];
 const DOCUMENT_MIME_TYPES: readonly string[] = [
   "application/pdf",

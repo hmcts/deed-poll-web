@@ -245,13 +245,29 @@ question with `None`. The template test's view model makes only the first field'
 files); web 1340 → 1370 + 8 skipped (101 → 102 files + 1 skipped); other workspaces unchanged.
 
 ### Task 3: `/courtconsiderationdocuments`
-- [ ] Definition (optional multiupload), registry entry, route with en/cy and `minorCopy`, template with the shared
+- [x] Definition (optional multiupload), registry entry, route with en/cy and `minorCopy`, template with the shared
   upload partials, `uploadPage(FIELD)`.
-- [ ] `openapi.yaml`'s upload `field` enum, `contract.test.ts` and the mock's `DOCUMENT_FIELDS` gain
+- [x] `openapi.yaml`'s upload `field` enum, `contract.test.ts` and the mock's `DOCUMENT_FIELDS` gain
   `courtconsiderationdocuments_multiupload_1`.
-- [ ] Tests: upload, list and remove on the page; Continue with no files goes to `/ajconsent` and the page then counts as
+- [x] Tests: upload, list and remove on the page; Continue with no files goes to `/ajconsent` and the page then counts as
   answered; its files are gated only when on the route; changing the answer to `None` leaves its files off route, so
   payment start deletes them (a `pay-for-application.test.ts` case).
+
+Done as: definition `pages/courtconsiderationdocuments.ts` (one optional multiupload, back `/courtconsideration`, next
+`/ajconsent`), registered after `courtconsideration`; route file spreads `uploadPage(FIELD)` and adds `minorCopy`, which
+overrides only `body.intro` ("what you have told us about the minor"), since the title and hint name no one; template as
+`minorsconsentletter.njk`, without the witness, letter and naming paragraphs. The optional hint ("This is optional …")
+is the field's hint. The field joins the spec's upload enum, the contract test and the mock's `DOCUMENT_FIELDS`, with a
+mock test that stores and lists a file under it. Route and gate tests are in the lib's `check-answers.test.ts` (stops at
+the page until visited; visited with no files is complete; its unstored file is named by the gate; under `None` its file
+is neither gated nor sent) and in `pay-for-application.test.ts` (deleted at the api before payment under `None`, kept
+with a reason). `journey-templates.test.ts` lists the page (own heading, extras, the file-held case).
+`optional-page.test.ts`'s comment no longer says no registry page is optional. No check-answers row label added: no
+fixture reaches the page with a file, so the "label every row" guard is unaffected, and the evidence row is Task 4's.
+`// TODO(welsh)` added: the title, hint, intro, formats line, four rejections and `removeFailed` (English placeholders),
+and `minorCopy.cy`'s intro; label, headings, buttons, remaining line and the other rejections reuse the existing upload
+pages' Welsh. Test counts: deed-poll-journey 516 → 524 (44 → 45 files); deed-poll-api-client 251 → 252; web 1370 → 1386 +
+8 skipped (102 → 103 files + 1 skipped); other workspaces unchanged.
 
 ### Task 4: Check your answers, and the guidance line
 - [ ] Decision 4's three rows (en/cy labels, the options' text not the codes), in the right place on both routes; no

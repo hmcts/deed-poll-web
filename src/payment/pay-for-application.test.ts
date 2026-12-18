@@ -18,6 +18,8 @@ const NEXT_URL = "https://card.test/pay/RC-1";
 const ENV = { ...process.env };
 const MINOR_CONSENT_FIELD = "minorsconsentletter_multiupload_1";
 const MINOR_CONSENT_FILE = { id: "doc-3", documentId: "doc-3", name: "minor-consent.pdf", mimeType: "application/pdf", size: 1024 };
+const COURT_EVIDENCE_FIELD = "courtconsiderationdocuments_multiupload_1";
+const COURT_EVIDENCE_FILE = { id: "doc-4", documentId: "doc-4", name: "police-report.pdf", mimeType: "application/pdf", size: 1024 };
 
 describe("payForJourney", () => {
   beforeEach(() => {
@@ -244,6 +246,31 @@ describe("payForJourney", () => {
     expect(deleteDocument).toHaveBeenCalledWith("app-1", "doc-2", TOKEN, CONFIG);
     expect(vi.mocked(deleteDocument).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(startPayment).mock.invocationCallOrder[0] ?? 0);
     expect(Object.keys(state.uploads ?? {})).toEqual(["ajuploadsupporting_multiupload_1"]);
+  });
+
+  it("should delete the court-consideration evidence at the api before paying when the answer was changed to None", async () => {
+    const state = { ...completeJourney(), applicationId: "app-1" };
+    state.uploads = { ...state.uploads, [COURT_EVIDENCE_FIELD]: [COURT_EVIDENCE_FILE] };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+    expect(deleteDocument).toHaveBeenCalledTimes(1);
+    expect(deleteDocument).toHaveBeenCalledWith("app-1", "doc-4", TOKEN, CONFIG);
+    expect(vi.mocked(deleteDocument).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(startPayment).mock.invocationCallOrder[0] ?? 0);
+    expect(state.uploads?.[COURT_EVIDENCE_FIELD]).toBeUndefined();
+  });
+
+  it("should keep the court-consideration evidence when a reason is ticked", async () => {
+    const state = { ...completeJourney(), applicationId: "app-1" };
+    state.answers = { ...state.answers, courtconsideration_checkboxes_1: ["NonPublication"], courtconsideration_textarea_1: "Please do not publish" };
+    state.uploads = { ...state.uploads, [COURT_EVIDENCE_FIELD]: [COURT_EVIDENCE_FILE] };
+
+    const outcome = await payForJourney(sessionWith(state), CONFIG);
+
+    expect(outcome).toEqual({ status: "redirect", nextUrl: NEXT_URL });
+    expect(deleteDocument).not.toHaveBeenCalled();
+    expect(state.uploads?.[COURT_EVIDENCE_FIELD]).toEqual([COURT_EVIDENCE_FILE]);
   });
 
   it("should count an abandoned file the api no longer holds as deleted", async () => {
