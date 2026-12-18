@@ -15,12 +15,15 @@
 import { z } from "zod";
 import { type Answers, type AnswerValue, isParts } from "./answer-store.js";
 import { ageOn, londonToday } from "./minor-journey.js";
-import { ADDRESS_PARTS, type DateErrorCopy, type FieldDefinition, type PageDefinition } from "./page-definition.js";
+import { ADDRESS_PARTS, type DateErrorCopy, type FieldDefinition, type PageDefinition, triggerHolds } from "./page-definition.js";
 
 /** Permissive by design: GOV.UK guidance is to check for a plausible shape, not RFC 5322. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+$/;
 
 const DIGITS_ONLY = /^\d+$/;
+
+/** A CRLF or a lone CR, each of which `deed-poll-api` counts as one character. */
+const LINE_BREAK = /\r\n?/g;
 
 /** Shape of a UK postcode, deliberately not the full BS 7666 rule — see `addressSchema`. */
 const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
@@ -76,7 +79,7 @@ const UK_COUNTRIES = new Set([
  * without it a Continue press would report "Select a file" for files the service already holds.
  */
 export function validatePage(page: PageDefinition, answers: Answers, heldUploads: Record<string, number> = {}): ValidationResult {
-  const required = new Map(page.fields.map((field) => [field.name, isEffectivelyRequired(field, answers)]));
+  const required = new Map(page.fields.map((field) => [field.name, isEffectivelyRequired(page, field, answers)]));
   const schema = pageSchema(page, required);
   const result = schema.safeParse(normalise(page, answers, required, heldUploads));
 
@@ -119,12 +122,20 @@ export function anchorFor(field: FieldDefinition): string {
   return `#${field.name}`;
 }
 
+/**
+ * Does the page ask nothing it requires, given these answers?
+ *
+ * Such a page — an upload the citizen may skip — has no value to show it was answered, so the route walk and resume
+ * count it answered once it has been visited instead; otherwise an optional page left empty would stop the route.
+ */
+export function isOptionalPage(page: PageDefinition, answers: Answers): boolean {
+  return page.fields.length > 0 && page.fields.every((field) => !isEffectivelyRequired(page, field, answers));
+}
+
 /** Is this field required for THIS submission, counting any `requiredWhen` trigger? */
-function isEffectivelyRequired(field: FieldDefinition, answers: Answers): boolean {
+function isEffectivelyRequired(page: PageDefinition, field: FieldDefinition, answers: Answers): boolean {
   if (field.required) return true;
-  if (!field.requiredWhen) return false;
-  const trigger = answers[field.requiredWhen.field];
-  return typeof trigger === "string" && field.requiredWhen.hasValue.includes(trigger);
+  return field.requiredWhen !== undefined && triggerHolds(page, field.requiredWhen, answers);
 }
 
 /**
@@ -211,11 +222,17 @@ function checkboxesSchema(field: FieldDefinition): z.ZodType {
   const base = z.array(z.string(), { error: missingMessage(field) }).min(1, { error: missingMessage(field) });
   const allowed = allowedValues(field);
   if (!allowed) return base;
-  return base.refine((selected) => selected.every((value) => allowed.has(value)), { error: missingMessage(field) });
+
+  const exclusive = new Set(field.options?.filter((option) => option.exclusive).map((option) => option.value));
+  return base
+    .refine((selected) => selected.every((value) => allowed.has(value)), { error: missingMessage(field) })
+    .refine((selected) => selected.length === 1 || !selected.some((value) => exclusive.has(value)), {
+      error: field.errors?.exclusive ?? "Select one answer on its own, or untick it"
+    });
 }
 
 /**
- * Radios, text, email, tel and number.
+ * Radios, text, textarea, email, tel and number.
  *
  * `z.string()` rejects an array, which is the point: posting
  * `answers[journeytype_radios_1]=Minor&answers[journeytype_radios_1]=Adult` produced an array that
@@ -234,7 +251,11 @@ function scalarSchema(field: FieldDefinition): z.ZodType {
   }
 
   if (field.maxLength !== undefined) {
-    schema = schema.max(field.maxLength, { error: field.errors?.tooLong ?? `Your answer must be ${field.maxLength} characters or fewer` });
+    const max = field.maxLength;
+    const tooLong = field.errors?.tooLong ?? `Your answer must be ${max} characters or fewer`;
+    schema = countsLineBreakOnce(field)
+      ? schema.refine((value) => value.replace(LINE_BREAK, "\n").length <= max, { error: tooLong })
+      : schema.max(max, { error: tooLong });
   }
 
   if (field.type === "email") {
@@ -363,6 +384,10 @@ function dateProblem(parts: Record<string, string>, mustBePast: boolean, younger
   if (ageOn(date, today) >= youngerThanYears) return "too-old";
 
   return null;
+}
+
+function countsLineBreakOnce(field: FieldDefinition): boolean {
+  return field.type === "textarea" && field.lineBreaksCountOnce !== false;
 }
 
 function allowedValues(field: FieldDefinition): Set<string> | undefined {

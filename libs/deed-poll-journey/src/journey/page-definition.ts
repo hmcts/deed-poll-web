@@ -30,7 +30,8 @@ export const FIELD_BOUNDS: Record<string, number> = {
   text: 100,
   email: 256,
   tel: 30,
-  number: 4
+  number: 4,
+  textarea: 1000
 };
 
 /**
@@ -121,6 +122,39 @@ export function listCheckboxes(page: PageDefinition, answers: Answers): Answers 
   return listed;
 }
 
+/**
+ * Remove the page's fields whose `clearedWhen` trigger holds one of its values.
+ *
+ * Applied to what the page will store before it is validated, so a field the answer has made irrelevant is neither
+ * refused nor kept: an absent field is deleted from the journey and saved to the draft as `null`. Without it, text a
+ * citizen typed before choosing "No, there is nothing else" stays on the draft and the api refuses it at payment.
+ */
+export function dropClearedFields(page: PageDefinition, answers: Answers): Answers {
+  const kept: Answers = { ...answers };
+
+  for (const field of page.fields) {
+    if (field.clearedWhen && triggerHolds(page, field.clearedWhen, answers)) delete kept[field.name];
+  }
+
+  return kept;
+}
+
+/**
+ * Does the trigger field hold one of the condition's values?
+ *
+ * A checkboxes trigger on the same page is read as a list. Any other trigger must be a single string: an array posted
+ * for a radios field is a crafted request the field's own rule refuses, and coercing it here would make a second
+ * field required on the strength of an answer that is not an answer.
+ */
+export function triggerHolds(page: PageDefinition, condition: FieldCondition, answers: Answers): boolean {
+  const value = answers[condition.field];
+  const isList = page.fields.some((field) => field.name === condition.field && field.type === "checkboxes");
+
+  if (typeof value === "string") return condition.hasValue.includes(value);
+  if (isList && Array.isArray(value)) return value.some((item) => condition.hasValue.includes(item));
+  return false;
+}
+
 function compositeKeys(type: FieldDefinition["type"]) {
   if (type === "address") return ADDRESS_PARTS;
   if (type === "date") return DATE_PARTS;
@@ -187,7 +221,7 @@ export function localisePage(page: PageDefinition, copy: PageCopy): PageDefiniti
  * It is the no-JavaScript baseline of the GOV.UK accessible autocomplete, not a shortcut past the
  * "select as a last resort" guidance: 200 radios is not a usable alternative.
  */
-export type FieldType = "radios" | "checkboxes" | "select" | "text" | "email" | "number" | "tel" | "date" | "address" | "multiupload";
+export type FieldType = "radios" | "checkboxes" | "select" | "text" | "textarea" | "email" | "number" | "tel" | "date" | "address" | "multiupload";
 
 export interface FieldOption {
   /** Submitted value. Part of the spec, so not free to reword — unlike `text` and `hint`. */
@@ -196,6 +230,11 @@ export interface FieldOption {
   text?: string;
   /** Optional hint under the label. Supplied by `localisePage`. */
   hint?: string;
+  /**
+   * An answer that cannot be given with any other, such as "No, there is nothing else". Rendered with GOV.UK's
+   * exclusive behaviour, which is only a hint: the validator refuses it alongside another value.
+   */
+  exclusive?: boolean;
 }
 
 export interface FieldDefinition {
@@ -232,7 +271,17 @@ export interface FieldDefinition {
    * optional free-text box, so an applicant can select it, type nothing, and submit an application
    * with no citizenship section at all. Fidelity to the spec stops at data integrity.
    */
-  requiredWhen?: { field: string; hasValue: string[] };
+  requiredWhen?: FieldCondition;
+  /**
+   * Saves this field as `null` when another field holds one of the listed values, whatever was posted for it.
+   * See `dropClearedFields`.
+   */
+  clearedWhen?: FieldCondition;
+  /**
+   * For `textarea` fields: count a CRLF or a lone CR as one character, as `deed-poll-api` does. On unless set to
+   * false, so a browser's CRLF line breaks never make this service refuse what the api accepts or accept what it refuses.
+   */
+  lineBreaksCountOnce?: boolean;
   /** Visible label for a single input. Supplied by `localisePage`. */
   label?: string;
   /** Fieldset legend for radios, checkboxes and composites. Supplied by `localisePage`. */
@@ -241,6 +290,8 @@ export interface FieldDefinition {
   legendIsPageHeading?: boolean;
   /** Hint text. Supplied by `localisePage`. */
   hint?: string;
+  /** Text of the divider rendered before an exclusive option, e.g. "or". Supplied by `localisePage`. */
+  divider?: string;
   /**
    * Text of a `select`'s empty leading option, e.g. "Select a country". Supplied by `localisePage`.
    *
@@ -260,6 +311,12 @@ export interface FieldDefinition {
    * `localisePage` — they label the inputs and name the parts in error messages.
    */
   partLabels?: Record<string, string>;
+}
+
+/** A condition on another field's answer, read by `triggerHolds`. */
+export interface FieldCondition {
+  field: string;
+  hasValue: string[];
 }
 
 export interface PageDefinition {
@@ -291,6 +348,8 @@ export interface FieldCopy {
   legend?: string;
   legendIsPageHeading?: boolean;
   hint?: string;
+  /** Text of the divider before an exclusive option. */
+  divider?: string;
   /** Text of a `select`'s empty leading option. */
   defaultOption?: string;
   errorMessage?: string;
@@ -319,6 +378,8 @@ export interface FieldErrorCopy {
   format?: string;
   /** Above the field's numeric `max`. */
   tooHigh?: string;
+  /** An exclusive option posted with another. */
+  exclusive?: string;
   /** What is wrong with a `date`, per problem. */
   date?: DateErrorCopy;
   /** What is wrong with an `address`. */

@@ -15,6 +15,7 @@ import type { Answers, AnswerValue, JourneyState } from "./answer-store.js";
 import { CHECK_ANSWERS_PATH, JOURNEY_START_PATH } from "./journey-paths.js";
 import { ADDRESS_PARTS, type FieldDefinition, type PageDefinition } from "./page-definition.js";
 import { PAGES } from "./page-registry.js";
+import { isOptionalPage } from "./page-validation.js";
 import { type HeldFile, heldUploads, isStored } from "./uploads.js";
 
 /** The synthetic row for the section the service derived, keyed like a field so copy can name it. */
@@ -177,8 +178,13 @@ function journeyRoute(state: JourneyState): { pages: PageDefinition[]; firstUnan
  * `state.answers` — files accumulate across requests where every other answer replaces its
  * predecessor. Reading only `answers` leaves every upload page permanently unanswered, which reads as
  * "you still have questions to answer" to an applicant who has answered all of them.
+ *
+ * A page whose fields are all optional is answered once visited, so an upload the citizen chose to skip does not stop
+ * the route short of check your answers.
  */
 function isAnswered(page: PageDefinition, state: JourneyState): boolean {
+  // A page that requires nothing has no value to prove it was answered; continuing past it is the answer.
+  if (isOptionalPage(page, state.answers) && state.visited.includes(page.path)) return true;
   return page.fields.some((field) => (field.type === "multiupload" ? heldUploads(state, field.name).length > 0 : state.answers[field.name] !== undefined));
 }
 

@@ -8,7 +8,7 @@ import type { Session } from "express-session";
 import { type Answers, applyAnswers, getJourney, type JourneyState, markVisited, readPostedAnswers, takeReturnTo } from "./answer-store.js";
 import { refreshCitizenshipRecord } from "./citizenship-derivation.js";
 import { JOURNEY_START_PATH } from "./journey-paths.js";
-import { fieldNames, listCheckboxes, narrowComposites, type PageDefinition } from "./page-definition.js";
+import { dropClearedFields, fieldNames, listCheckboxes, narrowComposites, type PageDefinition } from "./page-definition.js";
 import { pageForPath } from "./page-registry.js";
 import { type ErrorEntry, type ErrorMessage, validatePage } from "./page-validation.js";
 import { heldUploadCounts } from "./uploads.js";
@@ -44,15 +44,17 @@ export function submitPage(page: PageDefinition, session: Session, body: Record<
   // and a crafted POST stores arbitrary text under it, which the draft save then sends to deed-poll-api.
   const names = page.fields.filter((field) => field.type !== "multiupload").map((field) => field.name);
   // Narrowed before anything reads it, so the value that is validated is the value that is stored.
-  const posted = listCheckboxes(page, narrowComposites(page, readPostedAnswers(body, names)));
+  const narrowed = listCheckboxes(page, narrowComposites(page, readPostedAnswers(body, names)));
 
   // Validate against what the submission WILL store: every other page's answers, plus this page's
   // fields taken only from the POST. Merging over the stored answers instead would let a cleared
   // required field pass — `readPostedAnswers` drops empties, so the old value would still be in
   // view — and then `applyAnswers` would delete it, storing an empty required answer.
-  const proposed: Answers = { ...state.answers };
-  for (const name of names) delete proposed[name];
-  Object.assign(proposed, posted);
+  const others: Answers = { ...state.answers };
+  for (const name of names) delete others[name];
+  // A field the answers clear is dropped here, so it is neither validated nor stored, and the draft save sends `null`.
+  const proposed = dropClearedFields(page, { ...others, ...narrowed });
+  const posted: Answers = Object.fromEntries(Object.entries(narrowed).filter(([name]) => proposed[name] !== undefined));
 
   // Held files are state, not a posted answer: pressing Continue on an upload page with ten files
   // already attached posts no file at all, and without the counts every one of them would be

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageDefinition } from "./page-definition.js";
 import { localisePage, withDerivedFields } from "./page-definition.js";
-import { validatePage } from "./page-validation.js";
+import { isOptionalPage, validatePage } from "./page-validation.js";
 
 const page = (fields: PageDefinition["fields"]): PageDefinition =>
   withDerivedFields({ id: "test", path: "/test", backLink: null, next: () => "/next", fields });
@@ -345,6 +345,142 @@ describe("validatePage", () => {
       const result = validatePage(definition, { ajnationalityact_radios_1: "None of the above apply" });
 
       expect(result.errors).toEqual([{ text: "Enter tell us how the applicant is a British citizen", href: "#ajnationalityact_text_1" }]);
+    });
+  });
+
+  describe("a textarea", () => {
+    const definition = page([
+      {
+        name: "reason_textarea_1",
+        type: "textarea",
+        required: true,
+        errorMessage: "Tell us more",
+        errors: { tooLong: "Tell us more must be 1,000 characters or fewer" }
+      }
+    ]);
+    // 999 characters and one CRLF: 1,001 code units, 1,000 characters as the api counts them.
+    const atLimitWithCrlf = `${"a".repeat(500)}\r\n${"b".repeat(499)}`;
+
+    it("should default its maxLength to 1,000 when the field states none", () => {
+      expect(definition.fields[0].maxLength).toBe(1000);
+    });
+
+    it("should accept 1,000 characters when a CRLF counts as one", () => {
+      expect(validatePage(definition, { reason_textarea_1: atLimitWithCrlf }).valid).toBe(true);
+    });
+
+    it("should count a lone CR as one character when it accepts the text at 1,000", () => {
+      expect(validatePage(definition, { reason_textarea_1: `${"a".repeat(500)}\r${"b".repeat(499)}` }).valid).toBe(true);
+    });
+
+    it("should refuse 1,001 characters when a CRLF counts as one", () => {
+      const result = validatePage(definition, { reason_textarea_1: `${atLimitWithCrlf}c` });
+
+      expect(result.errors).toEqual([{ text: "Tell us more must be 1,000 characters or fewer", href: "#reason_textarea_1" }]);
+    });
+
+    it("should count the trimmed text when surrounding whitespace would take it over the limit", () => {
+      expect(validatePage(definition, { reason_textarea_1: `  \r\n${"a".repeat(1000)}\r\n  ` }).valid).toBe(true);
+    });
+
+    it("should report the missing message when the text is only whitespace", () => {
+      expect(validatePage(definition, { reason_textarea_1: " \r\n " }).errors).toEqual([{ text: "Tell us more", href: "#reason_textarea_1" }]);
+    });
+
+    it("should count every code unit when the field opts out of counting line breaks once", () => {
+      const strict = page([{ name: "reason_textarea_1", type: "textarea", required: true, lineBreaksCountOnce: false }]);
+
+      expect(validatePage(strict, { reason_textarea_1: atLimitWithCrlf }).valid).toBe(false);
+    });
+  });
+
+  describe("an exclusive checkbox option", () => {
+    const definition = page([
+      {
+        name: "reasons_checkboxes_1",
+        type: "checkboxes",
+        required: true,
+        options: [{ value: "NonPublication" }, { value: "Other" }, { value: "None", exclusive: true }],
+        errorMessage: "Select a reason",
+        errors: { exclusive: "Select 'No' on its own, or untick it" }
+      }
+    ]);
+
+    it("should accept the exclusive value when it is ticked on its own", () => {
+      expect(validatePage(definition, { reasons_checkboxes_1: ["None"] }).valid).toBe(true);
+    });
+
+    it("should accept several non-exclusive values when they are ticked together", () => {
+      expect(validatePage(definition, { reasons_checkboxes_1: ["NonPublication", "Other"] }).valid).toBe(true);
+    });
+
+    it("should refuse the exclusive value when it is ticked with another", () => {
+      const result = validatePage(definition, { reasons_checkboxes_1: ["Other", "None"] });
+
+      expect(result.errors).toEqual([{ text: "Select 'No' on its own, or untick it", href: "#reasons_checkboxes_1" }]);
+    });
+
+    it("should report the missing message rather than the exclusive one when a value is not an option", () => {
+      const result = validatePage(definition, { reasons_checkboxes_1: ["None", "Forged"] });
+
+      expect(result.errors).toEqual([{ text: "Select a reason", href: "#reasons_checkboxes_1" }]);
+    });
+  });
+
+  describe("a field required by a checkboxes trigger", () => {
+    const definition = page([
+      {
+        name: "reasons_checkboxes_1",
+        type: "checkboxes",
+        required: true,
+        options: [{ value: "NonPublication" }, { value: "Other" }, { value: "None", exclusive: true }]
+      },
+      {
+        name: "reason_textarea_1",
+        type: "textarea",
+        required: false,
+        errorMessage: "Tell us what you want the court to consider",
+        requiredWhen: { field: "reasons_checkboxes_1", hasValue: ["NonPublication", "Other"] }
+      }
+    ]);
+
+    it("should require the text when the list holds one of the trigger values", () => {
+      const result = validatePage(definition, { reasons_checkboxes_1: ["Other"] });
+
+      expect(result.errors).toEqual([{ text: "Tell us what you want the court to consider", href: "#reason_textarea_1" }]);
+    });
+
+    it("should require the text when a single ticked box arrives as a bare string", () => {
+      expect(validatePage(definition, { reasons_checkboxes_1: "NonPublication" }).valid).toBe(false);
+    });
+
+    it("should leave the text optional when the list holds none of the trigger values", () => {
+      expect(validatePage(definition, { reasons_checkboxes_1: ["None"] }).valid).toBe(true);
+    });
+
+    it("should accept the text when the trigger requires it and it is given", () => {
+      expect(validatePage(definition, { reasons_checkboxes_1: ["NonPublication", "Other"], reason_textarea_1: "Please" }).valid).toBe(true);
+    });
+  });
+
+  describe("isOptionalPage", () => {
+    it("should be true when every field is optional", () => {
+      expect(isOptionalPage(page([{ name: "evidence_multiupload_1", type: "multiupload", required: false }]), {})).toBe(true);
+    });
+
+    it("should be false when any field is required", () => {
+      expect(isOptionalPage(page([{ name: "evidence_multiupload_1", type: "multiupload", required: true }]), {})).toBe(false);
+    });
+
+    it("should be false when a requiredWhen trigger makes an optional field required", () => {
+      const definition = page([{ name: "other_text_1", type: "text", required: false, requiredWhen: { field: "earlier_radios_1", hasValue: ["Yes"] } }]);
+
+      expect(isOptionalPage(definition, { earlier_radios_1: "Yes" })).toBe(false);
+      expect(isOptionalPage(definition, { earlier_radios_1: "No" })).toBe(true);
+    });
+
+    it("should be false when the page has no fields", () => {
+      expect(isOptionalPage(page([]), {})).toBe(false);
     });
   });
 

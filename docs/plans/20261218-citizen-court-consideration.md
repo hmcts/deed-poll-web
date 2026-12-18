@@ -199,9 +199,25 @@ counts: web 1340 passed + 8 skipped (101 files + 1 skipped); deed-poll-journey 4
 (2); express-session-redis 7 (1). No code changed.
 
 ### Task 1: The library: textarea, exclusive options, list triggers, cleared fields, optional pages
-- [ ] Decision 6 in `page-definition.ts`, `page-validation.ts` and `check-answers.ts` (`isAnswered`), with tests for
+- [x] Decision 6 in `page-definition.ts`, `page-validation.ts` and `check-answers.ts` (`isAnswered`), with tests for
   each rule: the textarea's length with CRLF counted once at 1,000 and 1,001; trimming; an exclusive value with another;
   `requiredWhen` on a list; `clearedWhen`; an optional page answered only once visited, and a required page unchanged.
+
+Done as: `FieldType` gains `textarea` (`FIELD_BOUNDS.textarea = 1000`). `FieldDefinition.lineBreaksCountOnce` is on unless
+set to false; when it is on, the length is checked after the trim and with `\r\n?` collapsed to one character. Trimming was
+already done by `readPostedAnswers`, so the text is stored trimmed with no new code. `FieldOption.exclusive` and
+`FieldErrorCopy.exclusive` are the server-side rule. The "not one of the options" refinement runs first, so a value that
+is not an option still gets the missing message. `divider` is added to `FieldDefinition`/`FieldCopy`, so Task 2 gets the
+"or" from copy through `localisePage` unchanged. `requiredWhen` and the new `clearedWhen` share a `FieldCondition` type
+and `triggerHolds` (exported from `page-definition.ts`). A trigger is read as a list only when it is a checkboxes field on
+the same page, which keeps the existing "non-scalar radios trigger is not coerced" test meaningful. `clearedWhen` is
+applied by `dropClearedFields` in `submitPage` before validation: a cleared field is neither validated nor stored, and is
+absent from `state.answers`, so `saveDraftPage`'s existing `?? null` saves it as `null`. `isOptionalPage` (exported from
+`page-validation.ts`) is used by both `check-answers.ts` `isAnswered` and `resume.ts`: an all-optional page counts as
+answered once visited (or once it holds an answer). The optional-page tests are in a new
+`optional-page.test.ts` with a mocked two-page registry, since the real registry has no optional page until Task 3.
+Rendering in `journey-fields.njk` is Task 2's. No `// TODO(welsh)` added. Test counts: deed-poll-journey 470 → 500
+(42 → 43 files); web 1340 + 8 skipped, unchanged; other workspaces unchanged.
 
 ### Task 2: `/courtconsideration`
 - [ ] Definition, registry entry (after `ajuploadsupporting`), route file with en/cy and `minorCopy` (decision 4),
