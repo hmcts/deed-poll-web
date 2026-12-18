@@ -106,6 +106,16 @@ describe("submitPage", () => {
     expect(getJourney(session).answers).toEqual({ reasons_checkboxes_1: ["None"] });
   });
 
+  it("should keep the posted text for re-display when the page is refused with a cleared field", () => {
+    const session = fakeSession();
+
+    const result = submitPage(reasonsPage, session, { answers: { reasons_checkboxes_1: ["Other", "None"], reasons_textarea_1: "My explanation" } });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.values.reasons_textarea_1).toBe("My explanation");
+    expect(getJourney(session).answers).toEqual({});
+  });
+
   it("should store the text trimmed when its trigger requires it", () => {
     const session = fakeSession();
 

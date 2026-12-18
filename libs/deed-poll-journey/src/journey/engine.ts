@@ -64,7 +64,9 @@ export function submitPage(page: PageDefinition, session: Session, body: Record<
     return {
       valid: false,
       page,
-      values: posted,
+      // What was typed, including a field the answers would clear: the citizen who unticks "None" to fix the
+      // pair should not have to retype the explanation. Clearing happens only once the page validates.
+      values: narrowed,
       backLink: getPreviousPage(page, session),
       errors: result.errors,
       fieldErrors: result.fieldErrors

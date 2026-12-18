@@ -65,7 +65,8 @@ test.describe("Court consideration", () => {
     await page.getByRole("checkbox", { name: SOMETHING_ELSE, exact: true }).check();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
 
-    await expect(page).toHaveURL(COURT_CONSIDERATION_PATH);
+    // The form posts to the current URL, so the language toggle's query string is still on it.
+    await expect(page).toHaveURL(`${COURT_CONSIDERATION_PATH}?lng=en`);
     await expect(page.locator(".govuk-error-summary").getByRole("link", { name: TELL_US_MORE_ERROR })).toHaveAttribute(
       "href",
       "#courtconsideration_textarea_1"
@@ -90,9 +91,13 @@ test.describe("Court consideration", () => {
     await walkFromDeclarationToCheckAnswers(page, DOCUMENTS_PATH);
 
     await expectReadyToSubmit(page);
-    for (const text of [REASONS_ROW, TEXT_ROW, EVIDENCE_ROW, NON_PUBLICATION, SOMETHING_ELSE, REQUEST, EVIDENCE]) {
+    for (const text of [REASONS_ROW, TEXT_ROW, EVIDENCE_ROW, REQUEST, EVIDENCE]) {
       await expect(page.getByText(text, { exact: true })).toBeVisible();
     }
+    // Both reasons share one summary value, separated by a line break, so neither matches exactly on its own.
+    const reasonsValue = page.locator(".govuk-summary-list__row", { hasText: REASONS_ROW }).locator(".govuk-summary-list__value");
+    await expect(reasonsValue).toContainText(NON_PUBLICATION);
+    await expect(reasonsValue).toContainText(SOMETHING_ELSE);
 
     await page.getByRole("link", { name: `Change Your answer for ${REASONS_ROW}`, exact: true }).click();
     await expect(page).toHaveURL(`${COURT_CONSIDERATION_PATH}?change=1`);
