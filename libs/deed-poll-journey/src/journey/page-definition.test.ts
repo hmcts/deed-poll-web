@@ -156,6 +156,12 @@ describe("listCheckboxes", () => {
     expect(listed.ajconsent_checkboxes_1).toEqual([AJCONSENT_DECLARATION]);
   });
 
+  it("should store ticked boxes posted as an object as the list of their values", () => {
+    const listed = listCheckboxes(ajconsent, { ajconsent_checkboxes_1: { x: AJCONSENT_DECLARATION } });
+
+    expect(listed.ajconsent_checkboxes_1).toEqual([AJCONSENT_DECLARATION]);
+  });
+
   it("should keep a list of ticked boxes as it is", () => {
     const listed = listCheckboxes(ajconsent, { ajconsent_checkboxes_1: [AJCONSENT_DECLARATION] });
 

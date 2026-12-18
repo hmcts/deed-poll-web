@@ -20,7 +20,7 @@
  *
  * Two more are not in the spec: `/courtconsideration` and `/courtconsiderationdocuments`, asked after
  * `/ajuploadsupporting` on both routes at the business's request
- * (`docs/plans/20261218-citizen-court-consideration.md`).
+ * (`docs/plans/completed/20261218-citizen-court-consideration.md`).
  */
 import { type PageDefinition, withDerivedFields } from "./page-definition.js";
 import { additionalparentdetails } from "./pages/additionalparentdetails.js";

@@ -4,7 +4,7 @@ import { type UploadPageCopy, uploadPage } from "../../journey/upload-page.js";
 const ID = "courtconsiderationdocuments";
 const FIELD = "courtconsiderationdocuments_multiupload_1";
 
-// A first version of the copy for the business to review (`docs/plans/20261218-citizen-court-consideration.md`,
+// A first version of the copy for the business to review (`docs/plans/completed/20261218-citizen-court-consideration.md`,
 // decision 4). The label, limits, refusals and format line are the other upload pages', with their Welsh.
 const en = {
   title: "Upload evidence for your request to the court",

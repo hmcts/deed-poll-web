@@ -34,5 +34,7 @@ export function nextUnansweredPath(answers: Answers, visited: readonly string[])
 function isAnswered(page: PageDefinition, answers: Answers, visited: readonly string[]): boolean {
   const names = fieldNames(page);
   if ((names.length === 0 || isOptionalPage(page, answers)) && visited.includes(page.path)) return true;
+  // As the summary's walk: one required answer missing means the page was not answered.
+  if (page.fields.some((field) => field.required && field.type !== "multiupload" && answers[field.name] === undefined)) return false;
   return names.some((name) => answers[name] !== undefined);
 }

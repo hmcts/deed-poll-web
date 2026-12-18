@@ -1,7 +1,7 @@
 import { COURT_CONSIDERATION_OPTIONS, MINOR_COURT_CONSIDERATION_OPTIONS, optionCopy } from "../../journey/court-consideration-options.js";
 import { createJourneyPage } from "../../journey/journey-page.js";
 
-// A first version of the copy for the business to review (`docs/plans/20261218-citizen-court-consideration.md`,
+// A first version of the copy for the business to review (`docs/plans/completed/20261218-citizen-court-consideration.md`,
 // decision 4). The options' text is shared with `/check-answers`; the keys are the api's codes and never change.
 const en = {
   title: "Is there anything you want the court to consider?",

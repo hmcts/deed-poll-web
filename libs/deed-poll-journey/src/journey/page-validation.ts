@@ -223,7 +223,11 @@ function uploadSchema(field: FieldDefinition): z.ZodType {
 }
 
 function checkboxesSchema(field: FieldDefinition): z.ZodType {
-  const base = z.array(z.string(), { error: missingMessage(field) }).min(1, { error: missingMessage(field) });
+  // A box ticked twice is never a browser's post, and deed-poll-api refuses a repeated value at payment start.
+  const base = z
+    .array(z.string(), { error: missingMessage(field) })
+    .min(1, { error: missingMessage(field) })
+    .refine((selected) => new Set(selected).size === selected.length, { error: missingMessage(field) });
   const allowed = allowedValues(field);
   if (!allowed) return base;
 

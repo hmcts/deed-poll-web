@@ -329,6 +329,22 @@ describe("the court-consideration evidence", () => {
     }
   });
 
+  it("should send the citizen back to /courtconsideration when only its explanation is left", () => {
+    const state = ownNameJourney();
+    delete state.answers.courtconsideration_checkboxes_1;
+    state.answers.courtconsideration_textarea_1 = "A leftover explanation";
+
+    expect(journeyStatus(state)).toEqual({ complete: false, nextPage: "/courtconsideration" });
+  });
+
+  it("should not send an explanation the answer No has cleared, so payment start clears it from the draft", () => {
+    const state = ownNameJourney();
+    state.answers.courtconsideration_textarea_1 = "Typed before choosing No";
+
+    expect(onRouteAnswers(state).courtconsideration_textarea_1).toBeUndefined();
+    expect(onRouteAnswers(state).courtconsideration_checkboxes_1).toEqual(["None"]);
+  });
+
   function withReason(state: JourneyState): JourneyState {
     return {
       ...state,

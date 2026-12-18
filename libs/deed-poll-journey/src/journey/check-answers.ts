@@ -61,6 +61,8 @@ export function onRouteAnswers(state: JourneyState): Answers {
 
   for (const page of journeyRoute(state).pages) {
     for (const field of page.fields) {
+      // A cleared field has no summary row, so it is not sent either; payment start then clears it from the draft.
+      if (field.clearedWhen && triggerHolds(page, field.clearedWhen, state.answers)) continue;
       const value = state.answers[field.name];
       if (value !== undefined) answers[field.name] = value;
     }
@@ -187,6 +189,9 @@ function journeyRoute(state: JourneyState): { pages: PageDefinition[]; firstUnan
 function isAnswered(page: PageDefinition, state: JourneyState): boolean {
   // A page that requires nothing has no value to prove it was answered; continuing past it is the answer.
   if (isOptionalPage(page, state.answers) && state.visited.includes(page.path)) return true;
+  // A page always saves its required answers together, so one missing means the page was not answered, whatever else
+  // the draft holds: a leftover explanation must not stand in for the question it explains.
+  if (page.fields.some((field) => field.required && field.type !== "multiupload" && state.answers[field.name] === undefined)) return false;
   return page.fields.some((field) => (field.type === "multiupload" ? heldUploads(state, field.name).length > 0 : state.answers[field.name] !== undefined));
 }
 

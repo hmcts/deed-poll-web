@@ -20,7 +20,7 @@ const en = {
     "a copy of divorce papers (decree absolute or final order) (if divorced)",
     "a copy of a certified death certificate (if widowed)",
     // The journey now asks what the court should consider, so this no longer asks for a written request
-    // (`docs/plans/20261218-citizen-court-consideration.md`, decision 8).
+    // (`docs/plans/completed/20261218-citizen-court-consideration.md`, decision 8).
     "if you think publishing your name change in The Gazette will put you in danger, you can tell us about it later in this application"
   ],
   translationsHeading: "Translations",

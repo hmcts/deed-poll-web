@@ -88,6 +88,10 @@ describe("readPostedAnswers", () => {
     expect(readPostedAnswers(body, ["text", "list", "date"])).toEqual({ list: ["valid"], date: { month: "2", year: "1990" } });
   });
 
+  it("should trim the control characters deed-poll-api's trim removes when an answer is only those", () => {
+    expect(readPostedAnswers({ text: "\u001c", other: "\u0001 kept \u001f" }, ["text", "other"])).toEqual({ other: "kept" });
+  });
+
   it("should retain primitive posted values as trimmed strings", () => {
     expect(readPostedAnswers({ count: 2, enabled: false, text: " value " }, ["count", "enabled", "text"])).toEqual({
       count: "2",

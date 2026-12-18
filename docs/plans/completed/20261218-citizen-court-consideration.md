@@ -299,7 +299,7 @@ deed-poll-journey 524 → 528; web 1386 → 1396 + 8 skipped (103 → 104 files 
   then changes the answer to "No, there is nothing else" through the change link and sees the documents row gone;
   axe on both new pages; one Welsh check on `/courtconsideration`. The minor's non-publication wording is checked in
   the page test, not here.
-- [ ] (not run: Redis and the IDAM simulator were stopped, see Done as) Run `yarn test:e2e --workers=1` by hand and record the result. First check ports 3000 and 3200 (another
+- [x] Run `yarn test:e2e --workers=1` by hand and record the result. First check ports 3000 and 3200 (another
   worktree's mock may hold 3200) and that Redis and the IDAM simulator (`deed-poll-idam`, :5556) are already running;
   **do not start containers**: if either is missing, record that e2e was not run and stop. If 3200 is taken, run this
   worktree's mock on 3201 (`DEED_POLL_API_MOCK_PORT=3201 yarn mock:api`), start the app with
@@ -326,7 +326,7 @@ type-checked by any stage). No `// TODO(welsh)` added. Unit test counts unchange
 skipped; deed-poll-journey 528, 45 files).
 
 ### Task 6: Conformance notes and docs
-- [ ] (not run: Redis and the IDAM simulator were stopped, see Done as) Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 5 app, serially
+- [x] Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 5 app, serially
   (`node --test --test-concurrency=1 …`, mock reset first), and record per-suite numbers and which rows changed. Never
   quote a blended score. A row that turns red because the route now passes two pages the spec does not have is
   expected; record it rather than changing the harness.
@@ -355,3 +355,24 @@ Task 5.
   with `None`, and never more than 1,000 characters by the api's count.
 - Evidence uploaded for a request is gated and sent only when the route reaches its page.
 - Every validation command green; the e2e and conformance results recorded.
+
+## After ralphex (2026-12-18, by hand)
+
+- **e2e and conformance run.** With `deed-poll-redis` and `deed-poll-idam` started for the run and stopped afterwards,
+  ports 3000/3200 free, this worktree's mock and app started by hand: `yarn test:e2e --workers=1` **35 passed**
+  (the 34 before plus `court-consideration.spec.ts`), both before and after the review fixes below. Parity 130/136,
+  improvements 21/29, integrity 31/31, unchanged from the minor journey; recorded in `docs/conformance.md`.
+- **External review** (Copilot `gpt-6.1-sol`, whole branch against fresh `origin/master`): six findings, five fixed.
+  1. A box ticked twice was accepted; deed-poll-api refuses it. Every checkboxes field now refuses a repeated value.
+  2. Posted answers were trimmed with JavaScript's `trim()`, which keeps C0 controls Java's `String.trim` removes, so
+     an explanation of only U+001C passed here and was refused by the api. `readPostedAnswers` now also trims every
+     leading and trailing character up to U+0020.
+  3. Checkboxes posted as an object (`answers[field][x]=…`) were validated as a list but stored and routed as an object,
+     so a reason could skip its explanation. `listCheckboxes` stores such a post as its values.
+  4. A page counted as answered when any field held a value, so a leftover explanation could stand in for the question.
+     Both walkers (`check-answers.ts`, `resume.ts`) now need every required non-upload field.
+  5. A cleared explanation still left with `onRouteAnswers`, so payment start would not clear it. Cleared fields are
+     now skipped there as on the summary.
+  6. Not changed: a held file counts as answering an optional upload page before Continue, as it does for every upload
+     page; resume never sees files, so the two walkers differ there as they already did.
+  Test counts: deed-poll-journey 528 → 535 (web 1396 + 8 skipped and api-client 252 unchanged).

@@ -1,6 +1,6 @@
 /**
  * `/courtconsiderationdocuments` — optional evidence for what the citizen asked the court to consider, on both routes
- * (`docs/plans/20261218-citizen-court-consideration.md`, decision 7).
+ * (`docs/plans/completed/20261218-citizen-court-consideration.md`, decision 7).
  *
  * Not in the captured service. On the route only when `/courtconsideration` has a reason ticked, so the upload evidence
  * gate covers its files by routing alone, and payment start deletes them at the api once the answer is changed to

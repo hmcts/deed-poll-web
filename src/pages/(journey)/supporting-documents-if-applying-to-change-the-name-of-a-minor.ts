@@ -19,7 +19,7 @@ const en = {
     "evidence that the minor is a British citizen, a citizen of a British overseas territory, or a Commonwealth citizen. This could be the minor's birth certificate (which you are asked for above), the minor's in-date passport, or the minor's certificate of naturalisation or registration. Driving licences will not be accepted.",
     "adoption documents (if the child is adopted)",
     "if one person with parental responsibility has not provided consent, you must include a court order from your local family court",
-    // The journey now asks what the court should consider (`docs/plans/20261218-citizen-court-consideration.md`,
+    // The journey now asks what the court should consider (`docs/plans/completed/20261218-citizen-court-consideration.md`,
     // decision 8), so this no longer asks for a written request.
     "if you think publishing the minor's name change in The Gazette will put the minor in danger, you can tell us about it later in this application"
   ],

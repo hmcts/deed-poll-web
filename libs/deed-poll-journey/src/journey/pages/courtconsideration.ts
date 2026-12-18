@@ -1,6 +1,6 @@
 /**
  * `/courtconsideration` — anything the citizen wants the court to consider, on both routes
- * (`docs/plans/20261218-citizen-court-consideration.md`).
+ * (`docs/plans/completed/20261218-citizen-court-consideration.md`).
  *
  * Not in the captured service: the business added it on 2026-12-17 so an applicant can ask, chiefly, that their change
  * of name is not published in The Gazette. Nothing is decided here; the answers go to the draft and the api stores them

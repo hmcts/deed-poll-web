@@ -1,7 +1,7 @@
 /**
  * The words for each `/courtconsideration` code, read by the page and by `/check-answers`, so the summary shows the
  * citizen exactly what they ticked. A first version for the business to review
- * (`docs/plans/20261218-citizen-court-consideration.md`, decision 4). The codes are the api's and never change.
+ * (`docs/plans/completed/20261218-citizen-court-consideration.md`, decision 4). The codes are the api's and never change.
  */
 export const COURT_CONSIDERATION_OPTIONS = {
   en: {

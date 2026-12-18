@@ -420,6 +420,12 @@ describe("validatePage", () => {
       expect(result.errors).toEqual([{ text: "Select 'No' on its own, or untick it", href: "#reasons_checkboxes_1" }]);
     });
 
+    it("should refuse a box ticked twice, which deed-poll-api refuses at payment start", () => {
+      const result = validatePage(definition, { reasons_checkboxes_1: ["Other", "Other"] });
+
+      expect(result.errors).toEqual([{ text: "Select a reason", href: "#reasons_checkboxes_1" }]);
+    });
+
     it("should report the missing message rather than the exclusive one when a value is not an option", () => {
       const result = validatePage(definition, { reasons_checkboxes_1: ["None", "Forged"] });
 

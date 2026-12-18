@@ -116,7 +116,11 @@ export function listCheckboxes(page: PageDefinition, answers: Answers): Answers 
 
   for (const field of page.fields) {
     const value = listed[field.name];
-    if (field.type === "checkboxes" && typeof value === "string") listed[field.name] = [value];
+    if (field.type !== "checkboxes") continue;
+    if (typeof value === "string") listed[field.name] = [value];
+    // `answers[field][x]=…` parses to an object. Validation read its values while routing and `requiredWhen` saw no
+    // list, so a reason could skip its explanation; it is stored, and read, as the list it was validated as.
+    else if (typeof value === "object" && value !== null && !Array.isArray(value)) listed[field.name] = Object.values(value);
   }
 
   return listed;
