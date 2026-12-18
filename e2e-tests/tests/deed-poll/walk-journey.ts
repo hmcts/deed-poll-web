@@ -65,6 +65,11 @@ const MINOR_SUPPORTING_DOCUMENTS_PATH = "/supporting-documents-if-applying-to-ch
 /** The declaration on `/onbehalfofminordeclaration`, verbatim, for the reason `DECLARATION` is. */
 const MINOR_DECLARATION = "By ticking this box I/we hereby declare on behalf of the minor that I/we agree to the above statements.";
 
+export const COURT_CONSIDERATION_PATH = "/courtconsideration";
+
+/** The exclusive answer to `/courtconsideration`, which keeps its evidence page off the route. */
+export const NOTHING_FOR_THE_COURT = "No, there is nothing else";
+
 /** What `/ajyourself` is answered, and the pages that answer routes through before `/ajnewname`, per branch. */
 const BRANCHES: Readonly<Record<AdultBranch, readonly JourneyStep[]>> = {
   "own-name": [{ path: "/ajyourself", fill: (page) => checkRadio(page, "Yes, I am changing my own name") }],
@@ -151,8 +156,8 @@ const ADULT_CITIZENSHIP_STEPS: readonly JourneyStep[] = [
   { path: "/ajuploadsupportinginfo" }
 ];
 
-/** The pages every journey ends on, adult or minor, in the order the journey serves them. */
-const TAIL_STEPS: readonly JourneyStep[] = [
+/** The supporting documents every journey uploads, adult or minor, leaving the browser on `/courtconsideration`. */
+const SUPPORTING_UPLOAD_STEPS: readonly JourneyStep[] = [
   // Attaching a file is its own round-trip, which is what makes the affordance work without JavaScript, and each one
   // is sent to the api as it is attached. The first file is attached by mistake and removed, which deletes it at the
   // api too; the page then lists only what the api still holds.
@@ -166,10 +171,23 @@ const TAIL_STEPS: readonly JourneyStep[] = [
   },
   // The same page again, now listing the stored file — a further rendering, so a further accessibility assertion —
   // and this time Continue moves the journey on.
-  { path: "/ajuploadsupporting", expectVisible: "proof-of-citizenship.pdf" },
+  { path: "/ajuploadsupporting", expectVisible: "proof-of-citizenship.pdf" }
+];
+
+/** The pages after the question for the court, from `/ajconsent` to the summary. Back links are the caller's. */
+const DECLARATION_STEPS: readonly JourneyStep[] = [
   { path: "/ajconsent", fill: (page) => page.getByRole("checkbox", { name: DECLARATION }).check() },
   { path: "/submittersemailaddress", fill: (page) => fill(page, "Email address", CORRESPONDENCE_EMAIL) },
   { path: "/contacttelephonenumber", fill: (page) => fill(page, "Contact number", "07700 900123") }
+];
+
+/** The pages every journey ends on, adult or minor, in the order the journey serves them. */
+const TAIL_STEPS: readonly JourneyStep[] = [
+  ...SUPPORTING_UPLOAD_STEPS,
+  // Nothing for the court, so the optional evidence page is off the route and `/ajconsent` goes back to the question.
+  { path: COURT_CONSIDERATION_PATH, fill: (page) => checkBox(page, NOTHING_FOR_THE_COURT), expectBackLink: "/ajuploadsupporting" },
+  { ...DECLARATION_STEPS[0], expectBackLink: COURT_CONSIDERATION_PATH },
+  ...DECLARATION_STEPS.slice(1)
 ];
 
 /**
@@ -181,19 +199,23 @@ const TAIL_STEPS: readonly JourneyStep[] = [
 export async function walkToCheckAnswers(page: Page, branch: AdultBranch = "own-name"): Promise<void> {
   // Every journey page needs a signed-in citizen, and signing in lands on the first question.
   await signIn(page);
+  await walk(page, [...adultStepsToSupportingUpload(branch), ...TAIL_STEPS.slice(1)]);
+  await expect(page).toHaveURL(CHECK_ANSWERS_PATH);
+}
 
-  const steps: readonly JourneyStep[] = [
-    { path: "/journeytype", fill: (page) => checkRadio(page, "Adult") },
-    ...BRANCHES[branch],
-    // `/ajnewname` goes back to whichever page the branch ended on, not to its `/ajyourself` fallback.
-    { ...ADULT_DETAILS_STEPS[0], expectBackLink: BRANCHES[branch].at(-1)?.path },
-    ...ADULT_DETAILS_STEPS.slice(1),
-    ...ADULT_CITIZENSHIP_STEPS,
-    { ...TAIL_STEPS[0], expectBackLink: "/ajuploadsupportinginfo" },
-    ...TAIL_STEPS.slice(1)
-  ];
+/**
+ * Answer the own-name adult journey as far as the question for the court, leaving the browser on
+ * `/courtconsideration` for the caller to answer. `walkFromDeclarationToCheckAnswers` finishes the walk.
+ */
+export async function walkToCourtConsideration(page: Page): Promise<void> {
+  await signIn(page);
+  await walk(page, [...adultStepsToSupportingUpload("own-name"), ...SUPPORTING_UPLOAD_STEPS.slice(1)]);
+  await expect(page).toHaveURL(COURT_CONSIDERATION_PATH);
+}
 
-  await walk(page, steps);
+/** From `/ajconsent` to the summary, asserting `/ajconsent` goes back to `backLink`: the last page the route passed. */
+export async function walkFromDeclarationToCheckAnswers(page: Page, backLink: string): Promise<void> {
+  await walk(page, [{ ...DECLARATION_STEPS[0], expectBackLink: backLink }, ...DECLARATION_STEPS.slice(1)]);
   await expect(page).toHaveURL(CHECK_ANSWERS_PATH);
 }
 
@@ -301,6 +323,19 @@ export function attach(page: Page, name: string): Promise<void> {
   });
 }
 
+/** The adult journey on one branch, through the first rendering of `/ajuploadsupporting`. */
+function adultStepsToSupportingUpload(branch: AdultBranch): readonly JourneyStep[] {
+  return [
+    { path: "/journeytype", fill: (page) => checkRadio(page, "Adult") },
+    ...BRANCHES[branch],
+    // `/ajnewname` goes back to whichever page the branch ended on, not to its `/ajyourself` fallback.
+    { ...ADULT_DETAILS_STEPS[0], expectBackLink: BRANCHES[branch].at(-1)?.path },
+    ...ADULT_DETAILS_STEPS.slice(1),
+    ...ADULT_CITIZENSHIP_STEPS,
+    { ...SUPPORTING_UPLOAD_STEPS[0], expectBackLink: "/ajuploadsupportinginfo" }
+  ];
+}
+
 function minorStepsToMaritalStatus(hasSecondParent: boolean): readonly JourneyStep[] {
   return [
     { path: "/journeytype", fill: (page) => checkRadio(page, "Minor") },
@@ -372,6 +407,10 @@ async function fillRepresentativeDetails(page: Page): Promise<void> {
 
 function checkRadio(page: Page, name: string): Promise<void> {
   return page.getByRole("radio", { name, exact: true }).check();
+}
+
+function checkBox(page: Page, name: string): Promise<void> {
+  return page.getByRole("checkbox", { name, exact: true }).check();
 }
 
 function fill(page: Page, label: string, value: string): Promise<void> {

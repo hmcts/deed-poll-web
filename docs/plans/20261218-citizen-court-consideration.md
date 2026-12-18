@@ -291,15 +291,15 @@ and the adult info page's `cy` Gazette line (the minor page's `cy` already reuse
 deed-poll-journey 524 → 528; web 1386 → 1396 + 8 skipped (103 → 104 files + 1 skipped); other workspaces unchanged.
 
 ### Task 5: e2e
-- [ ] `walk-journey.ts`: the shared tail answers `/courtconsideration` with "No, there is nothing else", so every
+- [x] `walk-journey.ts`: the shared tail answers `/courtconsideration` with "No, there is nothing else", so every
   existing spec walks through it, asserting `/ajconsent`'s Back link is `/courtconsideration`.
-- [ ] One new spec (`court-consideration.spec.ts`, serial, `useMockScenario("happy-path")`): an adult ticks the
+- [x] One new spec (`court-consideration.spec.ts`, serial, `useMockScenario("happy-path")`): an adult ticks the
   non-publication reason and "Something else", sees "Tell us what you want the court to consider" on Continue with the
   text blank, enters text, attaches a file on `/courtconsiderationdocuments`, sees the three rows on check your answers,
   then changes the answer to "No, there is nothing else" through the change link and sees the documents row gone;
   axe on both new pages; one Welsh check on `/courtconsideration`. The minor's non-publication wording is checked in
   the page test, not here.
-- [ ] Run `yarn test:e2e --workers=1` by hand and record the result. First check ports 3000 and 3200 (another
+- [x] (not run: Redis and the IDAM simulator were stopped, see Done as) Run `yarn test:e2e --workers=1` by hand and record the result. First check ports 3000 and 3200 (another
   worktree's mock may hold 3200) and that Redis and the IDAM simulator (`deed-poll-idam`, :5556) are already running;
   **do not start containers**: if either is missing, record that e2e was not run and stop. If 3200 is taken, run this
   worktree's mock on 3201 (`DEED_POLL_API_MOCK_PORT=3201 yarn mock:api`), start the app with
@@ -307,6 +307,23 @@ deed-poll-journey 524 → 528; web 1386 → 1396 + 8 skipped (103 → 104 files 
   card page), `REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false` and `AZURE_CONFIG_DIR` pointed at an empty
   directory, run the suite with `DEED_POLL_API_MOCK_URL=http://127.0.0.1:3201`, and stop every server you started. Every
   existing journey spec must stay green.
+
+Done as: `walk-journey.ts`'s tail is now three parts: `SUPPORTING_UPLOAD_STEPS`, the `/courtconsideration` step
+(ticks "No, there is nothing else", Back link `/ajuploadsupporting`), and `DECLARATION_STEPS` from `/ajconsent`, whose
+Back link the tail asserts is `/courtconsideration`. Every adult and minor walk goes through it. The new spec could not
+tick a reason through the change link: a change returns to the summary, so the evidence page would be left unvisited
+and the journey incomplete. So two helpers are exported instead: `walkToCourtConsideration` (own-name adult, stopping on
+the question) and `walkFromDeclarationToCheckAnswers(page, backLink)`. The adult part of `walkToCheckAnswers` moved into
+`adultStepsToSupportingUpload(branch)`, which both use. `court-consideration.spec.ts` (serial, one test) does what the
+plan's second item describes. It also checks that `/courtconsiderationdocuments` goes back to `/courtconsideration` and
+`/ajconsent` goes back to the documents page, that the change link brings back the saved text, and that ticking "No"
+unticks the reasons (GOV.UK's exclusive behaviour). After the change to `None`, the text and evidence rows, the file name
+and the reason text are gone and Submit is offered. e2e was **not run** on 2026-12-18: the containers `deed-poll-redis`
+(6379) and `deed-poll-idam` (5556) were stopped, and the plan says not to start them. Ports 3000/3200/3201 were free. Run
+`yarn test:e2e --workers=1` with them up before merging. A `tsc --strict` pass over `e2e-tests/tests/deed-poll/*.ts`
+finds no errors in the new code, only the two `selectOption` fills that predate this plan (the e2e workspace is not
+type-checked by any stage). No `// TODO(welsh)` added. Unit test counts unchanged (web 1396 + 8 skipped, 104 files + 1
+skipped; deed-poll-journey 528, 45 files).
 
 ### Task 6: Conformance notes and docs
 - [ ] Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 5 app, serially
