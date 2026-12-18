@@ -1,0 +1,258 @@
+# Plan: the citizen tells the court what it should consider (web half)
+
+## Overview
+
+Business feedback: an online applicant needs a way to tell the court about something that would make a caseworker refer
+the application to a Master, chiefly a request that the change of name is not published in The Gazette. Today the only
+route is a line in the supporting-documents guidance (`ajuploadsupportinginfo.ts`, and the minor's
+`supporting-documents-if-applying-to-change-the-name-of-a-minor.ts`): "you should include a request for your details
+not to be published". **Steve replaced that on 2026-12-17**: the journey asks a question.
+
+This plan adds two pages to both routes (adult and minor), after `/ajuploadsupporting` and before `/ajconsent`:
+
+```
+/ajuploadsupporting
+  → /courtconsideration              "Is there anything you want the court to consider?" (checkboxes + "Tell us more")
+  → [/courtconsiderationdocuments]   optional upload, only when a reason is ticked
+  → /ajconsent → …
+```
+
+Nothing is decided for the citizen or the caseworker. The answers are saved to the draft like any other, and the api
+stores them on the case for staff to read (admin shows them in its own later plan). No referral is raised.
+
+Every decision below was settled by Steve on 2026-12-17, except where a decision says it is this plan's own choice.
+
+## Context
+
+| What | Where |
+|---|---|
+| Rules | `CLAUDE.md`; `.claude/rules/frontend.md` ("Journey Pages"); `.claude/rules/testing.md`; `.claude/rules/e2e-testing.md` |
+| Template plan | `docs/plans/completed/20261214-citizen-minor-journey.md` (new pages on both routes, an upload page, check your answers, mock, e2e, conformance notes, Welsh placeholders) |
+| Page pattern | definition `libs/deed-poll-journey/src/journey/pages/<id>.ts`, registry `page-registry.ts` (`DEFINITIONS`) and `page-registry.test.ts`, route `src/pages/(journey)/<id>.ts` (en/cy + `createJourneyPage`), template `<id>.njk`, co-located tests; `src/journey/journey-templates.test.ts` lists every compiled template |
+| Neighbours | `pages/ajuploadsupporting.ts` (`next` → `/ajconsent` today), `pages/ajconsent.ts` (`backLink`) |
+| Examples | upload page: `minorsconsentletter.ts`/`.njk` and `consentlettertolodgeonbehalfofanadult.ts` with `uploadPage(FIELD)` (`src/journey/upload-page.ts`), `upload-file-list.njk`, `upload-button.njk`; minor copy over a shared page: `{ minorCopy }` in `ajnationality.ts` (`withOverride`, `src/journey/page-copy.ts`) |
+| Field model | `libs/deed-poll-journey/src/journey/page-definition.ts` (`FieldType`, `FieldDefinition`, `requiredWhen` (no page uses it today), `FIELD_BOUNDS`, `listCheckboxes`, `localisePage`, `FieldCopy`, `FieldErrorCopy`) |
+| Validation | `libs/deed-poll-journey/src/journey/page-validation.ts` (`isEffectivelyRequired`, `normaliseField`, `checkboxesSchema`, `scalarSchema`) |
+| Rendering | `src/pages/(journey)/journey-fields.njk` (one macro for every field type), `journey-question.njk`, `src/journey/journey-page.ts` (view model, `saveDraftPage` call), `src/assets/js/index.ts` (`initAll()` from govuk-frontend) |
+| Route walk, summary, gate | `libs/deed-poll-journey/src/journey/check-answers.ts` (`journeyRoute`, `isAnswered`, `answerGroups`, `onRouteAnswers`, `onRouteUploads`, `submissionBlocker`, `unstoredEvidencePage`); `src/pages/(journey)/check-answers.ts` (row labels en/cy); `libs/deed-poll-journey/src/journey/resume.ts` |
+| Payment start | `src/payment/pay-for-application.ts` (`dropOffRouteAnswers`, `dropOffRouteFiles`: abandoned-branch answers and files are cleared at the api before the payment starts) |
+| Draft save | `src/journey/draft-session.ts` (`saveDraftPage`; a `null` answer removes the field from the draft) |
+| Adapter, spec, mock | `libs/deed-poll-api-client/openapi.yaml` (upload `field` enum, ~line 368), `src/api/contract.test.ts`, `src/mock/server.ts` (`DOCUMENT_FIELDS`), `src/mock/server.test.ts` |
+| e2e | `e2e-tests/tests/deed-poll/walk-journey.ts` (`TAIL_STEPS`), `minor.spec.ts`, `mock-api.ts`, `accessibility.ts` |
+| Conformance | `docs/conformance.md` ("Deliberate divergences from the spec"); `test/conformance/` (do **not** edit the harness) |
+| Welsh placeholders | `// TODO(welsh)` with the English text; listed in `docs/external-dependencies.md` under a "Welsh strings awaiting translation" table |
+| The api half | deed-poll-api `docs/plans/completed/20261217-citizen-court-consideration.md` (api#319): field names, codes and refusals this plan must match |
+
+Read `CLAUDE.md` and `.claude/rules/frontend.md` first.
+
+## Dependencies
+
+- **api#319 (deed-poll-api) must be deployed to AAT and demo before this PR merges.** Until it is, the api refuses an
+  upload on `courtconsiderationdocuments_multiupload_1` ("not one of the fields") and, at payment start and submit,
+  refuses `courtconsideration_textarea_1` as not part of the application. The api accepts a draft with no answer to the
+  question, so today's web keeps working while the api is ahead.
+- **web#149 (section captions) is not merged.** If it merges before this branch, rebase and give both new pages
+  `section` 5 ("Supporting documents and declaration") like their neighbours. If this merges first, #149's branch adds
+  it. Either way, the second to merge does it; record which in the Done-as notes.
+
+## Decisions (implement these, do not revisit)
+
+1. **Placement and routing, both routes.** `ajuploadsupporting.next` → `/courtconsideration`.
+   `/courtconsideration` → `/courtconsiderationdocuments` when any reason is ticked, else `/ajconsent`.
+   `/courtconsiderationdocuments` → `/ajconsent`. `ajconsent.backLink` → `/courtconsideration` (the route walk gives the
+   real Back link; this is the deep-link fallback). Back links: `/courtconsideration` ← `/ajuploadsupporting`,
+   `/courtconsiderationdocuments` ← `/courtconsideration`, `/ajconsent` ← whichever of the two the route passed last.
+
+2. **Field names and values must match the api exactly.**
+
+   | Page | Field | Type |
+   |---|---|---|
+   | `/courtconsideration` | `courtconsideration_checkboxes_1` | checkboxes, required |
+   | `/courtconsideration` | `courtconsideration_textarea_1` | textarea (new type), required when any reason is ticked |
+   | `/courtconsiderationdocuments` | `courtconsiderationdocuments_multiupload_1` | multiupload, **optional** |
+
+   The checkbox values are codes, not sentences: `NonPublication`, `DomesticAbuse`, `SeparatedOrEstranged`,
+   `DeclarantRequirementsNotMet`, `Other`, in that order, then `None`. The citizen sees the copy in decision 4; the
+   value never changes with the language or the route.
+
+3. **Rules, enforced server-side** (an `exclusive` attribute or a `maxlength` is only a hint):
+   - Nothing ticked: "Select if there is anything you want the court to consider, or select 'No, there is nothing
+     else'".
+   - `None` with any reason: "Select 'No, there is nothing else' on its own, or untick it" (the JavaScript exclusive
+     behaviour normally prevents this; a crafted post or no JavaScript can still send it).
+   - A value that is not one of the six: the field's missing message, as every checkbox field does.
+   - A reason ticked and "Tell us more" blank after trimming: "Tell us what you want the court to consider".
+   - Over 1,000 characters: "Tell us more must be 1,000 characters or fewer". **Count as the api counts**: trimmed, with
+     a CRLF or a lone CR counting as one character, so a browser's CRLF never makes web accept what the api refuses, or
+     refuse what the api accepts. Store the text trimmed.
+   - **`None` clears "Tell us more".** When the saved answer is `None`, the page saves `courtconsideration_textarea_1`
+     as `null`, so a citizen who typed text and then chose "No" does not reach payment with text the api refuses ("not
+     part of this application"). It is not an error: the citizen has answered the question.
+
+4. **Copy (English; Welsh is `// TODO(welsh)` English placeholders, as the minor journey did).** These words are a first
+   version for the business to review (Steve: "seems sensible to start with").
+   - Title and legend (the page's h1): "Is there anything you want the court to consider?". Hint: "Select all that
+     apply."
+   - Options, adult route / minor route (`minorCopy`):
+     - `NonPublication`: "The applicant does not want their change of name published in The Gazette" / "I do not want
+       the minor's change of name published in The Gazette"
+     - `DomesticAbuse`: "There are domestic abuse concerns" (both)
+     - `SeparatedOrEstranged`: "The applicant is separated or estranged from their family" / "The minor's parents are
+       separated or estranged"
+     - `DeclarantRequirementsNotMet`: "The applicant has not known anyone for 10 years who can make the statutory
+       declaration" / "I have not known anyone for 10 years who can make the statutory declaration"
+     - `Other`: "Something else" (both)
+     - divider "or", then `None`: "No, there is nothing else" (both)
+   - "Tell us more": label "Tell us more", hint "Explain what you want the court to consider and why. You can upload
+     evidence on the next page." With the GOV.UK **character count** (1,000).
+   - `/courtconsiderationdocuments`: title "Upload evidence for your request to the court"; body "Upload anything that
+     supports what you have told us, for example a court order, a police report or a letter from a support worker.";
+     hint "This is optional. You can continue without uploading anything." Minor copy: the same with "the minor".
+   - Check your answers rows: "Anything for the court to consider" (the ticked options' text, one per line), "What you
+     want the court to consider" (the text), "Evidence for the court" (file names). Placed after the supporting
+     documents row and before the declaration.
+
+5. **"Tell us more" is always shown, below the checkboxes, not revealed by one of them.** This plan's own choice: the
+   GOV.UK conditional reveal belongs to one checkbox, and this text area serves five. Revealing it from each box would
+   need five text areas, or JavaScript that breaks the no-JavaScript rule. The hint tells the citizen when it is needed
+   and the server requires it only then (decision 3). It is outside the checkbox fieldset, with its own label.
+
+6. **The library gains what the page needs, generally and only that.**
+   - A `textarea` `FieldType`, rendered by `journey-fields.njk` with `govukCharacterCount` (`maxlength`, the field's
+     `maxLength`), with `FIELD_BOUNDS.textarea = 1000` and an option on the field for decision 3's line-break count (on by
+     default for textarea). The summary and the draft save treat it as any text answer.
+   - `FieldOption.exclusive?: boolean`, rendered as `behaviour: "exclusive"` with a `divider` ("or", from copy) before
+     it, and validated: an exclusive value with any other is refused with the field's `errors.exclusive` copy.
+   - `requiredWhen` accepts a checkboxes trigger: required when the trigger's list holds any of `hasValue` (today it
+     reads only a string). Add `clearedWhen?: { field, hasValue }` (or an equivalent the code reads more naturally):
+     when the trigger holds one of those values the field is saved as `null`. Tests in `page-validation.test.ts` and
+     the page tests.
+   - **An optional page counts as answered once the citizen has continued past it.** `journeyRoute`'s `isAnswered`
+     today needs a value, so an upload page with no files would stop the route and the citizen could never reach check
+     your answers. A page whose fields are all optional (and not required by `requiredWhen`) is answered when it is in
+     `state.visited`. This also makes resume and the summary treat it correctly. Required pages are unchanged.
+
+7. **The documents page is an ordinary upload page** (`uploadPage(FIELD)`, the shared file list and button), with the api's
+   five types and limits, which count toward the draft's totals. It is optional, so the evidence gate covers its files
+   exactly as it does every other upload page: only when the route reaches it. When the citizen changes the answer to
+   `None`, the page drops off the route, and payment start already deletes its files at the api
+   (`dropOffRouteFiles`) and clears off-route answers (`dropOffRouteAnswers`). Do not add a second removal path.
+
+8. **The supporting-documents guidance stops asking for a written request.** Replace the "you should include a request
+   for your details not to be published …" line on both info pages with: "if you think publishing your name change in
+   The Gazette will put you in danger, you can tell us about it later in this application" (minor: "the minor's name
+   change" / "put the minor in danger"). Same `// TODO(welsh)` treatment.
+
+9. **A draft saved before this ships** reaches check your answers with no answer to the question. The route walk then
+   sends the citizen to `/courtconsideration` as the first unanswered page, like any page added to the route. No other
+   handling.
+
+## Out of scope
+
+Admin's display of the answers; any change to the api; making the api require the answer; a Gazette publication
+question; translating the Welsh; changing pages other than those named here.
+
+## Development Approach
+
+- One task at a time, in order. Commit after each, with a message naming the task.
+- **Builds and tests run in the foreground only**, one at a time. Never start a build or test in the background and
+  never run two at once: overlapping turbo builds have broken earlier runs.
+- **Do not run `yarn dev` or `docker compose`** in the shared devcontainer (`yarn dev` starts docker compose, which
+  collides with the sister repo's Redis on 6379). Start no long-running server except as Task 5 describes, and stop only
+  the servers you started.
+- Run `yarn` commands from the repository root; Biome runs at the root and over the whole tree.
+- Never log an answer, a token, a `uid`, an email address, a name or a filename.
+- Test names: `should [behaviour] when [condition]`; Arrange-Act-Assert; mock `@hmcts/deed-poll-api-client` by its bare
+  specifier and test both arms (`.claude/rules/testing.md`).
+- After each task, add a **`Done as:`** note under it recording what differed from the plan, every `// TODO(welsh)`
+  placeholder added, and any test count change.
+
+## Validation Commands
+
+Run from this repository root, **in the foreground**, one at a time. They must be green after every task.
+
+```bash
+yarn install --immutable
+yarn lint
+yarn build
+yarn test
+yarn test:conformance:spec
+git diff --check
+```
+
+`yarn test` transpiles without type-checking, so `yarn build` is the type check. `yarn test:conformance:spec` must
+report 13/13 (this plan does not edit `.business_context/`). If `yarn test` fails in a file this plan did not touch,
+re-run once with `yarn test:force` before treating it as real, and record it if it persists. Test counts must not drop:
+record before (Task 0) and after in the Done-as notes. `yarn test:e2e` and the other conformance suites need running
+servers; they are run by hand at Task 5 and Task 6, not as validation commands.
+
+## Implementation Steps
+
+### Task 0: Baseline
+- [ ] On this worktree (fresh `origin/master` plus the plan commit), run every validation command and record that each
+  is green and the `yarn test` counts. If any is red, stop and report it: a plan must not start from red.
+
+### Task 1: The library: textarea, exclusive options, list triggers, cleared fields, optional pages
+- [ ] Decision 6 in `page-definition.ts`, `page-validation.ts` and `check-answers.ts` (`isAnswered`), with tests for
+  each rule: the textarea's length with CRLF counted once at 1,000 and 1,001; trimming; an exclusive value with another;
+  `requiredWhen` on a list; `clearedWhen`; an optional page answered only once visited, and a required page unchanged.
+
+### Task 2: `/courtconsideration`
+- [ ] Definition, registry entry (after `ajuploadsupporting`), route file with en/cy and `minorCopy` (decision 4),
+  template, `journey-fields.njk` rendering for the textarea and the exclusive option, and the save of `null` for "Tell us
+  more" under `None` (decision 3) through the existing draft save.
+- [ ] `ajuploadsupporting.next` and `ajconsent.backLink` (decision 1).
+- [ ] Tests: each refusal on both routes; the codes are what is saved, whatever the language; `None` saves the text as
+  `null`; routing to the documents page or `/ajconsent`; the character count's markup; minor copy on the minor route.
+
+### Task 3: `/courtconsiderationdocuments`
+- [ ] Definition (optional multiupload), registry entry, route with en/cy and `minorCopy`, template with the shared
+  upload partials, `uploadPage(FIELD)`.
+- [ ] `openapi.yaml`'s upload `field` enum, `contract.test.ts` and the mock's `DOCUMENT_FIELDS` gain
+  `courtconsiderationdocuments_multiupload_1`.
+- [ ] Tests: upload, list and remove on the page; Continue with no files goes to `/ajconsent` and the page then counts as
+  answered; its files are gated only when on the route; changing the answer to `None` leaves its files off route, so
+  payment start deletes them (a `pay-for-application.test.ts` case).
+
+### Task 4: Check your answers, and the guidance line
+- [ ] Decision 4's three rows (en/cy labels, the options' text not the codes), in the right place on both routes; no
+  rows for the documents page when it was skipped.
+- [ ] Decision 8's guidance change on both info pages, with their tests updated.
+
+### Task 5: e2e
+- [ ] `walk-journey.ts`: the shared tail answers `/courtconsideration` with "No, there is nothing else", so every
+  existing spec walks through it, asserting `/ajconsent`'s Back link is `/courtconsideration`.
+- [ ] One new spec (`court-consideration.spec.ts`, serial, `useMockScenario("happy-path")`): an adult ticks the
+  non-publication reason and "Something else", sees "Tell us what you want the court to consider" on Continue with the
+  text blank, enters text, attaches a file on `/courtconsiderationdocuments`, sees the three rows on check your answers,
+  then changes the answer to "No, there is nothing else" through the change link and sees the documents row gone;
+  axe on both new pages; one Welsh check on `/courtconsideration`. The minor's non-publication wording is checked in
+  the page test, not here.
+- [ ] Run `yarn test:e2e --workers=1` by hand and record the result. First check ports 3000 and 3200 (another
+  worktree's mock may hold 3200) and that Redis and the IDAM simulator (`deed-poll-idam`, :5556) are already running;
+  **do not start containers**: if either is missing, record that e2e was not run and stop. If 3200 is taken, run this
+  worktree's mock on 3201 (`DEED_POLL_API_MOCK_PORT=3201 yarn mock:api`), start the app with
+  `DEED_POLL_API_URL=http://localhost:3201` (localhost, not 127.0.0.1, or `approvePaymentRedirect` refuses the mock's
+  card page), `REDIS_URL=redis://127.0.0.1:6379 VITE_MIDDLEWARE=false` and `AZURE_CONFIG_DIR` pointed at an empty
+  directory, run the suite with `DEED_POLL_API_MOCK_URL=http://127.0.0.1:3201`, and stop every server you started. Every
+  existing journey spec must stay green.
+
+### Task 6: Conformance notes and docs
+- [ ] Run `yarn test:conformance:parity`, `…:improvements` and `…:integrity` by hand against the Task 5 app, serially
+  (`node --test --test-concurrency=1 …`, mock reset first), and record per-suite numbers and which rows changed. Never
+  quote a blended score. A row that turns red because the route now passes two pages the spec does not have is
+  expected; record it rather than changing the harness.
+- [ ] `docs/conformance.md`: under "Deliberate divergences", the two pages (not in the captured service; added by the
+  business, 2026-12-17) and the reworded guidance line.
+- [ ] `docs/external-dependencies.md`: a deed-poll-api row (blocking merge: api#319 on AAT and demo) and the Welsh
+  table for this plan's placeholders.
+- [ ] `.claude/rules/frontend.md` and the `page-registry.ts` header: the page count.
+
+## Success criteria
+
+- Both routes ask the question after the supporting documents, with correct Back links, and reach check your answers
+  whether or not a reason is ticked and whether or not evidence is uploaded.
+- What is saved is exactly what the api accepts: the six codes, `None` alone, the text required with a reason, cleared
+  with `None`, and never more than 1,000 characters by the api's count.
+- Evidence uploaded for a request is gated and sent only when the route reaches its page.
+- Every validation command green; the e2e and conformance results recorded.
